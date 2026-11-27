@@ -371,14 +371,14 @@ Address forms of the dumps:
 
 | Dumps | Addresses |
 |---|---|
-| `h1` (1.15), `iw8`, `s4` | RVAs (image base 0). `asm_slice.py` accepts an RVA or a `0x140...` address |
+| `h1` (1.15), `iw8`, `iw9`, `s4` | RVAs (image base 0). `asm_slice.py` accepts an RVA or a `0x140...` address |
 | `h1_1.4`, `h2`, `iw6`, `iw7`, `s1`, `s2` | Full addresses with image base `0x140000000` |
 | `t9` | Full addresses with image base `0x7ff6d7c90000`. Always give a full address, never an RVA |
 
 - `asm_slice.py` needs `ship_asm.txt` and `func_index.txt`. Search the other files with `grep`.
 - On the first use of a dump, `asm_slice.py` unpacks `ship_asm.txt.xz` to `ship_asm.txt`. It unpacks again when the `.xz` file changes. Before you use `rg`, run `python tools/asm_pack.py unpack`.
 - Do not commit other export files, for example `func_index.pkl`. `asm_slice.py` does not read them.
-- To add a dump, put it in `re_reference/<game>/<build>/` and add its name to `DUMPS`. Then run `python tools/asm_pack.py pack <dump>` and commit `ship_asm.txt.xz`. The pack removes the IDA instruction descriptions and keeps the line count. IW3, IW4 and IW5 have no dump yet.
+- To add a dump, put it in `re_reference/<game>/<build>/` and add its name to `DUMPS`. Then run `python tools/asm_pack.py pack <dump>` and commit `ship_asm.txt.xz`. A packed file over 90 MB is split into `ship_asm.txt.xz.000`, `.001` and so on, because GitHub rejects files over 100 MB. The pack removes the IDA instruction descriptions and keeps the line count. IW3, IW4 and IW5 have no dump yet.
 - Never test `asm_pack.py` or a write script in a live dump folder. Test in the scratchpad.
 
 Order of trust: the asm, then bytes of the exe, then stock zone data on many zones, then the hint sources. For the target side of a converter, use the target asm and the `structs.hpp` of the target game.
@@ -470,7 +470,7 @@ Games of the same engine family:
 
 IW9 (Modern Warfare II, 2022) is the next large iteration of the IW engine. The route to IW8 to IW9 conversion is:
 
-1. Add the IW9 exe dump to `re_reference/iw9/<build>/` and to `DUMPS`.
+1. The IW9 exe dump is in `re_reference/iw9/ship/` and in `DUMPS` (`iw9`).
 2. Do M1 to M6 for IW9 with one multiplayer map. Get the map to dump and rebuild completely, with every asset type, the same as IW8 `mp_rust`.
 3. Only then start `src/convert/iw8_iw9/`. Diff each IW9 struct against `src/games/iw8/structs.hpp` with the asm.
 4. Expect what S4 and T9 showed: hashed names, encrypted strings, DXIL shaders, a newer Havok and new pixel formats.
@@ -978,7 +978,7 @@ grep -n "struct GfxStateBits" -A12 src/games/h1/structs.hpp
 grep -n "r_smodelInstancedRenderer" re_reference/iw7/ship/strings.txt
 ```
 
-- Dump names: `h1` (1.15, RVAs), `h1_1.4` (full addresses), `h2`, `iw6`, `iw7`, `iw8`, `s1`, `s2`, `s4`, `t9`.
+- Dump names: `h1` (1.15, RVAs), `h1_1.4` (full addresses), `h2`, `iw6`, `iw7`, `iw8`, `iw9`, `s1`, `s2`, `s4`, `t9`.
 - `-l` maps a call stack to function names. `-a` prints the lines around an address. `-c` lists every call site of a function.
 - `-r` searches the text of each line with a regex, not an address. Use it for a string label, a global or a field offset.
 - The build log names each asset that it parses. Search the log for the asset name.

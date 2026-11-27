@@ -10,6 +10,7 @@ This folder holds IDA text exports of the game executables that x64-zt supports.
 | `iw6/ship/` | IW6 (Ghosts) ship |
 | `iw7/ship/` | IW7 Steam latest |
 | `iw8/ship/` | IW8 (MW 2019) ship |
+| `iw9/ship/` | IW9 (MWII 2022) ship. Addresses are RVAs. The asm is split into `ship_asm.txt.xz.000`, `.001` |
 | `s1/ship/` | S1 (AW) ship |
 | `s2/ship/` | S2 (WWII) ship |
 | `s4/ship/` | S4 (Vanguard) ship |
