@@ -23,7 +23,7 @@ namespace zonetool::iw8::converter::iw9::xmodeldetailcollision
 
 	void dump(XModelDetailCollision* asset)
 	{
-		const auto data = havok::convert_tagfile(std::string_view(asset->physicsLODData, asset->physicsLODDataSize), asset->name);
+		const auto data = havok::convert_tagfile(std::string_view(asset->physicsLODData, asset->physicsLODDataSize), asset->name, havok::type_storage::compendium);
 		if (!data)
 		{
 			return;

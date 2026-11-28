@@ -27,7 +27,7 @@ namespace zonetool::iw8::converter::iw9::gfximage
 			}
 		}
 
-		zonetool::iw9::GfxImageFlags convert_flags(const GfxImageFlags flags, const unsigned int map_type)
+		zonetool::iw9::GfxImageFlags convert_flags_with_map_type(const GfxImageFlags flags, const unsigned int map_type)
 		{
 			auto result = map_type;
 			if (flags & IMG_DISK_FLAG_NOPICMIP)
@@ -177,6 +177,17 @@ namespace zonetool::iw8::converter::iw9::gfximage
 		}
 	}
 
+	std::optional<zonetool::iw9::GfxImageFlags> convert_flags(const GfxImageFlags flags)
+	{
+		const auto map_type = convert_map_type(flags);
+		if (!map_type)
+		{
+			return {};
+		}
+
+		return convert_flags_with_map_type(flags, *map_type);
+	}
+
 	zonetool::iw9::GfxImage* convert(const GfxImage* asset, utils::memory::allocator& allocator)
 	{
 		const auto format = convert_format(asset->format);
@@ -218,7 +229,7 @@ namespace zonetool::iw8::converter::iw9::gfximage
 
 		const auto result = allocator.allocate<zonetool::iw9::GfxImage>();
 		result->name = image_name(asset->name);
-		result->flags = convert_flags(asset->flags, *map_type);
+		result->flags = convert_flags_with_map_type(asset->flags, *map_type);
 		result->totalSize = static_cast<unsigned int>(pixels->size());
 		result->unknown1C = asset->semanticSpecific.maxMipMap;
 		result->width = static_cast<unsigned short>(std::max(1, asset->width >> first_level));

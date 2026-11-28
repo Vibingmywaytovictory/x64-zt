@@ -279,7 +279,7 @@ namespace zonetool::iw8::converter::iw9
 			}
 
 			surfaces.unknown0 = count;
-			surfaces.unknown4 = count ? count - 1 : 0;
+			surfaces.unknown4 = asset->modelCount ? asset->models[0].startSurfIndex + asset->models[0].surfaceCount : count;
 			surfaces.unknown8 = count;
 			surfaces.unknownC = static_cast<unsigned int>(materials.size());
 
@@ -378,7 +378,19 @@ namespace zonetool::iw8::converter::iw9
 			surfaces.unknown98 = zeroed_bytes<unsigned int>(materials.size(), allocator);
 			surfaces.unknown138 = reinterpret_cast<unsigned char*>(material_flags);
 
-			ZONETOOL_WARNING("gfxworld \"%s\": surface sort ranges, the 0x38 surface records and the surface buffers are not converted", asset->name);
+			surfaces.unknown10 = asset->modelCount;
+			surfaces.unknown58 = allocator.allocate_array<target::GfxWorldSurfaceGroup>(asset->modelCount);
+			for (auto i = 0; i < asset->modelCount; i++)
+			{
+				const auto& model = asset->models[i];
+				auto& group = surfaces.unknown58[i];
+				std::memcpy(group.bounds.midPoint, model.bounds.midPoint, sizeof(group.bounds.midPoint));
+				std::memcpy(group.bounds.halfSize, model.bounds.halfSize, sizeof(group.bounds.halfSize));
+				group.startSurfIndex = model.startSurfIndex;
+				group.endSurfIndex = model.startSurfIndex + model.surfaceCount;
+			}
+
+			ZONETOOL_WARNING("gfxworld \"%s\": surface sort ranges and the surface buffers are not converted", asset->name);
 		}
 
 		void convert_static_model_expansion(const GfxStaticModelExpansion& source, target::GfxWorldStaticModelExpansion& result)
@@ -462,6 +474,39 @@ namespace zonetool::iw8::converter::iw9
 			}
 		}
 
+		void convert_aabb_tree(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			auto& planes = result->dpvsPlanes;
+			const auto surface_count = result->surfaces.unknown4;
+			const auto smodel_count = std::min(result->smodels.unknown8, 0xFFFFu);
+
+			const auto root = allocator.allocate<target::GfxWorldAabbNode>();
+			std::memcpy(&root->bounds, &asset->bounds, sizeof(root->bounds));
+			root->startSurfIndex = 0;
+			root->endSurfIndex = surface_count;
+			root->startSmodelIndex = 0;
+			root->endSmodelIndex = static_cast<unsigned short>(smodel_count);
+
+			const auto surface_indices = allocator.allocate_array<unsigned int>(surface_count);
+			for (auto i = 0u; i < surface_count; i++)
+			{
+				surface_indices[i] = i;
+			}
+
+			const auto smodel_indices = allocator.allocate_array<unsigned short>(smodel_count);
+			for (auto i = 0u; i < smodel_count; i++)
+			{
+				smodel_indices[i] = static_cast<unsigned short>(i);
+			}
+
+			planes.unknown10Count = 1; // 0x4c0b9dc
+			planes.unknown18Count = surface_count;
+			planes.unknown20Count = smodel_count;
+			planes.unknown10 = root;
+			planes.unknown18 = surface_indices;
+			planes.unknown20 = smodel_indices;
+		}
+
 		void convert_lights(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			auto& cells = result->unknown1540;
@@ -495,32 +540,124 @@ namespace zonetool::iw8::converter::iw9
 		{
 			const auto& source = asset->draw.reflectionProbeData;
 			auto& probes = result->reflectionProbes;
-			const auto count = source.reflectionProbeInstanceCount;
+			const auto probe_count = source.reflectionProbeCount;
+			const auto instance_count = source.reflectionProbeInstanceCount;
 
-			if (const auto image = image_reference(source.reflectionProbeArrayImage, allocator))
+			const auto array_image = source.reflectionProbeArrayImage_octahedron
+				? source.reflectionProbeArrayImage_octahedron
+				: source.reflectionProbeArrayImage;
+			if (const auto image = image_reference(array_image, allocator))
 			{
 				probes.unknown20 = 1;
 				probes.unknown28 = allocator.allocate_array<target::GfxImage*>(1);
 				probes.unknown28[0] = image;
 			}
 
-			const auto instances = allocator.allocate_array<GfxReflectionProbeInstance>(count);
-			for (auto i = 0u; i < count; i++)
+			if (!probe_count)
 			{
-				instances[i] = source.reflectionProbeInstances[i];
-				instances[i].livePath = nullptr;
+				return;
 			}
 
-			probes.unknown4 = count;
-			probes.unknown18 = zeroed_bytes<char>(0x34 * count, allocator);
-			probes.unknown68 = count;
-			probes.unknown70 = zeroed_bytes<char>(0x9C * count, allocator);
-			probes.unknown88 = count ? reinterpret_cast<unsigned char*>(instances) : nullptr;
+			const auto out_probes = allocator.allocate_array<target::GfxWorldReflectionProbe>(probe_count);
+			std::vector<unsigned short> ordered_instances;
+			ordered_instances.reserve(instance_count);
+			std::vector<bool> emitted(instance_count, false);
 
-			if (count)
+			for (auto i = 0u; i < probe_count; i++)
 			{
-				ZONETOOL_WARNING("gfxworld \"%s\": %u reflection probes have no probe records (0x34 and 0x9C records are zero)", asset->name, count);
+				auto& out = out_probes[i];
+				out.probeRelightingIndex = 0xFFFF; // 0x4dd4725
+				out.probeImageIndirection = 0xFFF00000u | i;
+
+				if (!source.reflectionProbes)
+				{
+					continue;
+				}
+
+				const auto& in = source.reflectionProbes[i];
+				std::memcpy(out.origin, in.origin, sizeof(out.origin));
+				std::memcpy(out.angles, in.angles, sizeof(out.angles));
+				out.startInstance = static_cast<unsigned short>(ordered_instances.size());
+
+				for (auto j = 0u; in.probeInstances && j < in.probeInstanceCount; j++)
+				{
+					const auto index = in.probeInstances[j];
+					if (index < instance_count)
+					{
+						ordered_instances.push_back(index);
+						emitted[index] = true;
+					}
+				}
+
+				out.endInstance = static_cast<unsigned short>(ordered_instances.size());
 			}
+
+			for (auto i = 0u; i < instance_count; i++)
+			{
+				if (!emitted[i])
+				{
+					ordered_instances.push_back(static_cast<unsigned short>(i));
+				}
+			}
+
+			const auto out_instance_count = source.reflectionProbeInstances ? static_cast<unsigned int>(ordered_instances.size()) : 0u;
+			const auto out_instances = out_instance_count
+				? allocator.allocate_array<target::GfxWorldReflectionProbeInstance>(out_instance_count)
+				: nullptr;
+
+			for (auto i = 0u; i < out_instance_count; i++)
+			{
+				const auto& in = source.reflectionProbeInstances[ordered_instances[i]];
+				auto& out = out_instances[i];
+				std::memcpy(out.probePosition, in.probePosition, sizeof(out.probePosition));
+				out.probeImageIndex = in.probeImageIndex;
+				out.lodLevel = in.lodLevel;
+				out.flags = in.flags;
+				std::memcpy(out.probeRotation, in.probeRotation, sizeof(out.probeRotation));
+				std::memcpy(&out.volumeObb, &in.volumeObb, sizeof(out.volumeObb));
+				out.priority = in.priority;
+				std::memcpy(out.feather, in.feather, sizeof(out.feather));
+				std::memcpy(out.expandProjectionNeg, in.expandProjectionNeg, sizeof(out.expandProjectionNeg));
+				std::memcpy(out.expandProjectionPos, in.expandProjectionPos, sizeof(out.expandProjectionPos));
+				out.unknown98 = 1.0f;
+			}
+
+			probes.unknown4 = probe_count;
+			probes.unknown18 = out_probes;
+			probes.unknown68 = out_instance_count;
+			probes.unknown70 = out_instances;
+			probes.unknown88 = source.reflectionProbeSH
+				? copied_bytes(source.reflectionProbeSH, 4 * probe_count, allocator)
+				: zeroed_bytes<unsigned char>(0x90 * probe_count, allocator);
+		}
+
+		void convert_heightfields(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			if (asset->heightfieldCount > 0 && asset->heightfields)
+			{
+				const auto count = static_cast<unsigned int>(asset->heightfieldCount);
+				const auto entries = allocator.allocate_array<target::GfxWorldUnknown1A70>(count);
+				for (auto i = 0u; i < count; i++)
+				{
+					const auto& in = asset->heightfields[i];
+					auto& out = entries[i];
+					std::memcpy(&out.bounds, &in.bounds, sizeof(out.bounds));
+					std::memcpy(out.lookupMatrix, in.lookupMatrix, sizeof(out.lookupMatrix));
+					out.unknown58 = image_reference(in.image, allocator);
+				}
+
+				result->unknown1A68 = count; // 0x4e55f4d
+				result->unknown1A70 = entries;
+				return;
+			}
+
+			const auto entry = allocator.allocate<target::GfxWorldUnknown1A70>();
+			std::memcpy(&entry->bounds, &asset->bounds, sizeof(entry->bounds));
+			std::memcpy(entry->lookupMatrix, asset->outdoorLookupMatrix, sizeof(entry->lookupMatrix));
+			entry->unknown58 = image_reference(asset->outdoorImage, allocator);
+
+			result->unknown1A68 = 1;
+			result->unknown1A70 = entry;
 		}
 
 		void convert_dpvs(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
@@ -539,6 +676,18 @@ namespace zonetool::iw8::converter::iw9
 			}
 
 			dpvs.unknown478 = zeroed_bytes<unsigned int>(dpvs.unknown4, allocator);
+
+			dpvs.unknown18 = (result->unknown1540.primaryLightCount + 31) / 32;
+			dpvs.unknown450 = zeroed_bytes<unsigned int>(dpvs.unknown18, allocator);
+			dpvs.unknown1C = (result->reflectionProbes.unknown68 + 31) / 32;
+			dpvs.unknown458 = zeroed_bytes<unsigned int>(dpvs.unknown1C, allocator);
+
+			dpvs.unknown20 = 2 * result->unknown1540.staticSpotOmniPrimaryLightCountAligned;
+			dpvs.unknown488 = zeroed_bytes<unsigned int>(dpvs.unknown20, allocator);
+			dpvs.unknown24 = 64 * 0x56; // 0x4dc6460
+			dpvs.unknown490 = zeroed_bytes<unsigned int>(dpvs.unknown24, allocator);
+			dpvs.unknown28 = dpvs.unknown24 * dpvs.unknown18;
+			dpvs.unknown498 = zeroed_bytes<unsigned int>(dpvs.unknown28, allocator);
 		}
 
 		void convert_transient_zones(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
@@ -567,6 +716,24 @@ namespace zonetool::iw8::converter::iw9
 			}
 		}
 
+		void convert_light_tree(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			auto& tree = result->unknown2330;
+			tree.unknown0 = 1;
+			tree.unknown2 = 2;
+			std::memcpy(tree.unknown8, &asset->bounds, sizeof(tree.unknown8));
+
+			const auto root = allocator.allocate<target::GfxWorldLightTreeNode>();
+			root->split = static_cast<unsigned int>(std::lround(asset->bounds.midPoint[0]) + 0x80000);
+			root->axis = 0;
+			root->children[0] = 0x8000;
+			root->children[1] = 0x8001;
+			tree.unknown20 = reinterpret_cast<unsigned char*>(root);
+			tree.unknown28 = zeroed_bytes<unsigned int>(tree.unknown2, allocator);
+
+			ZONETOOL_WARNING("gfxworld \"%s\": the static light tree has no lights, the static primary lights are not converted", asset->name);
+		}
+
 		void warn_dropped_data(const GfxWorld* asset)
 		{
 			ZONETOOL_WARNING("gfxworld \"%s\": umbra, cells, brush models, the light grid, decal volumes and volumetrics are not converted, culling is off", asset->name);
@@ -584,13 +751,17 @@ namespace zonetool::iw8::converter::iw9
 			convert_bounds(asset->bounds, result);
 			convert_surfaces(asset, result, allocator);
 			convert_static_models(asset, result, allocator);
+			convert_aabb_tree(asset, result, allocator);
 			convert_lights(asset, result, allocator);
 
 			result->unknown1990 = 1;
 			result->unknown1998 = copied_bytes(&asset->outdoorLookupMatrix[0][0], 16, allocator);
 
 			convert_reflection_probes(asset, result, allocator);
+			result->unknown1A38.unknown0 = image_reference(asset->draw.iesLookupTexture, allocator); // 0x4bad541
+			convert_heightfields(asset, result, allocator);
 			convert_dpvs(asset, result, allocator);
+			convert_light_tree(asset, result, allocator);
 			convert_transient_zones(asset, result, allocator);
 			warn_dropped_data(asset);
 			return result;
@@ -656,13 +827,14 @@ namespace zonetool::iw8::converter::iw9
 			void convert_raw_image(const GfxImageRaw& source, target::GfxImageRaw& result)
 			{
 				const auto format = gfximage::convert_format(source.desc.format);
-				if (!format)
+				const auto flags = gfximage::convert_flags(source.desc.flags);
+				if (!format || !flags)
 				{
 					return;
 				}
 
 				result.desc.format = static_cast<target::GfxPixelFormat>(*format);
-				result.desc.flags = static_cast<target::GfxImageFlags>(source.desc.flags);
+				result.desc.flags = *flags;
 				result.desc.totalSize = source.desc.totalSize;
 				result.desc.width = source.desc.width;
 				result.desc.height = source.desc.height;

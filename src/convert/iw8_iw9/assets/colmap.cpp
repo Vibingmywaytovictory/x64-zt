@@ -8,7 +8,7 @@ namespace zonetool::iw8::converter::iw9::colmap
 {
 	void dump(clipMap_t* asset)
 	{
-		const auto data = havok::convert_tagfile(std::string_view(asset->havokWorldShapeData, asset->havokWorldShapeDataSize), asset->name);
+		const auto data = havok::convert_tagfile(std::string_view(asset->havokWorldShapeData, asset->havokWorldShapeDataSize), asset->name, havok::type_storage::inline_types);
 		if (!data)
 		{
 			ZONETOOL_WARNING("col_map \"%s\" has no world collision", asset->name);
@@ -20,9 +20,25 @@ namespace zonetool::iw8::converter::iw9::colmap
 		zonetool::iw9::MapEnts map_ents{};
 		map_ents.name = zonetool::iw9::xhash_named(name);
 
+		const auto stage_count = asset->stages && asset->stageCount ? static_cast<std::size_t>(asset->stageCount) : std::size_t{1};
+		std::vector<zonetool::iw9::ClipMapUnknown18> stages(stage_count);
+		for (std::size_t i = 0; i < stage_count; i++)
+		{
+			auto& out = stages[i];
+			std::fill_n(out.bounds.mins, 3, FLT_MAX);
+			std::fill_n(out.bounds.maxs, 3, -FLT_MAX);
+			if (asset->stages && i < asset->stageCount)
+			{
+				out.sunPrimaryLightIndex = asset->stages[i].sunPrimaryLightIndex;
+				std::memcpy(out.skyRotationAngles, asset->stages[i].skyRotationAngles, sizeof(out.skyRotationAngles));
+			}
+		}
+
 		zonetool::iw9::clipMap_t converted{};
 		converted.name = zonetool::iw9::xhash_named(name);
 		converted.mapEnts = asset->mapEnts ? &map_ents : nullptr;
+		converted.unknown18 = stages.data();
+		converted.unknown20 = static_cast<unsigned char>(stages.size()); // 0x4e71f19
 		std::memcpy(converted.broadphaseMin, asset->broadphaseMin, sizeof(vec3_t));
 		std::memcpy(converted.broadphaseMax, asset->broadphaseMax, sizeof(vec3_t));
 		converted.havokWorldShapeDataSize = static_cast<unsigned int>(havok_data.size());

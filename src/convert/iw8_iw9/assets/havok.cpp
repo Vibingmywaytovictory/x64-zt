@@ -1092,20 +1092,46 @@ namespace zonetool::iw8::converter::iw9::havok
 
 			return list_object.item;
 		}
+
+		tag::writer target_writer(const type_storage storage)
+		{
+			const auto& types = target_compendium().types();
+			tag::writer writer(types);
+			if (storage == type_storage::compendium)
+			{
+				std::vector<std::uint32_t> type_map(types.size());
+				std::iota(type_map.begin(), type_map.end(), 0u);
+				writer.use_compendium(0x3B16A18389821F1A, std::move(type_map)); // physicsglobaltypecompendium
+			}
+			writer.set_sdk_version("20210100");
+			return writer;
+		}
 	}
 
-	std::optional<std::string> convert_tagfile(const std::string_view data, const std::string_view asset_name)
+	std::optional<std::string> empty_shape_list(const std::string_view asset_name, const type_storage storage)
 	{
 		try
 		{
-			const auto& types = target_compendium().types();
-			const type_names names(types);
+			const type_names names(target_compendium().types());
+			auto writer = target_writer(storage);
 
-			tag::writer writer(types);
-			std::vector<std::uint32_t> type_map(types.size());
-			std::iota(type_map.begin(), type_map.end(), 0u);
-			writer.use_compendium(0x3B16A18389821F1A, std::move(type_map)); // physicsglobaltypecompendium
-			writer.set_sdk_version("20210100");
+			target::HavokPhysicsShapeList list{};
+			const auto list_object = writer.add_object(names("HavokPhysicsShapeList"), &list);
+			return writer.finish(list_object.item);
+		}
+		catch (const std::exception& e)
+		{
+			ZONETOOL_WARNING("havok data \"%s\" is not written: %s", asset_name.data(), e.what());
+			return {};
+		}
+	}
+
+	std::optional<std::string> convert_tagfile(const std::string_view data, const std::string_view asset_name, const type_storage storage)
+	{
+		try
+		{
+			const type_names names(target_compendium().types());
+			auto writer = target_writer(storage);
 
 			const tag::file source(data, &source_compendium());
 			const auto root = source.root().type_name() == "HavokPhysicsShapeList" ? convert_shape_list(source, writer, names, asset_name)

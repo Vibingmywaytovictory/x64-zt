@@ -9689,13 +9689,27 @@ namespace zonetool::iw9
 		char pad[3];
 	}; assert_sizeof(GfxWorldDpvsPlane, 0x14);
 
+	struct GfxWorldAabbNode
+	{
+		Bounds bounds;
+		unsigned int startSurfIndex;
+		unsigned int endSurfIndex;
+		unsigned int unknown20;
+		unsigned int unknown24;
+		int childrenOffset;
+		unsigned short childCount;
+		unsigned short startSmodelIndex;
+		unsigned short endSmodelIndex;
+		unsigned short pad;
+	}; assert_sizeof(GfxWorldAabbNode, 0x34);
+
 	struct GfxWorldDpvsPlanes
 	{
 		unsigned int unknown10Count;
 		unsigned int unknown18Count;
 		unsigned int unknown20Count;
 		char unknownC[0x4];
-		unsigned char* unknown10;
+		GfxWorldAabbNode* unknown10;
 		unsigned int* unknown18;
 		unsigned short* unknown20;
 	}; assert_sizeof(GfxWorldDpvsPlanes, 0x28);
@@ -10591,6 +10605,14 @@ namespace zonetool::iw9
 		unsigned short pad;
 	}; assert_sizeof(GfxWorldSModelInstanceData, 0x18);
 
+	struct GfxWorldSurfaceGroup
+	{
+		char unknown0[0x18];
+		Bounds bounds;
+		unsigned int startSurfIndex;
+		unsigned int endSurfIndex;
+	}; assert_sizeof(GfxWorldSurfaceGroup, 0x38);
+
 	struct GfxWorldSurfaces
 	{
 		unsigned int unknown0;
@@ -10599,7 +10621,7 @@ namespace zonetool::iw9
 		unsigned int unknownC;
 		unsigned int unknown10;
 		char unknown14[0x44];
-		unsigned char* unknown58;
+		GfxWorldSurfaceGroup* unknown58;
 		unsigned char* unknown60;
 		unsigned char* unknown68;
 		char unknown70[0x8];
@@ -10823,6 +10845,35 @@ namespace zonetool::iw9
 		unsigned char* unknown8;
 	}; assert_sizeof(GfxWorldProbeVolume, 0x10);
 
+	struct GfxWorldReflectionProbe
+	{
+		char unknown0[0x10];
+		vec3_t origin;
+		vec3_t angles;
+		unsigned short startInstance;
+		unsigned short endInstance;
+		unsigned short probeRelightingIndex;
+		unsigned short unknown2E;
+		unsigned int probeImageIndirection;
+	}; assert_sizeof(GfxWorldReflectionProbe, 0x34);
+
+	struct GfxWorldReflectionProbeInstance
+	{
+		char unknown0[0x10];
+		unsigned int unknown10;
+		vec3_t probePosition;
+		unsigned short probeImageIndex;
+		unsigned char lodLevel;
+		unsigned char flags;
+		vec4_t probeRotation;
+		GfxReflectionProbeObb volumeObb;
+		float priority;
+		vec3_t feather;
+		vec3_t expandProjectionNeg;
+		vec3_t expandProjectionPos;
+		float unknown98;
+	}; assert_sizeof(GfxWorldReflectionProbeInstance, 0x9C);
+
 	struct GfxWorldReflectionProbes
 	{
 		char unknown0[0x4];
@@ -10830,7 +10881,7 @@ namespace zonetool::iw9
 		unsigned int unknown8;
 		char unknownC[0x4];
 		GfxImage** unknown10;
-		unsigned char* unknown18;
+		GfxWorldReflectionProbe* unknown18;
 		unsigned int unknown20;
 		char unknown24[0x4];
 		GfxImage** unknown28;
@@ -10846,7 +10897,7 @@ namespace zonetool::iw9
 		GfxImage** unknown60;
 		unsigned int unknown68;
 		char unknown6C[0x4];
-		unsigned char* unknown70;
+		GfxWorldReflectionProbeInstance* unknown70;
 		unsigned int unknown78;
 		char unknown7C[0x4];
 		GfxWorldProbeVolume* unknown80;
@@ -10876,7 +10927,8 @@ namespace zonetool::iw9
 
 	struct GfxWorldUnknown1A70
 	{
-		char unknown0[0x58];
+		Bounds bounds;
+		vec4_t lookupMatrix[4];
 		GfxImage* unknown58;
 	}; assert_sizeof(GfxWorldUnknown1A70, 0x60);
 
@@ -10960,6 +11012,14 @@ namespace zonetool::iw9
 		unsigned char* unknown30;
 		char unknown38[0x10];
 	}; assert_sizeof(GfxWorldUnknown2330, 0x48);
+
+	struct GfxWorldLightTreeNode
+	{
+		unsigned int split : 20; // biased by 0x80000 (0x4DC71A9)
+		unsigned int unknown : 10;
+		unsigned int axis : 2;
+		unsigned short children[2];
+	}; assert_sizeof(GfxWorldLightTreeNode, 0x8);
 
 	struct GfxWorldUnknown2398Sub
 	{
@@ -13050,9 +13110,11 @@ namespace zonetool::iw9
 
 	struct ClipMapUnknown18
 	{
-		char unknown0[0x18];
+		ExtentBounds bounds;
 		unsigned short entryCount;
-		char unknown1A[0xE];
+		unsigned char sunPrimaryLightIndex;
+		char unknown1B;
+		vec3_t skyRotationAngles;
 		Material* material;
 		ClipMapUnknown18Entry* entries;
 		char unknown38[0x8];

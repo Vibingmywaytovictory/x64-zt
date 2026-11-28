@@ -2,6 +2,8 @@
 
 #include "../include.hpp"
 #include "mapents.hpp"
+#include <regex>
+#include "havok.hpp"
 
 #include <xsk/gsc/engine/iw8.hpp>
 
@@ -157,6 +159,19 @@ namespace zonetool::iw8::converter::iw9::mapents
 				}
 
 				std::ranges::sort(current, {}, &entity::value_type::first);
+				if (const auto drop = std::getenv("ZT_ENT_DROP")) // BISECT TEMP
+				{
+					std::string classname, targetname;
+					for (const auto& [key, value] : current)
+					{
+						if (key == "classname") classname = value;
+						if (key == "targetname") targetname = value;
+					}
+					if (std::regex_match(classname + ":" + targetname, std::regex(drop)))
+					{
+						entities.pop_back();
+					}
+				}
 			}
 
 			return entities;
@@ -367,14 +382,71 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 		}
 
-		void warn_dropped(const MapEnts* asset)
+		target::MapEntsUnknown18* convert_spatial_tree(const SpatialPartition_Population_Tree* source_tree, utils::memory::allocator& allocator)
 		{
-			if (asset->havokEntsShapeData && asset->havokEntsShapeDataSize)
+			const auto tree = allocator.allocate<target::MapEntsUnknown18>();
+			const auto count = source_tree && source_tree->partitionCount ? source_tree->partitionCount : 1u;
+
+			tree->unknown10 = count;
+			tree->unknown0 = allocator.allocate_array<char>(8 * count);
+			tree->unknown8 = allocator.allocate_array<char>(0x18 * count);
+			if (source_tree && source_tree->partitionCount)
 			{
-				ZONETOOL_WARNING("mapents \"%s\": the Havok entity shapes (%u bytes) are dropped, the Havok transcoder does not exist", asset->name,
-					asset->havokEntsShapeDataSize);
+				if (source_tree->partitions)
+				{
+					std::memcpy(tree->unknown0, source_tree->partitions, 8 * count);
+				}
+
+				if (source_tree->extents)
+				{
+					std::memcpy(tree->unknown8, source_tree->extents, 0x18 * count);
+				}
 			}
 
+			return tree;
+		}
+
+		void convert_dynent_spatial(const MapEnts* asset, target::MapEnts& converted, utils::memory::allocator& allocator)
+		{
+			for (std::size_t i = 0; i < std::size(converted.unknown368); i++)
+			{
+				const auto population = allocator.allocate<target::MapEntsUnknown38>();
+				const auto source = asset->dynEntSpatialPopulation[i];
+				const auto tree = convert_spatial_tree(source ? source->tree : nullptr, allocator);
+
+				population->unknown0 = tree;
+				population->unknown28 = tree->unknown10;
+				population->unknown8 = allocator.allocate_array<unsigned int>(tree->unknown10);
+				std::fill_n(population->unknown8, tree->unknown10, 0xFFFFFFFFu);
+				converted.unknown368[i] = population;
+			}
+
+			converted.unknown3C0.unknown100 = convert_spatial_tree(asset->scriptableMapEnts.spatialPopulationTree, allocator); // 0x34485d6
+		}
+
+		void convert_havok_shapes(const MapEnts* asset, target::MapEnts& converted, utils::memory::allocator& allocator)
+		{
+			auto data = asset->havokEntsShapeData && asset->havokEntsShapeDataSize
+				? havok::convert_tagfile(std::string_view(asset->havokEntsShapeData, asset->havokEntsShapeDataSize), asset->name, havok::type_storage::inline_types)
+				: std::nullopt;
+			if (!data)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": the Havok entity shapes are written as an empty shape list", asset->name);
+				data = havok::empty_shape_list(asset->name, havok::type_storage::inline_types);
+			}
+
+			if (!data)
+			{
+				return;
+			}
+
+			converted.havokEntsShapeDataSize = static_cast<unsigned int>(data->size());
+			converted.havokEntsShapeData = allocator.allocate_array<char>(data->size());
+			std::memcpy(converted.havokEntsShapeData, data->data(), data->size());
+		}
+
+		void warn_dropped(const MapEnts* asset)
+		{
 			if (asset->clientTrigger.trigger.count)
 			{
 				ZONETOOL_WARNING("mapents \"%s\": %u client triggers are dropped", asset->name, asset->clientTrigger.trigger.count);
@@ -410,6 +482,8 @@ namespace zonetool::iw8::converter::iw9::mapents
 		convert_splines(asset, converted->splineList, allocator);
 		convert_cmodels(asset, *converted, allocator);
 		convert_edge_lists(asset, *converted, allocator);
+		convert_dynent_spatial(asset, *converted, allocator);
+		convert_havok_shapes(asset, *converted, allocator);
 		std::memset(converted->unknown388, 0xFF, 4);
 		warn_dropped(asset);
 		return converted;

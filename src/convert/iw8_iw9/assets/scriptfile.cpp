@@ -206,15 +206,35 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 			return std::format("scripts/mp/maps/{}/{}.gsc", map, map);
 		}
 
+		std::set<std::string> converted_scripts;
+		bool map_script_missing = false;
+
 		std::string make_map_script(const std::string& map)
 		{
+			std::string level_scripts;
+			for (const auto& script : {"gen/{0}_art", "gen/{0}_fx", "gen/{0}_sound"}) // TODO: <map>_precache needs the IW9 infil scripts in the zone
+			{
+				const auto path = std::format("scripts/mp/maps/{0}/", map) + std::vformat(script, std::make_format_args(map));
+				if (converted_scripts.contains(path + ".gsc"))
+				{
+					auto call = path;
+					std::replace(call.begin(), call.end(), '/', '\\');
+					level_scripts += std::format("    {}::main();\n", call);
+				}
+			}
+
 			return std::format(R"(main()
 {{
-    scripts\mp\load::main();
+{0}    scripts\mp\load::main();
     level.outofboundstriggers = getentarray( "OutOfBounds", "targetname" );
-    scripts\mp\compass::setupminimap( "compass_map_{}" );
+    level.kill_border_triggers = getentarray( "kill_border_trigger", "targetname" );
+    scripts\mp\compass::setupminimap( "compass_map_{1}" );
+    game["attackers"] = "allies";
+    game["defenders"] = "axis";
+    game["allies_outfit"] = "urban";
+    game["axis_outfit"] = "woodland";
 }}
-)", map);
+)", level_scripts, map);
 		}
 
 		void compile(const std::string& name, const std::string& source)
@@ -271,14 +291,27 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 		const auto name = source_name.ends_with(".gsc") ? source_name : source_name + ".gsc";
 		if (convert(asset, name))
 		{
+			converted_scripts.insert(name);
 			return;
 		}
 
-		const auto& map = filesystem::get_fastfile();
-		if (name == map_script_name(map))
+		if (name == map_script_name(filesystem::get_fastfile()))
 		{
+			map_script_missing = true;
+		}
+	}
+
+	void dump_generated_map_script()
+	{
+		if (map_script_missing)
+		{
+			const auto& map = filesystem::get_fastfile();
+			const auto name = map_script_name(map);
 			ZONETOOL_WARNING("scriptfile \"%s\" is replaced with a generated map script", name.data());
 			compile(name, make_map_script(map));
 		}
+
+		converted_scripts.clear();
+		map_script_missing = false;
 	}
 }
