@@ -477,12 +477,18 @@ namespace zonetool::xfile
 			return versions[transient_file_type];
 		}
 
+		constexpr std::uint32_t iw9_xfile_version = 0x20E6;
+
 		template <typename Header>
 		std::uint32_t expected_xfile_version(const std::uint8_t transient_file_type)
 		{
 			if constexpr (std::is_same_v<Header, s4_file_header>)
 			{
 				return s4_expected_xfile_version(transient_file_type);
+			}
+			else if constexpr (std::is_same_v<Header, iw9_file_header>)
+			{
+				return iw9_xfile_version;
 			}
 			else
 			{
@@ -575,6 +581,76 @@ namespace zonetool::xfile
 			return decompress_iw8_iwc(read_signed_data(reader, format, is_signed));
 		}
 
+		// IW9 puts the IWC marker before the signed stream. A hash chunk comes before every 512th item
+		// (the total and codec pair, then each block record), not at fixed file offsets.
+		std::string read_iw9_resident_data(const std::string_view data, const format& format, const bool is_signed)
+		{
+			byte_reader reader(data);
+			std::string result(reader.read_view(4));
+			if (result.substr(1) != "IWC")
+			{
+				throw std::runtime_error("compressor header has no IWC magic");
+			}
+
+			if (!is_signed)
+			{
+				result.append(reader.rest());
+				return decompress_iw8_iwc(result);
+			}
+
+			reader.skip(format.auth_block_size);
+			std::size_t items = 0;
+			const auto next_item = [&](const std::size_t size)
+			{
+				if (items++ % format.auth_blocks_per_group == 0)
+				{
+					reader.skip(format.auth_block_size);
+				}
+
+				return reader.read_view(size);
+			};
+
+			if (result[0] != 2)
+			{
+				result.append(next_item(reader.remaining() - format.auth_block_size));
+				return decompress_iw8_iwc(result);
+			}
+
+			const auto head = next_item(sizeof(std::uint32_t) * 2);
+			result.append(head);
+			const auto total_size = *reinterpret_cast<const std::uint32_t*>(head.data());
+
+			std::size_t written = 0;
+			while (written < total_size)
+			{
+				if (items++ % format.auth_blocks_per_group == 0)
+				{
+					reader.skip(format.auth_block_size);
+				}
+
+				const auto record = reader.read_view(sizeof(std::uint32_t) * 3);
+				const auto compressed_size = *reinterpret_cast<const std::uint32_t*>(record.data());
+				result.append(record);
+				result.append(reader.read_view((compressed_size + 3) & ~std::size_t(3)));
+				written += *reinterpret_cast<const std::uint32_t*>(record.data() + 4);
+			}
+
+			return decompress_iw8_iwc(result);
+		}
+
+		template <typename Header>
+		std::string read_resident_data(const std::string_view data, const format& format, const bool is_signed)
+		{
+			if constexpr (std::is_same_v<Header, iw9_file_header>)
+			{
+				return read_iw9_resident_data(data, format, is_signed);
+			}
+			else
+			{
+				return read_iw8_resident_data(data, format, is_signed);
+			}
+		}
+
 		template <typename Header>
 		std::optional<patch_header<Header>> read_iw8_patch(const std::filesystem::path& path, const format& format,
 			const Header& header, std::string& zone)
@@ -605,7 +681,7 @@ namespace zonetool::xfile
 			}
 
 			const auto is_signed = std::string_view(patch.target.magic, sizeof(patch.target.magic)) == format.signed_magic;
-			const auto delta = read_iw8_resident_data(reader.rest(), format, is_signed);
+			const auto delta = read_resident_data<Header>(reader.rest(), format, is_signed);
 			if (delta.size() != patch.resident_diff_size)
 			{
 				throw std::runtime_error(std::format("patch size 0x{:X} is not 0x{:X}", delta.size(), patch.resident_diff_size));
@@ -624,16 +700,19 @@ namespace zonetool::xfile
 			}
 
 			auto header = reader.read<Header>();
-			auto zone = read_iw8_resident_data(reader.rest(), format, file.is_signed);
+			auto zone = read_resident_data<Header>(reader.rest(), format, file.is_signed);
 			if (const auto patch = read_iw8_patch(path, format, header, zone))
 			{
 				header = patch->target;
 			}
 
-			const auto expected_version = expected_xfile_version<Header>(header.transient_file_type);
-			if (header.xfile_version != expected_version)
+			if constexpr (!std::is_same_v<Header, iw9_file_header>) // iw9 checks header_version only (sub_31F0BB0)
 			{
-				throw std::runtime_error(std::format("xfile version 0x{:X} is not 0x{:X}", header.xfile_version, expected_version));
+				const auto expected_version = expected_xfile_version<Header>(header.transient_file_type);
+				if (header.xfile_version != expected_version)
+				{
+					throw std::runtime_error(std::format("xfile version 0x{:X} is not 0x{:X}", header.xfile_version, expected_version));
+				}
 			}
 
 			if (zone.size() != header.size)
@@ -935,6 +1014,9 @@ namespace zonetool::xfile
 		case container::s4:
 			file.s4_header = read_iw8<s4_file_header>(path, reader, format, file);
 			break;
+		case container::iw9:
+			file.iw9_header = read_iw8<iw9_file_header>(path, reader, format, file);
+			break;
 		case container::iw3:
 			read_iw3(reader, format, file);
 			break;
@@ -1225,8 +1307,11 @@ namespace zonetool::xfile
 		case container::s4:
 			write_iw8_header(path, format, file, file.s4_header, payload);
 			break;
+		case container::iw9:
+			write_iw8_header(path, format, file, file.iw9_header, payload);
+			break;
 		default:
-			throw std::runtime_error("write_iw8 needs the iw8 or s4 container");
+			throw std::runtime_error("write_iw8 needs the iw8, s4 or iw9 container");
 		}
 	}
 

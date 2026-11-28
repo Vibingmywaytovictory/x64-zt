@@ -15,6 +15,7 @@ namespace game
 		iw3,
 		s4,
 		t9,
+		iw9,
 		count,
 	};
 

@@ -1,0 +1,425 @@
+#include <std_include.hpp>
+
+#include "../include.hpp"
+#include "mapents.hpp"
+
+#include <xsk/gsc/engine/iw8.hpp>
+
+namespace zonetool::iw8::converter::iw9::mapents
+{
+	namespace
+	{
+		namespace target = zonetool::iw9;
+
+		xsk::gsc::iw8::context& source_context()
+		{
+			static auto context = []
+			{
+				auto result = std::make_unique<xsk::gsc::iw8::context>(xsk::gsc::instance::server);
+				result->init(xsk::gsc::build::prod, {});
+				return result;
+			}();
+			return *context;
+		}
+
+		std::uint64_t entity_key_hash(const std::string_view name) // 0x33E17D7
+		{
+			auto hash = 0x79D6530B0BB9B5D1ull;
+			for (const auto c : name)
+			{
+				hash ^= static_cast<unsigned char>(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c);
+				hash *= 0x10000000233ull;
+			}
+			return hash;
+		}
+
+		std::string_view next_token(const std::string_view source, std::size_t& pos)
+		{
+			while (pos < source.size() && std::isspace(static_cast<unsigned char>(source[pos])))
+			{
+				pos++;
+			}
+
+			if (pos >= source.size())
+			{
+				return {};
+			}
+
+			const auto begin = pos;
+			if (source[pos] == '"')
+			{
+				const auto end = source.find('"', pos + 1);
+				pos = end == std::string_view::npos ? source.size() : end + 1;
+				return source.substr(begin, pos - begin);
+			}
+
+			if (source[pos] == '{' || source[pos] == '}')
+			{
+				return source.substr(pos++, 1);
+			}
+
+			while (pos < source.size() && !std::isspace(static_cast<unsigned char>(source[pos])) && source[pos] != '"')
+			{
+				pos++;
+			}
+
+			return source.substr(begin, pos - begin);
+		}
+
+		std::string_view unquote(const std::string_view token)
+		{
+			return token.size() >= 2 && token.front() == '"' ? token.substr(1, token.size() - 2) : token;
+		}
+
+		std::string read_key(const std::string_view source, std::size_t& pos)
+		{
+			const auto key = next_token(source, pos);
+			std::uint32_t id{};
+			if (key.front() == '"' || std::from_chars(key.data(), key.data() + key.size(), id).ptr != key.data() + key.size())
+			{
+				return std::string(unquote(key));
+			}
+
+			if (id == 0)
+			{
+				return std::string(unquote(next_token(source, pos)));
+			}
+
+			return source_context().token_name(id);
+		}
+
+		bool is_vector_key(const std::string_view name)
+		{
+			return name == "origin" || name == "angles" || name == "_csm_bound_center" || name == "_csm_bound_halfsize";
+		}
+
+		bool parse_vector(const std::string_view value, vec3_t& out)
+		{
+			std::size_t pos{};
+			for (auto i = 0; i < 3; i++)
+			{
+				while (pos < value.size() && value[pos] == ' ')
+				{
+					pos++;
+				}
+
+				const auto result = std::from_chars(value.data() + pos, value.data() + value.size(), out[i]);
+				if (result.ec != std::errc{})
+				{
+					return false;
+				}
+
+				pos = result.ptr - value.data();
+			}
+
+			return pos == value.size();
+		}
+
+		using entity = std::vector<std::pair<std::string, std::string>>;
+
+		std::vector<entity> parse_entities(const MapEnts* asset, unsigned int& dropped_keys)
+		{
+			std::vector<entity> entities;
+			if (!asset->entityString)
+			{
+				return entities;
+			}
+
+			const std::string_view source(asset->entityString, std::strlen(asset->entityString));
+			std::size_t pos{};
+			for (auto token = next_token(source, pos); !token.empty(); token = next_token(source, pos))
+			{
+				if (token != "{")
+				{
+					continue;
+				}
+
+				auto& current = entities.emplace_back();
+				while (true)
+				{
+					auto peek = pos;
+					const auto next = next_token(source, peek);
+					if (next.empty() || next == "}")
+					{
+						pos = peek;
+						break;
+					}
+
+					auto name = read_key(source, pos);
+					const auto value = unquote(next_token(source, pos));
+					if (name.starts_with("_id_"))
+					{
+						dropped_keys++;
+						continue;
+					}
+
+					current.emplace_back(std::move(name), std::string(value));
+				}
+
+				std::ranges::sort(current, {}, &entity::value_type::first);
+			}
+
+			return entities;
+		}
+
+		enum entity_item_type : std::uint32_t
+		{
+			ENTITY_ITEM_STRING = 0,
+			ENTITY_ITEM_VECTOR = 2,
+		};
+
+		void convert_entity_table(const MapEnts* asset, target::MapEntsEntityTable& table, utils::memory::allocator& allocator)
+		{
+			auto dropped_keys = 0u;
+			const auto entities = parse_entities(asset, dropped_keys);
+
+			std::vector<std::uint32_t> items;
+			std::vector<std::uint64_t> keys;
+			std::unordered_map<std::string, std::uint32_t> key_indices;
+			std::vector<std::array<float, 3>> vectors;
+			std::string pool;
+			std::unordered_map<std::string, std::uint32_t> pool_offsets;
+
+			const auto add_string = [&](const std::string& value)
+			{
+				const auto [entry, inserted] = pool_offsets.try_emplace(value, static_cast<std::uint32_t>(pool.size()));
+				if (inserted)
+				{
+					pool.append(value);
+					pool.push_back('\0');
+				}
+				return entry->second;
+			};
+
+			for (const auto& current : entities)
+			{
+				auto first = true;
+				for (const auto& [name, value] : current)
+				{
+					const auto [key, inserted] = key_indices.try_emplace(name, static_cast<std::uint32_t>(keys.size()));
+					if (inserted)
+					{
+						keys.emplace_back(entity_key_hash(name));
+					}
+
+					vec3_t vector{};
+					std::uint32_t type = ENTITY_ITEM_STRING;
+					std::uint32_t data{};
+					if (is_vector_key(name) && parse_vector(value, vector))
+					{
+						type = ENTITY_ITEM_VECTOR;
+						data = static_cast<std::uint32_t>(vectors.size());
+						vectors.push_back({vector[0], vector[1], vector[2]});
+					}
+					else
+					{
+						data = add_string(value);
+					}
+
+					items.emplace_back((first ? 0x80000000u : 0u) | (type << 28) | (key->second << 20) | data);
+					first = false;
+				}
+			}
+
+			if (keys.size() > 0x100 || pool.size() > 0x100000 || vectors.size() > 0x100000)
+			{
+				ZONETOOL_FATAL("mapents \"%s\": %zu keys, %zu string bytes and %zu vectors do not fit the IW9 entity items", asset->name,
+					keys.size(), pool.size(), vectors.size());
+			}
+
+			if (dropped_keys)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u entity keys have no IW8 name", asset->name, dropped_keys);
+			}
+
+			table.itemCount = static_cast<unsigned int>(items.size());
+			table.keyCount = static_cast<unsigned int>(keys.size());
+			table.vectorCount = static_cast<unsigned int>(vectors.size());
+			table.stringPoolSize = static_cast<unsigned int>(pool.size());
+			table.items = allocator.allocate_array<unsigned int>(items.size());
+			std::memcpy(table.items, items.data(), items.size() * sizeof(std::uint32_t));
+			table.keys = allocator.allocate_array<std::uint64_t>(keys.size());
+			std::memcpy(table.keys, keys.data(), keys.size() * sizeof(std::uint64_t));
+			table.vectors = allocator.allocate_array<vec3_t>(vectors.size());
+			std::memcpy(table.vectors, vectors.data(), vectors.size() * sizeof(vec3_t));
+			table.stringPool = allocator.allocate_array<char>(pool.size());
+			std::memcpy(table.stringPool, pool.data(), pool.size());
+		}
+
+		target::PhysicsAsset* physics_reference(const PhysicsAsset* asset, utils::memory::allocator& allocator)
+		{
+			if (!asset)
+			{
+				return nullptr;
+			}
+
+			const auto converted = allocator.allocate<target::PhysicsAsset>();
+			converted->name = target::xhash_named(asset->name);
+			return converted;
+		}
+
+		int convert_trigger_contents(const int contents)
+		{
+			return contents ? 0x2C73B6C0 : 0; // stock IW9 trigger contents
+		}
+
+		void convert_triggers(const MapTriggers& source, target::MapEntsUnknown48& converted, utils::memory::allocator& allocator)
+		{
+			static_assert(sizeof(target::MapEntsPhysicsRecord) == sizeof(TriggerModel));
+			static_assert(sizeof(TriggerHull) == 0x20 && sizeof(TriggerSlab) == 0x14 && sizeof(TriggerWinding) == 0x14 && sizeof(TriggerWindingPoint) == 0xC);
+
+			converted.unknown0 = source.count;
+			converted.unknown8 = allocator.allocate_array<target::MapEntsPhysicsRecord>(source.count);
+			for (auto i = 0u; i < source.count; i++)
+			{
+				auto model = source.models[i];
+				model.contents = convert_trigger_contents(model.contents);
+				std::memcpy(&converted.unknown8[i], &model, sizeof(TriggerModel));
+				converted.unknown8[i].physicsAsset = physics_reference(source.models[i].physicsAsset, allocator);
+			}
+
+			const auto hulls = allocator.allocate_array<TriggerHull>(source.hullCount);
+			for (auto i = 0u; i < source.hullCount; i++)
+			{
+				hulls[i] = source.hulls[i];
+				hulls[i].contents = convert_trigger_contents(hulls[i].contents);
+			}
+
+			converted.unknown10 = source.hullCount;
+			converted.unknown18 = reinterpret_cast<char*>(hulls);
+			converted.unknown20 = source.slabCount;
+			converted.unknown28 = reinterpret_cast<char*>(source.slabs);
+			converted.unknown30 = source.windingCount;
+			converted.unknown38 = reinterpret_cast<char*>(source.windings);
+			converted.unknown40 = source.windingPointCount;
+			converted.unknown48 = reinterpret_cast<char*>(source.windingPoints);
+		}
+
+		void convert_splines(const MapEnts* asset, target::MapEntsSplineList& converted, utils::memory::allocator& allocator)
+		{
+			static_assert(sizeof(target::MapEntsSplinePoint) == sizeof(SplinePointEntityRecord));
+
+			const auto& source = asset->splineList;
+			converted.count = source.splineCount;
+			converted.splines = allocator.allocate_array<target::MapEntsSpline>(source.splineCount);
+			for (auto i = 0u; i < source.splineCount; i++)
+			{
+				converted.splines[i].pointCount = source.splines[i].splinePointCount;
+				converted.splines[i].points = reinterpret_cast<target::MapEntsSplinePoint*>(source.splines[i].splinePoints);
+			}
+
+			if (source.splineCount)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u splines lose their spline length", asset->name, source.splineCount);
+			}
+		}
+
+		void convert_cmodels(const MapEnts* asset, target::MapEnts& converted, utils::memory::allocator& allocator)
+		{
+			static_assert(sizeof(target::cmodel_t) == sizeof(cmodel_t));
+
+			converted.numSubModels = asset->numSubModels;
+			converted.cmodels = allocator.allocate_array<target::cmodel_t>(asset->numSubModels);
+			for (auto i = 0u; i < asset->numSubModels; i++)
+			{
+				std::memcpy(&converted.cmodels[i], &asset->cmodels[i], sizeof(cmodel_t));
+				converted.cmodels[i].physicsAsset = physics_reference(asset->cmodels[i].physicsAsset, allocator);
+			}
+		}
+
+		void convert_edge_lists(const MapEnts* asset, target::MapEnts& converted, utils::memory::allocator& allocator)
+		{
+			const auto slot_count = 1024u;
+			if (asset->numEdgeLists > slot_count)
+			{
+				ZONETOOL_FATAL("mapents \"%s\": %u edge lists do not fit the %u IW9 slots", asset->name, asset->numEdgeLists, slot_count);
+			}
+
+			std::memcpy(converted.unknown110, &asset->edgeListUsedQueryTypes, sizeof(converted.unknown110));
+			converted.numEdgeLists = slot_count;
+			converted.edgeLists = allocator.allocate_array<target::MapEdgeList*>(slot_count);
+			for (auto i = 0u; i < asset->numEdgeLists; i++)
+			{
+				if (asset->edgeLists[i])
+				{
+					converted.edgeLists[i] = allocator.allocate<target::MapEdgeList>();
+					converted.edgeLists[i]->name = target::xhash_named(asset->edgeLists[i]->name);
+				}
+			}
+
+			if (!asset->edgeListSpatialTree)
+			{
+				return;
+			}
+
+			converted.edgeListSpatialTree = allocator.allocate<target::SpatialPartition_Tree>();
+			converted.edgeListSpatialTree->alwaysListLength = asset->numEdgeLists;
+			converted.edgeListSpatialTree->alwaysList = allocator.allocate_array<unsigned int>(asset->numEdgeLists);
+			for (auto i = 0u; i < asset->numEdgeLists; i++)
+			{
+				converted.edgeListSpatialTree->alwaysList[i] = i;
+			}
+
+			if (asset->edgeListSpatialTree->treeSize)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": the edge list spatial tree nodes are replaced by an always list of all %u edge lists", asset->name,
+					asset->numEdgeLists);
+			}
+		}
+
+		void warn_dropped(const MapEnts* asset)
+		{
+			if (asset->havokEntsShapeData && asset->havokEntsShapeDataSize)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": the Havok entity shapes (%u bytes) are dropped, the Havok transcoder does not exist", asset->name,
+					asset->havokEntsShapeDataSize);
+			}
+
+			if (asset->clientTrigger.trigger.count)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u client triggers are dropped", asset->name, asset->clientTrigger.trigger.count);
+			}
+
+			if (asset->numClientModels)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u client models are dropped", asset->name, asset->numClientModels);
+			}
+
+			if (asset->dynEntityListsCount)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u dynent lists are dropped", asset->name, asset->dynEntityListsCount);
+			}
+
+			if (asset->scriptableMapEnts.totalInstanceCount)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u scriptable instances are dropped", asset->name, asset->scriptableMapEnts.totalInstanceCount);
+			}
+		}
+	}
+
+	zonetool::iw9::MapEnts* convert(MapEnts* asset, utils::memory::allocator& allocator)
+	{
+		static_assert(sizeof(target::MapEntsSpawnRecord) == sizeof(SpawnPointEntityRecord));
+
+		const auto converted = allocator.allocate<target::MapEnts>();
+		converted->name = target::xhash_named(map_name(asset->name));
+		convert_entity_table(asset, converted->entityTable, allocator);
+		convert_triggers(asset->trigger, converted->unknown48, allocator);
+		converted->spawnList.count = asset->spawnList.spawnsCount;
+		converted->spawnList.records = reinterpret_cast<target::MapEntsSpawnRecord*>(asset->spawnList.spawns);
+		convert_splines(asset, converted->splineList, allocator);
+		convert_cmodels(asset, *converted, allocator);
+		convert_edge_lists(asset, *converted, allocator);
+		std::memset(converted->unknown388, 0xFF, 4);
+		warn_dropped(asset);
+		return converted;
+	}
+
+	void dump(MapEnts* asset)
+	{
+		utils::memory::allocator allocator;
+		const auto converted = convert(asset, allocator);
+		zonetool::iw9::map_ents::dump(converted);
+		add_csv_row("map_ents", map_name(asset->name));
+	}
+}

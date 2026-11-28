@@ -1,0 +1,635 @@
+#include <std_include.hpp>
+#include "scriptable.hpp"
+
+namespace zonetool::iw9
+{
+	namespace
+	{
+		template <typename Walk>
+		void walk_events(Walk& walk, ScriptableEventDef*& field, unsigned int count);
+
+		template <typename Walk>
+		void walk_params(Walk& walk, ScriptableEventParam*& field, unsigned int count)
+		{
+			if (const auto params = walk.array(field, count, 7))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					if (params[i].type == 2)
+					{
+						walk_params(walk, params[i].list.params, params[i].list.numParams);
+					}
+					else if (params[i].type == 3)
+					{
+						walk.string(params[i].string);
+					}
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_entries_0d(Walk& walk, ScriptableEventEntry0D*& field, unsigned int count)
+		{
+			if (const auto entries = walk.array(field, count, 7))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					walk.string(entries[i].unknown8);
+					walk.script_string(entries[i].unknown10);
+					walk_events(walk, entries[i].unknown18, entries[i].numUnknown18);
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_entries_34(Walk& walk, ScriptableEventEntry34*& field, unsigned int count)
+		{
+			if (const auto entries = walk.array(field, count, 7))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					walk.asset(ASSET_TYPE_MATERIAL, entries[i].unknown0);
+					walk.asset(ASSET_TYPE_MATERIAL, entries[i].unknown8);
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_event_data(Walk& walk, ScriptableEventDef& event)
+		{
+			walk.array(event.data.base, 1, 7);
+
+			switch (event.type)
+			{
+				case 0x02:
+				{
+					auto& data = event.data.type02;
+					walk_params(walk, data.unknown10, data.numUnknown10);
+					break;
+				}
+				case 0x03:
+				{
+					auto& data = event.data.type03;
+					walk_params(walk, data.unknown10, data.numUnknown10);
+					walk_events(walk, data.unknown20, data.numUnknown20);
+					walk_events(walk, data.unknown30, data.numUnknown30);
+					break;
+				}
+				case 0x04:
+				{
+					auto& data = event.data.type04;
+					walk_events(walk, data.unknown10, data.numUnknown10);
+					walk_events(walk, data.unknown20, data.numUnknown20);
+					break;
+				}
+				case 0x05:
+				{
+					auto& data = event.data.type05;
+					walk.string(data.unknown8);
+					walk.script_string(data.unknown10);
+					break;
+				}
+				case 0x06:
+				{
+					auto& data = event.data.type06;
+					if (data.modelType == 2)
+					{
+						walk.asset(ASSET_TYPE_XCOMPOSITEMODEL, data.compositeModel);
+					}
+					else if (data.modelType == 1)
+					{
+						walk.asset(ASSET_TYPE_XMODEL, data.model);
+					}
+					walk.asset(ASSET_TYPE_HUDOUTLINE, data.unknown18);
+					break;
+				}
+				case 0x07:
+				{
+					auto& data = event.data.type07;
+					walk.string(data.unknown10);
+					walk.asset(ASSET_TYPE_XMODEL, data.unknown20);
+					break;
+				}
+				case 0x08:
+				{
+					auto& data = event.data.type08;
+					walk.string(data.unknown10);
+					break;
+				}
+				case 0x09:
+				{
+					auto& data = event.data.type09;
+					walk.asset(ASSET_TYPE_XMODEL, data.unknown10);
+					break;
+				}
+				case 0x0A:
+				{
+					auto& data = event.data.type0A;
+					walk.asset(ASSET_TYPE_XANIMPARTS, data.unknown8);
+					walk_events(walk, data.unknown30, data.numUnknown30);
+					break;
+				}
+				case 0x0B:
+				{
+					auto& data = event.data.type0B;
+					walk.string(data.unknown8);
+					walk.script_string(data.unknown10);
+					walk.string(data.unknown18);
+					walk.script_string(data.unknown20);
+					break;
+				}
+				case 0x0C:
+				{
+					auto& data = event.data.type0C;
+					walk.string(data.unknown8);
+					break;
+				}
+				case 0x0D:
+				{
+					auto& data = event.data.type0D;
+					walk_entries_0d(walk, data.unknown10, data.numUnknown10);
+					break;
+				}
+				case 0x0E:
+				{
+					auto& data = event.data.type0E;
+					walk.asset(ASSET_TYPE_XMODEL, data.unknown10);
+					walk.string(data.unknown20);
+					walk.script_string(data.unknown28);
+					walk.string(data.unknown30);
+					walk.script_string(data.unknown38);
+					walk.string(data.unknown78);
+					walk.asset(ASSET_TYPE_VFX, data.unknown80.particleSystemDef);
+					break;
+				}
+				case 0x0F:
+				{
+					auto& data = event.data.type0F;
+					walk.script_strings(data.unknown10, data.numUnknown10);
+					walk.script_strings(data.unknown28, data.numUnknown28);
+					walk.string(data.unknown40);
+					walk.script_string(data.unknown48);
+					walk.string(data.unknown50);
+					walk.asset(ASSET_TYPE_VFX, data.unknown58.particleSystemDef);
+					break;
+				}
+				case 0x10:
+				{
+					auto& data = event.data.type10;
+					walk.script_string(data.unknown20);
+					walk.script_string(data.unknown24);
+					break;
+				}
+				case 0x11:
+				{
+					auto& data = event.data.type11;
+					walk.string(data.unknown8);
+					walk.script_string(data.unknown10);
+					walk.asset(ASSET_TYPE_WEAPON, data.unknown18);
+					break;
+				}
+				case 0x12:
+				{
+					auto& data = event.data.type12;
+					walk.asset(ASSET_TYPE_CURVE, data.unknown10);
+					walk.asset(ASSET_TYPE_CURVE, data.unknown28);
+					walk.asset(ASSET_TYPE_CURVE, data.unknown48);
+					walk.asset(ASSET_TYPE_CURVE, data.unknown60);
+					break;
+				}
+				case 0x13:
+				{
+					auto& data = event.data.type13;
+					walk.asset(ASSET_TYPE_CURVE, data.unknown18);
+					walk.asset(ASSET_TYPE_CURVE, data.unknown38);
+					walk.asset(ASSET_TYPE_CURVE, data.unknown50);
+					break;
+				}
+				case 0x14:
+				{
+					auto& data = event.data.type14;
+					walk.string(data.unknown10);
+					walk.script_string(data.unknown18);
+					walk.string(data.unknown20);
+					walk.asset(ASSET_TYPE_RUMBLE, data.unknown28);
+					break;
+				}
+				case 0x15:
+				{
+					auto& data = event.data.type15;
+					walk.string(data.unknown10);
+					walk.script_string(data.unknown18);
+					break;
+				}
+				case 0x17:
+				{
+					auto& data = event.data.type17;
+					walk.asset(ASSET_TYPE_MAYHEM, data.unknown8);
+					break;
+				}
+				case 0x1B:
+				{
+					auto& data = event.data.type1B;
+					walk_events(walk, data.unknown10, data.numUnknown10);
+					walk_events(walk, data.unknown20, data.numUnknown20);
+					break;
+				}
+				case 0x1C:
+				{
+					auto& data = event.data.type1C;
+					walk_events(walk, data.unknown18, data.numUnknown18);
+					walk_events(walk, data.unknown28, data.numUnknown28);
+					break;
+				}
+				case 0x1D:
+				{
+					auto& data = event.data.type1D;
+					walk.string(data.unknown8);
+					walk.script_string(data.unknown10);
+					walk.asset(ASSET_TYPE_XMODEL, data.unknown18);
+					break;
+				}
+				case 0x22:
+				{
+					auto& data = event.data.type22;
+					for (auto& material : data.unknown10)
+					{
+						walk.asset(ASSET_TYPE_MATERIAL, material);
+					}
+					for (auto& material : data.unknown60)
+					{
+						walk.asset(ASSET_TYPE_MATERIAL, material);
+					}
+					for (auto& material : data.unknown78)
+					{
+						walk.asset(ASSET_TYPE_MATERIAL, material);
+					}
+					walk.asset(ASSET_TYPE_MATERIAL, data.unknown90);
+					break;
+				}
+				case 0x24:
+				{
+					auto& data = event.data.type24;
+					walk.asset(ASSET_TYPE_XANIMCURVE, data.unknown10);
+					break;
+				}
+				case 0x26:
+				{
+					auto& data = event.data.type26;
+					walk.string(data.unknown8);
+					walk.script_string(data.unknown10);
+					walk.string(data.unknown18);
+					walk.asset(ASSET_TYPE_FOOTSTEP_VFX, data.unknown28);
+					walk.asset(ASSET_TYPE_FOOTSTEP_VFX, data.unknown30);
+					break;
+				}
+				case 0x28:
+				{
+					auto& data = event.data.type28;
+					walk_events(walk, data.unknown28, data.numUnknown28);
+					break;
+				}
+				case 0x2A:
+				{
+					auto& data = event.data.type2A;
+					walk.asset(ASSET_TYPE_IMAGE, data.unknown50);
+					walk.string(data.unknown60);
+					walk.string(data.unknown68);
+					walk.string(data.unknown70);
+					walk.string(data.unknown78);
+					break;
+				}
+				case 0x2E:
+				{
+					auto& data = event.data.type2E;
+					walk.string(data.unknown8);
+					walk.script_string(data.unknown10);
+					break;
+				}
+				case 0x32:
+				{
+					auto& data = event.data.type32;
+					walk.asset(ASSET_TYPE_CALLOUTMARKERPING, data.unknown10);
+					break;
+				}
+				case 0x34:
+				{
+					auto& data = event.data.type34;
+					walk_entries_34(walk, data.unknown8, data.numUnknown8);
+					walk.script_string(data.unknown14);
+					break;
+				}
+				case 0x37:
+				{
+					auto& data = event.data.type37;
+					walk.script_string(data.unknown8);
+					break;
+				}
+				case 0x38:
+				{
+					auto& data = event.data.type38;
+					walk.asset(ASSET_TYPE_WEAPON, data.unknown8);
+					walk.asset(ASSET_TYPE_MATERIAL, data.unknown18);
+					break;
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_events(Walk& walk, ScriptableEventDef*& field, unsigned int count)
+		{
+			if (const auto events = walk.array(field, count, 7))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					walk_event_data(walk, events[i]);
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_state_data(Walk& walk, ScriptableStateDef& state)
+		{
+			if (const auto base = walk.array(state.data.base, 1, 7))
+			{
+				walk_events(walk, base->events, base->numEvents);
+			}
+
+			switch (state.type)
+			{
+				case 1:
+				{
+					auto& data = state.data.type01;
+					walk.script_string(data.unknown10);
+					walk.array(data.unknown58, data.numUnknown58, 3);
+					walk_asset_array(walk, ASSET_TYPE_WEAPON, data.unknown68, data.numUnknown68);
+					break;
+				}
+				case 2:
+				{
+					auto& data = state.data.type02;
+					walk.script_string(data.unknown10);
+					break;
+				}
+				case 3:
+				{
+					auto& data = state.data.type03;
+					walk.script_string(data.unknown10);
+					walk.script_string(data.unknown60);
+					walk.string(data.unknown68);
+					walk.string(data.unknown70);
+					walk.string(data.unknown78);
+					walk.asset(ASSET_TYPE_IMAGE, data.unknown80);
+					walk.script_string(data.unknownA0);
+					break;
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_states(Walk& walk, ScriptableStateDef*& field, unsigned int count)
+		{
+			if (const auto states = walk.array(field, count, 7))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					walk_events(walk, states[i].base.events, states[i].base.numEvents);
+					walk_state_data(walk, states[i]);
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_parts(Walk& walk, ScriptablePartDef*& field, unsigned int count)
+		{
+			if (const auto parts = walk.array(field, count, 7))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					auto& part = parts[i];
+					walk.script_string(part.unknown8);
+					walk.string(part.unknown20);
+					walk.script_string(part.unknown28);
+					walk_states(walk, part.states, part.numStates);
+					walk.array(part.unknown48, part.numUnknown48, 0);
+
+					if (const auto overrides = walk.array(part.damageTagOverrides, part.numDamageTagOverrides, 7))
+					{
+						for (auto j = 0u; j < part.numDamageTagOverrides; j++)
+						{
+							walk.string(overrides[j].tag);
+							walk.script_string(overrides[j].scrTag);
+						}
+					}
+				}
+			}
+		}
+
+		template <typename Walk>
+		void walk_scriptable_def(Walk walk, ScriptableDef& asset)
+		{
+			walk.script_string(asset.unknown8);
+			walk.asset(ASSET_TYPE_SCRIPTABLE, asset.nextScriptableDef);
+			walk.array(asset.unknown20, asset.numUnknown20, 0);
+			walk_parts(walk, asset.parts, asset.numParts);
+			walk.array(asset.unknown30, asset.numUnknown30, 0);
+			walk.array(asset.unknown40, asset.numUnknown40 == asset.numParts ? 0 : asset.numUnknown40, 0);
+			walk.script_string(asset.unknown60);
+			walk_asset_array(walk, ASSET_TYPE_XMODEL, asset.models, asset.numXModels);
+			walk.asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, asset.soundBankTransient);
+		}
+
+		template <typename Walk>
+		void walk_composite_model(Walk walk, XCompositeModelDef& asset)
+		{
+			walk.string(asset.unknown8);
+			if (const auto submodels = walk.array(asset.submodels, 16, 7))
+			{
+				for (auto i = 0; i < 16; i++)
+				{
+					walk.asset(ASSET_TYPE_XMODEL, submodels[i].model);
+				}
+			}
+			if (const auto parts = walk.array(asset.parts, asset.numParts, 7))
+			{
+				for (auto i = 0; i < asset.numParts; i++)
+				{
+					walk.asset(ASSET_TYPE_XMODEL, parts[i].model);
+				}
+			}
+			if (const auto composites = walk.array(asset.subCompositeModels, 10, 7))
+			{
+				for (auto i = 0; i < 10; i++)
+				{
+					walk.asset(ASSET_TYPE_XCOMPOSITEMODEL, composites[i].compositeModel);
+				}
+			}
+		}
+	}
+
+	void scriptable_def::read(zone_reader& reader, ScriptableDef* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		walk_scriptable_def(read_walk{reader}, *asset);
+		reader.pop_stream();
+	}
+
+	void scriptable_def::write(zone_base* zone, zone_buffer* buf)
+	{
+		auto* data = this->asset_;
+		auto* dest = buf->write(data);
+
+		buf->push_stream(XFILE_BLOCK_VIRTUAL);
+		walk_scriptable_def(write_walk{zone, buf}, *dest);
+		buf->pop_stream();
+	}
+
+	void scriptable_def::dump(ScriptableDef* asset)
+	{
+		assetmanager::dumper dump;
+		if (!dump.open("scriptabledef\\"s + asset_file_name(xhash_name(asset->name)) + ".scriptabledefb"))
+		{
+			return;
+		}
+
+		dump.dump_single(asset);
+		walk_scriptable_def(dump_walk{dump}, *asset);
+		dump.close();
+	}
+
+	ScriptableDef* scriptable_def::parse(const std::string& name, zone_memory* mem)
+	{
+		assetmanager::reader read(mem);
+		if (!read.open("scriptabledef\\"s + asset_file_name(name) + ".scriptabledefb"))
+		{
+			return nullptr;
+		}
+
+		ZONETOOL_INFO("Parsing scriptabledef \"%s\"...", name.data());
+
+		auto* asset = read.read_single<ScriptableDef>();
+		asset->name = parsed_asset_hash(asset->name, name);
+		walk_scriptable_def(parse_script_walk{{read, mem}, this->script_strings_}, *asset);
+		read.close();
+		return asset;
+	}
+
+	void scriptable_def::init(const std::string& name, zone_memory* mem)
+	{
+		this->name_ = name;
+
+		if (this->referenced())
+		{
+			this->asset_ = mem->allocate<ScriptableDef>();
+			this->asset_->name = xhash_reference(name.substr(1));
+			return;
+		}
+
+		this->asset_ = this->parse(name, mem);
+	}
+
+	void scriptable_def::prepare(zone_buffer* buf, zone_memory*)
+	{
+		if (!this->referenced())
+		{
+			walk_scriptable_def(prepare_walk{buf, this->script_strings_}, *this->asset_);
+		}
+	}
+
+	void scriptable_def::load_depending(zone_base* zone)
+	{
+		if (!this->referenced())
+		{
+			walk_scriptable_def(depend_walk{zone}, *this->asset_);
+		}
+	}
+
+	std::string scriptable_def::name()
+	{
+		return this->name_;
+	}
+
+	std::int32_t scriptable_def::type()
+	{
+		return ASSET_TYPE_SCRIPTABLE;
+	}
+
+	void composite_model::read(zone_reader& reader, XCompositeModelDef* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		walk_composite_model(read_walk{reader}, *asset);
+		reader.pop_stream();
+	}
+
+	void composite_model::write(zone_base* zone, zone_buffer* buf)
+	{
+		auto* data = this->asset_;
+		auto* dest = buf->write(data);
+
+		buf->push_stream(XFILE_BLOCK_VIRTUAL);
+		walk_composite_model(write_walk{zone, buf}, *dest);
+		buf->pop_stream();
+	}
+
+	void composite_model::dump(XCompositeModelDef* asset)
+	{
+		assetmanager::dumper dump;
+		if (!dump.open("compositemodel\\"s + asset_file_name(xhash_name(asset->name)) + ".compositemodelb"))
+		{
+			return;
+		}
+
+		dump.dump_single(asset);
+		walk_composite_model(dump_walk{dump}, *asset);
+		dump.close();
+	}
+
+	XCompositeModelDef* composite_model::parse(const std::string& name, zone_memory* mem)
+	{
+		assetmanager::reader read(mem);
+		if (!read.open("compositemodel\\"s + asset_file_name(name) + ".compositemodelb"))
+		{
+			return nullptr;
+		}
+
+		ZONETOOL_INFO("Parsing compositemodel \"%s\"...", name.data());
+
+		auto* asset = read.read_single<XCompositeModelDef>();
+		asset->name = parsed_asset_hash(asset->name, name);
+		walk_composite_model(parse_walk{read, mem}, *asset);
+		read.close();
+		return asset;
+	}
+
+	void composite_model::init(const std::string& name, zone_memory* mem)
+	{
+		this->name_ = name;
+
+		if (this->referenced())
+		{
+			this->asset_ = mem->allocate<XCompositeModelDef>();
+			this->asset_->name = xhash_reference(name.substr(1));
+			return;
+		}
+
+		this->asset_ = this->parse(name, mem);
+	}
+
+	void composite_model::load_depending(zone_base* zone)
+	{
+		if (!this->referenced())
+		{
+			walk_composite_model(depend_walk{zone}, *this->asset_);
+		}
+	}
+
+	std::string composite_model::name()
+	{
+		return this->name_;
+	}
+
+	std::int32_t composite_model::type()
+	{
+		return ASSET_TYPE_XCOMPOSITEMODEL;
+	}
+}

@@ -1,0 +1,196 @@
+#include <std_include.hpp>
+#include "converter.hpp"
+
+#include <game.hpp>
+
+namespace zonetool::iw8::converter::iw9
+{
+	namespace
+	{
+		std::vector<std::string> csv_rows;
+		std::filesystem::path target_folder;
+	}
+
+	const std::filesystem::path& iw9_folder()
+	{
+		return target_folder;
+	}
+
+	void set_iw9_folder(const std::filesystem::path& folder)
+	{
+		target_folder = folder;
+	}
+
+	void add_csv_row(const std::string_view type, const std::string_view name)
+	{
+		auto row = std::format("{},{}", type, name);
+		if (std::ranges::find(csv_rows, row) == csv_rows.end())
+		{
+			csv_rows.emplace_back(std::move(row));
+		}
+	}
+
+	std::string map_name(const std::string_view bsp_name)
+	{
+		auto name = bsp_name;
+		if (const auto slash = name.find_last_of('/'); slash != std::string_view::npos)
+		{
+			name.remove_prefix(slash + 1);
+		}
+
+		if (name.ends_with(".d3dbsp"))
+		{
+			name.remove_suffix(7);
+		}
+
+		return std::string(name);
+	}
+
+	void write_csv(const std::string& zone_name)
+	{
+		if (csv_rows.empty())
+		{
+			return;
+		}
+
+		std::string text;
+		for (const auto& row : csv_rows)
+		{
+			text += row + "\n";
+		}
+
+		filesystem::file csv(zone_name + ".csv");
+		csv.open("wb");
+		csv.write(text);
+		csv.close();
+		csv_rows.clear();
+	}
+}
+
+namespace zonetool::convert::iw8_iw9
+{
+	namespace
+	{
+		template <typename S>
+		S* header_as(void* header)
+		{
+			return static_cast<S*>(header);
+		}
+
+		void dump_asset(const std::int32_t type, void* header)
+		{
+			namespace source = zonetool::iw8;
+			namespace target = zonetool::iw8::converter::iw9;
+
+			switch (type)
+			{
+			case source::ASSET_TYPE_RAWFILE:
+				target::rawfile::dump(header_as<source::RawFile>(header));
+				break;
+			case source::ASSET_TYPE_NET_CONST_STRINGS:
+				target::netconststrings::dump(header_as<source::NetConstStrings>(header));
+				break;
+			case source::ASSET_TYPE_EDGE_LIST:
+				target::edgelist::dump(header_as<source::MapEdgeList>(header));
+				break;
+			case source::ASSET_TYPE_RUMBLE:
+				target::rumble::dump(header_as<source::RumbleInfo>(header));
+				break;
+			case source::ASSET_TYPE_RUMBLE_GRAPH:
+				target::rumble::dump(header_as<source::RumbleGraph>(header));
+				break;
+			case source::ASSET_TYPE_IMAGE:
+				target::gfximage::dump(header_as<source::GfxImage>(header));
+				break;
+			case source::ASSET_TYPE_MATERIAL:
+				target::material::dump(header_as<source::Material>(header));
+				break;
+			case source::ASSET_TYPE_GLASSWORLD:
+				target::glassworld::dump(header_as<source::GlassWorld>(header));
+				break;
+			case source::ASSET_TYPE_COMWORLD:
+				target::comworld::dump(header_as<source::ComWorld>(header));
+				break;
+			case source::ASSET_TYPE_FXWORLD:
+				target::fxworld::dump(header_as<source::FxWorld>(header));
+				break;
+			case source::ASSET_TYPE_FXWORLD_TRANSIENT_ZONE:
+				target::fxworld::dump(header_as<source::FxWorldTransientZone>(header));
+				break;
+			case source::ASSET_TYPE_NAVMESH:
+				target::navmesh::dump(header_as<source::NavMeshData>(header));
+				break;
+			case source::ASSET_TYPE_PATHDATA:
+				target::pathdata::dump(header_as<source::PathData>(header));
+				break;
+			case source::ASSET_TYPE_STREAMING_INFO:
+				target::streaminginfo::dump(header_as<source::StreamingInfo>(header));
+				break;
+			case source::ASSET_TYPE_MAP_ENTS:
+				target::mapents::dump(header_as<source::MapEnts>(header));
+				break;
+			case source::ASSET_TYPE_CLIPMAP:
+				target::colmap::dump(header_as<source::clipMap_t>(header));
+				break;
+			case source::ASSET_TYPE_XMODEL_DETAIL_COLLISION:
+				target::xmodeldetailcollision::dump(header_as<source::XModelDetailCollision>(header));
+				break;
+			case source::ASSET_TYPE_XMODEL_SURFS:
+				target::xsurface::dump(header_as<source::XModelSurfs>(header));
+				break;
+			case source::ASSET_TYPE_XMODEL:
+				target::xmodel::dump(header_as<source::XModel>(header));
+				break;
+			case source::ASSET_TYPE_XANIMPARTS:
+				target::xanim::dump(header_as<source::XAnimParts>(header));
+				break;
+			case source::ASSET_TYPE_VFX:
+				target::vfx::dump(header_as<source::ParticleSystemDef>(header));
+				break;
+			case source::ASSET_TYPE_GFXWORLD:
+				target::gfxworld::dump(header_as<source::GfxWorld>(header));
+				break;
+			case source::ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE:
+				target::gfxworldtransientzone::dump(header_as<source::GfxWorldTransientZone>(header));
+				break;
+			case source::ASSET_TYPE_SCRIPTFILE:
+				target::scriptfile::dump(header_as<source::ScriptFile>(header));
+				break;
+			default:
+				break;
+			}
+		}
+
+		void setup(const std::filesystem::path& target_game_path)
+		{
+			zonetool::iw8::converter::iw9::set_iw9_folder(target_game_path);
+		}
+
+		void finish(const std::string& zone_name)
+		{
+			zonetool::iw8::converter::iw9::material::dump_donor_techsets();
+			zonetool::iw8::converter::iw9::netconststrings::dump_level_strings();
+			zonetool::iw8::converter::iw9::write_csv(zone_name);
+		}
+
+		std::vector<std::string> required_zones(const std::string&)
+		{
+			return {};
+		}
+	}
+
+	const converter& definition()
+	{
+		static const converter iw8_iw9
+		{
+			.source = "iw8",
+			.target = "iw9",
+			.dump_asset = dump_asset,
+			.setup = setup,
+			.finish = finish,
+			.required_zones = required_zones,
+		};
+
+		return iw8_iw9;
+	}
+}
