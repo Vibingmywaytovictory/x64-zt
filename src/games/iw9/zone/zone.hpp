@@ -31,7 +31,7 @@ namespace zonetool::iw9
 		std::shared_ptr<zone_memory> m_zonemem;
 		zone_buffer* m_buffer{};
 		std::size_t m_preload_depth{};
-		std::array<std::uint32_t, 8> m_preload_positions{};
+		std::array<std::uint32_t, MAX_XFILE_COUNT> m_preload_positions{};
 		std::uint64_t m_preload_walk_size{};
 
 		void create_asset(std::int32_t type, const std::string& name);

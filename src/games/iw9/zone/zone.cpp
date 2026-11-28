@@ -73,6 +73,7 @@ namespace zonetool::iw9
 		{
 			switch (type)
 			{
+			case ASSET_TYPE_XANIMPARTS:
 			case ASSET_TYPE_XMODEL_SURFS:
 			case ASSET_TYPE_MATERIAL:
 			case ASSET_TYPE_COMPUTESHADER:
@@ -89,6 +90,9 @@ namespace zonetool::iw9
 			case ASSET_TYPE_KEY_VALUE_PAIRS:
 			case ASSET_TYPE_DECAL_VOLUME_MATERIAL:
 			case ASSET_TYPE_DECAL_VOLUME_MASK:
+			case ASSET_TYPE_SNDMODIFIER:
+			case ASSET_TYPE_SNDASSET:
+			case ASSET_TYPE_GFXUMBRATOME:
 				return true;
 			default:
 				return false;
@@ -217,7 +221,7 @@ namespace zonetool::iw9
 		}
 	}
 
-	void zone_interface::push_preload() // DB_PushPreloadProcessing (0x11B2540)
+	void zone_interface::push_preload() // 1.25 0x326D080
 	{
 		if (this->m_preload_depth++ == 0)
 		{
@@ -228,7 +232,7 @@ namespace zonetool::iw9
 		}
 	}
 
-	void zone_interface::pop_preload() // DB_PopPreloadProcessing (0x11B24B0)
+	void zone_interface::pop_preload() // 1.25 0x326D010
 	{
 		if (--this->m_preload_depth != 0)
 		{
@@ -311,6 +315,7 @@ namespace zonetool::iw9
 
 		buf->init_streams(format.block_count);
 		buf->set_temp_stream(XFILE_BLOCK_TEMP);
+		buf->set_pop_aligned_stream(XFILE_BLOCK_TEMP_PRELOAD, 31);
 
 		ZONETOOL_INFO("Compiling fastfile \"%s\"...", this->name_.data());
 

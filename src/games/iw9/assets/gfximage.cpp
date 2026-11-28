@@ -291,6 +291,27 @@ namespace zonetool::iw9
 			}
 		}
 
+		GfxImageFallbackData* shared_fallback_data(GfxImageFallbackData* data, const zone_memory* mem)
+		{
+			static const zone_memory* owner;
+			static std::unordered_map<std::string, GfxImageFallbackData*> shared;
+			if (owner != mem)
+			{
+				owner = mem;
+				shared.clear();
+			}
+
+			auto header = *data;
+			header.pixels = nullptr;
+			std::string key(reinterpret_cast<const char*>(&header), sizeof(header));
+			if (data->pixels)
+			{
+				key.append(data->pixels, data->size);
+			}
+
+			return shared.try_emplace(std::move(key), data).first->second;
+		}
+
 		template <typename Walk>
 		void walk_image(Walk walk, GfxImage& asset)
 		{
@@ -361,6 +382,11 @@ namespace zonetool::iw9
 		asset->name = parsed_asset_hash(asset->name, name);
 		walk_image(parse_walk{read}, *asset);
 		read.close();
+
+		if (asset->fallback && asset->fallback->data)
+		{
+			asset->fallback->data = shared_fallback_data(asset->fallback->data, mem);
+		}
 		return asset;
 	}
 

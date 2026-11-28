@@ -112,12 +112,12 @@ namespace zonetool::iw9
 
 			walk.array(info->unknown8, info->numVerts, 3);
 
-			walk.push_stream(XFILE_BLOCK_TEMP);
+			walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 			walk.array(info->blendMapData, info->numVerts, 3);
 			walk.keep_temp(info->blendMapData, info->numVerts);
 			walk.pop_stream();
 
-			walk.push_stream(XFILE_BLOCK_TEMP);
+			walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 			walk.array(info->blendMapTriData, info->numTris * info->numVerts, 3);
 			walk.keep_temp(info->blendMapTriData, info->numTris * info->numVerts);
 			walk.pop_stream();
@@ -209,6 +209,7 @@ namespace zonetool::iw9
 		if (this->referenced())
 		{
 			this->asset_ = mem->allocate<XModel>();
+			this->asset_->hash = xhash_reference(name.substr(1));
 			this->asset_->name = mem->duplicate_string(name.substr(1));
 			return;
 		}

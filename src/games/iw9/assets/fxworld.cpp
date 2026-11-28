@@ -91,12 +91,12 @@ namespace zonetool::iw9
 			walk_asset_array(walk, ASSET_TYPE_IMAGE, world.unknown58, world.unknown58Count);
 			walk_asset_array(walk, ASSET_TYPE_IMAGE, world.unknown60, world.unknown60Count);
 
-			walk.push_stream(XFILE_BLOCK_TEMP);
+			walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 			walk.array(world.unknown68, world.cellCount * 0x94, 15);
 			walk.keep_temp(world.unknown68, world.cellCount * 0x94);
 			walk.pop_stream();
 
-			walk.push_stream(XFILE_BLOCK_TEMP);
+			walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 			walk.array(world.unknown78, world.unknown78Width * world.unknown78Height, 3);
 			walk.keep_temp(world.unknown78, world.unknown78Width * world.unknown78Height);
 			walk.pop_stream();
@@ -105,12 +105,12 @@ namespace zonetool::iw9
 			{
 				walk.asset(ASSET_TYPE_XMODEL, periph->model);
 
-				walk.push_stream(XFILE_BLOCK_TEMP);
+				walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 				walk.array(periph->unknown28, periph->unknown28Count * 0x10, 3);
 				walk.keep_temp(periph->unknown28, periph->unknown28Count * 0x10);
 				walk.pop_stream();
 
-				walk.push_stream(XFILE_BLOCK_TEMP);
+				walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 				walk.array(periph->unknown30, periph->unknown30Count, 1);
 				walk.keep_temp(periph->unknown30, periph->unknown30Count);
 				walk.pop_stream();

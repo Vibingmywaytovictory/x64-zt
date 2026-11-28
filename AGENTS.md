@@ -31,6 +31,7 @@ The `v2` branch is a standalone rewrite of x64-zt with the assistance of AI to h
 | `iw6` | Ghosts | `docs/IW6_SUPPORT.md` |
 | `iw7` | Infinite Warfare | `docs/IW7_IW8_MAP_PORT.md` |
 | `iw8` | Modern Warfare 2019 1.20 | `docs/IW8_SUPPORT.md`, `docs/IW8_IN_IW7_FOCUS.md` |
+| `iw9` | Modern Warfare II 1.25 S6 | `docs/JUP_SUPPORT.md`, `docs/HANDOFF_IW9_MAP_REBUILD.md` |
 | `s1` | Advanced Warfare | `docs/S1_SUPPORT.md` |
 | `s2` | WWII | `docs/S2_SUPPORT.md`, `docs/IMPROVE_H1_S2.md` |
 | `s4` | Vanguard 1.14 | `docs/S4_SUPPORT.md`, `docs/S4_TO_IW8_LOCKIN.md` |
@@ -57,7 +58,7 @@ Work:
 8. Never open a `ship_asm.txt` file with a file tool, `Get-Content` or `ReadAllLines`. The files are 85 MB to 600 MB. Use `tools/asm_slice.py`, or `rg` with a hit limit.
 9. h1-mod runs the H1 1.4 binary. For an address from an h1-mod crash, use the `h1_1.4` dump, not `h1` (1.15).
 10. Before each dump or build, check that the `zonetool.exe` that you run is the one that you just built (size and time). A dump with an old exe wastes up to one hour. Run it from a scratch work folder with `-path <game folder>`, or copy it to the game folder. Never overwrite a `zonetool.exe` that you did not build.
-11. Keep the same `--games` set for `generate.bat`. A different set regenerates the projects and rebuilds everything, which takes more than 10 minutes.
+11. Keep the same `--games` set for `generate.bat`. A different set regenerates the projects and rebuilds everything, which takes more than 10 minutes. Avoid editing headers in `src/core/` during single-game iteration: a `src/core/` header change recompiles every enabled game and converter (15 to 20 minutes on 6 cores). Keep game-local logic inside `src/games/<game>/` until the fix is proven.
 12. Do the work in the main session. Start a subagent only when the user asks for one. Give each subagent rule 8.
 13. Put temporary files in a session scratchpad or a temporary folder, not in the repository or `/tmp`.
 14. `core.autocrlf` is `true`. Some files are CRLF in the working tree. Keep the line endings of the file you edit.
@@ -131,6 +132,8 @@ The user knows the game and how it must look. The agent knows the data. Ask the 
 - This file does not list the game folders. If you do not know the folder of a game, ask the user. Do not search a drive for it.
 - Not every harness has every tool that this file names: file tools, background jobs, subagents, screenshots. If you cannot do a step, tell the user. Do not skip it silently.
 - Other sessions can work in the same checkout. Files that you did not change can show as modified. Do not revert, stage or reformat them.
+- Before you trust an offset or struct size in `re_reference/`, check that the dump changelist matches the game binary on disk. If they differ, treat `re_reference/` as `hint` and verify against the exact build image (for example the IW9 1.25 `.id1` image).
+- For large reference sections in this file, read only the section that the top table names for your task. Batch independent searches, reads and edits in one turn, and read 100 to 200 lines around each hit instead of whole files.
 
 ## Build
 
@@ -290,8 +293,12 @@ Stream facts:
 - IW7 blocks: TEMP 0, TEMP_PRELOAD 1 (aligns to 16 on pop), RUNTIME 6, VIRTUAL 8. IW7 has 10 blocks.
 - IW8 blocks: TEMP 1, TEMP_PRELOAD 2 (aligns to 32 on pop), RUNTIME 4, VIRTUAL 5, SCRIPT 6, PHYSICAL 7. IW8 has 11 blocks.
 - S4 blocks: TEMP 1, TEMP_PRELOAD 2, RUNTIME 6, VIRTUAL 7, SCRIPT 8, PHYSICAL 9. S4 has 10 blocks. In the S4 asm, `Load_Stream` with `ecx` 1 reads nothing, and `ecx` 0 reads the data.
+- IW9 blocks: TEMP 1, TEMP_PRELOAD 2 (aligns to 32 on pop), PHYSICAL 6, SCRIPT 10, RUNTIME 11, VIRTUAL 15. IW9 has 16 blocks. Blocks 3, 4, 5, 7, 9, 13 and 14 remap to 15. In the IW9 1.25 asm, `Load_Stream` with `ecx` 1 reads nothing, and `ecx` 0 reads the data.
 - RUNTIME data holds no file bytes. The game zero-fills it.
-- Data read in TEMP is lost after `pop_stream`. Copy it with `duplicate` if you keep it.
+- Data read in TEMP is lost after `pop_stream`. Copy it with `duplicate` (`keep_temp`) if you keep it. Two TEMP reads without `keep_temp` return the same address; `assetmanager` deduplicates them on dump, and `write_shared_array` writes an offset pointer with 0 inline bytes. `verifyzone` follows the offset and passes, while the game reads inline-only fields unconditionally and drifts the stream.
+- Modern IW engines compile two `Load_XAsset` switches (normal and preload). Always inspect the active switch that the asset loop calls in the target build. A field that pushes block 1 in the unused copy can push block 2 in the active copy.
+- Preload walk size (header `0x38` in IW8, S4, IW9): the game sizes a buffer from header `0x38` directly before the file reader. Track all `MAX_XFILE_COUNT` blocks and every asset type that calls `DB_PushPreloadProcessing` in the target asm. An undercount overflows into the reader late in the zone.
+- `verifyzone` proves that the reader and the writer agree, not that the game agrees. Always compare the built header (every block size, decompressed size, preload walk size) and per-type byte totals against a stock control zone. A type whose built bytes drop below stock is a stream-drift or aliasing suspect.
 - H1 pointers: `0xFDFDFDFFFFFFFFFF` is inline, `...FE` is inline with an insert slot. Other values are offsets: block `(v >> 32) & 0xF`, offset `(u32)v - 1`.
 - IW7 pointers: -1 is shared (treat as inline), -2 is inline, -3 is insert. Other values are offsets: block is the high dword.
 - IW8 pointers: the same as IW7. The block is `(v >> 32) & 0xF`, and bit 36 marks an asset-relative offset.
@@ -1050,6 +1057,9 @@ A visual feature works only after a game screenshot or a report from the user sh
 - A copy command with a placeholder path such as `<IW8>`. The copy fails, and the user tests an old package.
 - A `sed -i` on a CRLF file. It can remove the CR characters. Check the line endings after each edit.
 - A Python heredoc with backslashes in a shell. Write the script with a file tool and run the file.
+- An edit to a `src/core/` header during single-game debugging. It forces a 15 to 20 minute rebuild of every enabled game and converter.
+- A TEMP read without `keep_temp`. It aliases pointers in `assetmanager`, causes `write_shared_array` to omit inline bytes, passes `verifyzone`, and causes stream drift in the game.
+- Trust in `verifyzone` alone without checking header block sizes, preload walk size and per-type byte totals against a stock control zone.
 
 ### When the build fails
 

@@ -180,6 +180,7 @@ namespace zonetool
 		void inc_stream(const std::uint8_t stream, const std::size_t size);
 		void push_stream(const std::uint8_t stream);
 		void set_temp_stream(const std::uint8_t stream);
+		void set_pop_aligned_stream(const std::uint8_t stream, const std::size_t alignment);
 		void set_unread_stream(const std::uint8_t stream);
 		bool writes_file_bytes() const;
 		void pop_stream();
@@ -249,6 +250,8 @@ namespace zonetool
 
 		std::uint8_t stream_;
 		std::optional<std::uint8_t> temp_stream_;
+		std::optional<std::uint8_t> pop_aligned_stream_;
+		std::size_t pop_alignment_ = 0;
 		std::optional<std::uint8_t> unread_stream_;
 		std::size_t temp_peak_ = 0;
 		std::vector<std::size_t> temp_saved_positions_;

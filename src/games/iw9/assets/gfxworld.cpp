@@ -11,6 +11,11 @@ namespace zonetool::iw9
 		{
 			walk.push_stream(block);
 			walk_bytes(walk, field, element_size * count, alignment);
+			if (block == XFILE_BLOCK_TEMP || block == XFILE_BLOCK_TEMP_PRELOAD)
+			{
+				auto& bytes = reinterpret_cast<std::uint8_t*&>(field);
+				walk.keep_temp(bytes, element_size * count);
+			}
 			walk.pop_stream();
 		}
 
@@ -106,9 +111,9 @@ namespace zonetool::iw9
 			walk_bytes(walk, smodels.unknownF8, 0x48 * smodels.unknown4, 3);
 			walk_bytes(walk, smodels.unknown108, 4 * smodels.unknown0, 1);
 			walk_bytes(walk, smodels.unknown120, 4 * smodels.unknown0, 3);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, smodels.unknown1330, 3, 0x10, smodels.unknown20);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, smodels.unknown1340, 3, 0x10, smodels.unknown24);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, smodels.unknown1350, 3, 0x50, smodels.unknown28);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, smodels.unknown1330, 3, 0x10, smodels.unknown20);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, smodels.unknown1340, 3, 0x10, smodels.unknown24);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, smodels.unknown1350, 3, 0x50, smodels.unknown28);
 			walk_bytes(walk, smodels.unknown1360, 0x18 * smodels.unknown20, 3);
 		}
 
@@ -131,9 +136,9 @@ namespace zonetool::iw9
 			walk_bytes(walk, data.unknown18, 2 * data.unknown10, 1);
 			walk_bytes(walk, data.unknown28, 2 * data.unknown20, 1);
 			walk_bytes(walk, data.unknown30, 4 * (data.unknown20 + (data.unknown20 != 0)), 3);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, data.unknown40, 3, 8, data.unknown38);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, data.unknown50, 3, 4, data.unknown38);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, data.unknown60, 3, 8, data.unknown5C);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, data.unknown40, 3, 8, data.unknown38);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, data.unknown50, 3, 4, data.unknown38);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, data.unknown60, 3, 8, data.unknown5C);
 			walk_bytes(walk, data.unknown70, 2 * data.unknown6C, 1);
 			walk_bytes(walk, data.unknown80, 4 * data.unknown6C, 3);
 			walk_bytes(walk, data.unknown90, 8 * data.unknown0, 3);
@@ -162,8 +167,8 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_IMAGE, images.unknown180);
 			walk.asset(ASSET_TYPE_IMAGE, images.unknown188);
 			walk.asset(ASSET_TYPE_IMAGE, images.unknown190);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, images.unknown1A0, 0, 0x10, images.unknown198);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, images.unknown1B0, 0, 0x18, images.unknown1AC);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, images.unknown1A0, 0, 0x10, images.unknown198);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, images.unknown1B0, 0, 0x18, images.unknown1AC);
 		}
 
 		template <typename Walk>
@@ -178,7 +183,7 @@ namespace zonetool::iw9
 			walk_asset_array(walk, ASSET_TYPE_IMAGE, probes.unknown60, probes.unknown58);
 			walk_bytes(walk, probes.unknown70, 0x9C * probes.unknown68, 3);
 			walk_probe_volumes(walk, probes.unknown80, probes.unknown78);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, probes.unknown88, 3, 0x90, probes.unknown4);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, probes.unknown88, 3, 0x90, probes.unknown4);
 		}
 
 		template <typename Walk>
@@ -334,7 +339,7 @@ namespace zonetool::iw9
 			walk_bytes(walk, data.unknown8.unknown0, 4 * data.unknown8.unknown8, 3);
 			walk_bytes(walk, data.unknown18.unknown0, 4 * data.unknown18.unknown8, 3);
 			walk_bytes(walk, data.unknown28, 0x20 * data.unknown0, 3);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, data.unknown30, 3, 0x28, data.unknown0);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, data.unknown30, 3, 0x28, data.unknown0);
 			walk_block_stream(walk, XFILE_BLOCK_VIRTUAL, data.unknown40, 1, 2, 0x600);
 		}
 
@@ -373,7 +378,7 @@ namespace zonetool::iw9
 		template <typename Walk>
 		void walk_unknown_5690(Walk& walk, GfxWorldUnknown5690& data)
 		{
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, data.unknown10, 0, 1, data.unknown0);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, data.unknown10, 0, 1, data.unknown0);
 			walk_bytes(walk, data.unknown60, 4 * data.unknown4, 3);
 			walk_bytes(walk, data.unknown68, 4 * data.unknown8, 3);
 			walk_bytes(walk, data.unknown70, 0xC * data.unknownC, 3);

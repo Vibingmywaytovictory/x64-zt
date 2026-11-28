@@ -81,6 +81,12 @@ namespace zonetool
 		this->temp_stream_ = stream;
 	}
 
+	void zone_buffer::set_pop_aligned_stream(const std::uint8_t stream, const std::size_t alignment)
+	{
+		this->pop_aligned_stream_ = stream;
+		this->pop_alignment_ = alignment;
+	}
+
 	void zone_buffer::init_streams(const std::size_t streams)
 	{
 		this->stream_count_ = streams;
@@ -221,6 +227,8 @@ namespace zonetool
 		this->stream_files_.clear();
 		this->shared_stream_keys_.clear();
 		this->temp_stream_.reset();
+		this->pop_aligned_stream_.reset();
+		this->pop_alignment_ = 0;
 		this->unread_stream_.reset();
 		this->temp_peak_ = 0;
 		this->temp_saved_positions_.clear();
@@ -261,6 +269,10 @@ namespace zonetool
 			this->temp_peak_ = std::max(this->temp_peak_, position);
 			position = this->temp_saved_positions_.back();
 			this->temp_saved_positions_.pop_back();
+		}
+		else if (this->pop_aligned_stream_ && this->stream_ == *this->pop_aligned_stream_)
+		{
+			this->align(this->pop_alignment_);
 		}
 
 		this->stream_ = this->stream_stack_.top();

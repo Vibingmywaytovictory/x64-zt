@@ -172,7 +172,7 @@ namespace zonetool::iw9
 				walk_curves(walk, data.curvesAt50.curves, 3);
 				break;
 			case 35:
-				walk.push_stream(XFILE_BLOCK_TEMP);
+				walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 				walk.array(data.compute.data, data.compute.dataSize, 0);
 				walk.keep_temp(data.compute.data, data.compute.dataSize);
 				walk.pop_stream();

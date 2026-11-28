@@ -10,6 +10,11 @@ namespace zonetool::iw9
 		{
 			walk.push_stream(block);
 			walk_bytes(walk, field, element_size * count, alignment);
+			if (block == XFILE_BLOCK_TEMP || block == XFILE_BLOCK_TEMP_PRELOAD)
+			{
+				auto& bytes = reinterpret_cast<std::uint8_t*&>(field);
+				walk.keep_temp(bytes, element_size * count);
+			}
 			walk.pop_stream();
 		}
 
@@ -599,8 +604,8 @@ namespace zonetool::iw9
 			walk_unknown_218(walk, asset.unknown920);
 			walk_bytes(walk, asset.unknownB38, 0x24 * asset.unknown8D0, 3);
 			walk_bytes(walk, asset.unknownB40, 0x1C * asset.unknown898, 3);
-			walk_block_stream(walk, XFILE_BLOCK_TEMP, asset.unknownB48, 3, 0x10, asset.unknown8D4);
-			walk.push_stream(XFILE_BLOCK_TEMP);
+			walk_block_stream(walk, XFILE_BLOCK_TEMP_PRELOAD, asset.unknownB48, 3, 0x10, asset.unknown8D4);
+			walk.push_stream(XFILE_BLOCK_TEMP_PRELOAD);
 			walk.array(asset.unknownB50, asset.unknown8D8, 3);
 			walk.keep_temp(asset.unknownB50, asset.unknown8D8);
 			walk.pop_stream();
