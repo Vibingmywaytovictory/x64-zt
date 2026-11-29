@@ -137,10 +137,13 @@ namespace zonetool::iw9
 				for (auto i = 0u; i < data.instanceCount; i++)
 				{
 					walk.asset(ASSET_TYPE_SCRIPTABLE, instances[i].def);
-					for (auto& name : instances[i].unknown20)
-					{
-						walk.script_string(name);
-					}
+					walk.script_string(instances[i].classname);
+					walk.script_string(instances[i].target);
+					walk.script_string(instances[i].targetname);
+					walk.script_string(instances[i].script_linkname);
+					walk.script_string(instances[i].script_linkto);
+					walk.script_string(instances[i].script_noteworthy);
+					walk.script_string(instances[i].unknown38);
 				}
 			}
 

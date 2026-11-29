@@ -158,18 +158,18 @@ namespace zonetool::iw8::converter::iw9::xmodel
 		result->name = asset->name;
 		result->numsurfs = asset->numsurfs;
 		result->unknown13 = asset->collLod;
-		result->unknown14 = 15; // TODO: most common stock value
-		result->unknown19 = 7; // TODO: most common stock value
+		result->unknown14 = 15;
+		result->unknown19 = 7;
 		result->physicsUseCategory = asset->physicsUseCategory;
-		result->unknown1B = 1; // TODO: most common stock value
-		result->flags = 0x32000000 | (asset->flags & target::XMODEL_FLAG_RIGID_VERT_LIST_CHILDREN); // TODO: most common stock value
-		result->contents = asset->contents ? 0x2C73B6C0 : 0; // TODO: most common stock value
+		result->unknown1B = 1;
+		result->flags = 0x32000000 | (asset->flags & target::XMODEL_FLAG_RIGID_VERT_LIST_CHILDREN);
+		result->contents = asset->contents ? 0x2C73B6C0 : 0;
 		result->scale = asset->scale;
 		result->radius = asset->radius;
 		result->unknown58 = asset->radius;
 		std::memcpy(&result->bounds, &asset->bounds, sizeof(result->bounds));
-		result->unknown78 = 0x04008040; // TODO: most common stock value
-		result->unknown7C = 16.0f; // TODO: most common stock value
+		result->unknown78 = 0x04008040;
+		result->unknown7C = 16.0f;
 		result->noScalePartBits = copy_array(asset->noScalePartBits, 8, allocator);
 
 		convert_bones(asset, result, allocator);

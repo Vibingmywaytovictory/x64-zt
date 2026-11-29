@@ -177,7 +177,11 @@ namespace zonetool::iw8::converter::iw9::rawfile
 
 			const auto determinant = m[0] * adjugate[0] + m[1] * adjugate[3] + m[2] * adjugate[6];
 			color_matrix result{};
-			std::ranges::transform(adjugate, result.begin(), [&](const double value) { return value / determinant; });
+			for (std::size_t i = 0; i < result.size(); i++)
+			{
+				result[i] = adjugate[i] / determinant;
+			}
+
 			return result;
 		}
 

@@ -767,6 +767,11 @@ namespace zonetool::iw9
 				{
 					asset_name_field(*this->asset_) = mem->duplicate_string(name.substr(1));
 				}
+
+				if constexpr (Type == ASSET_TYPE_VFX)
+				{
+					this->asset_->debugName = mem->duplicate_string(name.substr(1)); // 0x3266a90
+				}
 				return;
 			}
 

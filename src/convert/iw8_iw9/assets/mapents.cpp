@@ -2,6 +2,7 @@
 
 #include "../include.hpp"
 #include "mapents.hpp"
+#include "scriptable.hpp"
 #include "havok.hpp"
 
 #include <xsk/gsc/engine/iw8.hpp>
@@ -500,6 +501,76 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 		}
 
+		void convert_reserved_dynents(const ScriptableReservedDynents& reserved, target::MapEntsByteList& converted, utils::memory::allocator& allocator)
+		{
+			converted.unknown0 = static_cast<unsigned short>(reserved.freeHead);
+			converted.unknown4 = reserved.numReservedDynents ? reserved.numReservedDynents : 64; // stock 2 of 2
+			converted.unknown8 = allocator.allocate_array<char>(sizeof(ScriptableReservedDynent) * converted.unknown4);
+			if (reserved.reservedDynents && reserved.numReservedDynents)
+			{
+				std::memcpy(converted.unknown8, reserved.reservedDynents, sizeof(ScriptableReservedDynent) * reserved.numReservedDynents);
+			}
+		}
+
+		void convert_scriptables(const MapEnts* asset, target::MapEntsUnknown3C0& converted, utils::memory::allocator& allocator)
+		{
+			const auto& source = asset->scriptableMapEnts;
+			static_assert(sizeof(converted.physicsLimits) == sizeof(ScriptablePhysicsLimits));
+			std::memcpy(converted.physicsLimits, &source.physicsLimits, sizeof(converted.physicsLimits));
+			convert_reserved_dynents(source.reservedDynents[0], converted.unknownE0, allocator);
+			convert_reserved_dynents(source.reservedDynents[1], converted.unknownF0, allocator);
+
+			if (!source.mapInstances || !source.mapInstanceCount)
+			{
+				return;
+			}
+
+			converted.instances = allocator.allocate_array<target::MapEntsScriptableInstance>(source.mapInstanceCount);
+			auto dropped = 0u;
+			for (auto i = 0u; i < source.mapInstanceCount; i++)
+			{
+				const auto& instance = source.mapInstances[i];
+				const auto* def = instance.initialDef;
+				if (!def || !def->name || !def->parts)
+				{
+					dropped++;
+					continue;
+				}
+
+				if (!has_csv_row("scriptable", def->name))
+				{
+					scriptable::dump(def);
+				}
+
+				auto& result = converted.instances[converted.instanceCount++];
+				result.def = allocator.allocate<target::ScriptableDef>();
+				result.def->name = target::xhash_named(def->name);
+				std::memcpy(result.initialOrigin, instance.initialOrigin, sizeof(vec3_t));
+				std::memcpy(result.initialAngles, instance.initialAngles, sizeof(vec3_t));
+				result.classname = instance.classname;
+				result.target = instance.target;
+				result.targetname = instance.targetname;
+				result.script_linkname = instance.script_linkname;
+				result.script_linkto = instance.script_linkto;
+				result.script_noteworthy = instance.script_noteworthy;
+				result.unknown40 = 0xFFFFFFFF; // TODO: re-verify, stock tail
+				result.unknown44 = 0xFF0000;
+
+				if (def->serverInstancedPartCount)
+				{
+					converted.serverInstanceCount++;
+					converted.serverFixedPartCount += def->serverInstancedPartCount;
+				}
+				converted.serverUsablePartCount += def->usablePartCount; // TODO: re-verify
+			}
+
+			converted.unknown20 = converted.serverFixedPartCount;
+			if (dropped)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u scriptable instances have no loaded def and are dropped", asset->name, dropped);
+			}
+		}
+
 		void warn_dropped(const MapEnts* asset)
 		{
 			const auto& effects = asset->clientSideEffects;
@@ -523,11 +594,6 @@ namespace zonetool::iw8::converter::iw9::mapents
 			{
 				ZONETOOL_WARNING("mapents \"%s\": %u dynent lists are dropped", asset->name, asset->dynEntityListsCount);
 			}
-
-			if (asset->scriptableMapEnts.totalInstanceCount)
-			{
-				ZONETOOL_WARNING("mapents \"%s\": %u scriptable instances are dropped", asset->name, asset->scriptableMapEnts.totalInstanceCount);
-			}
 		}
 	}
 
@@ -547,6 +613,7 @@ namespace zonetool::iw8::converter::iw9::mapents
 		convert_dynent_spatial(asset, *converted, allocator);
 		convert_havok_shapes(asset, *converted, allocator);
 		convert_oneshot_effects(asset, converted->effects, allocator);
+		convert_scriptables(asset, converted->unknown3C0, allocator);
 		converted->effectCount = converted->effects.unknown0; // client effects gate (0x298ec82)
 		std::memset(converted->unknown388, 0xFF, 4);
 		warn_dropped(asset);

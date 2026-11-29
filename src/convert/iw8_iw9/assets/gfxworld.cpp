@@ -127,17 +127,31 @@ namespace zonetool::iw8::converter::iw9
 			return result;
 		}
 
-		template <typename Round>
-		std::uint64_t pack_position(const std::array<float, 3>& position, const gfxworld::zone_vertex_block& block, const Round& round)
+		float to_block_units(const std::array<float, 3>& position, const gfxworld::zone_vertex_block& block, const int axis)
+		{
+			return (position[axis] - block.origin[axis]) / block.scale;
+		}
+
+		std::uint64_t pack_block_units(const std::array<float, 3>& units)
 		{
 			std::uint64_t packed = 0;
 			for (auto axis = 0; axis < 3; axis++)
 			{
-				const auto value = std::clamp(round((position[axis] - block.origin[axis]) / block.scale), 0.0f, 2097151.0f);
-				packed |= static_cast<std::uint64_t>(value) << (21 * axis);
+				packed |= static_cast<std::uint64_t>(std::clamp(units[axis], 0.0f, 2097151.0f)) << (21 * axis);
 			}
 
 			return packed;
+		}
+
+		std::uint64_t pack_position(const std::array<float, 3>& position, const gfxworld::zone_vertex_block& block)
+		{
+			std::array<float, 3> units{};
+			for (auto axis = 0; axis < 3; axis++)
+			{
+				units[axis] = std::round(to_block_units(position, block, axis));
+			}
+
+			return pack_block_units(units);
 		}
 
 		void build_vertex_block(const GfxWorldDrawVerts& verts, const GfxWorldSurfData& source, const std::vector<unsigned short>& unique_verts,
@@ -184,7 +198,7 @@ namespace zonetool::iw8::converter::iw9
 			for (const auto index : unique_verts)
 			{
 				const auto position = read_at<std::array<float, 3>>(verts.posData, source.xyzOffset + 12ull * index);
-				append(data, pack_position(position, block, [](const float value) { return std::round(value); }));
+				append(data, pack_position(position, block));
 			}
 
 			const auto layer_count = std::min(source.layerCount, 4u);
@@ -206,8 +220,10 @@ namespace zonetool::iw8::converter::iw9
 			const gfxworld::zone_vertex_block& block, const unsigned int first_tri, const unsigned int tri_count)
 		{
 			target::GfxWorldTriCluster cluster{};
-			cluster.cone = 0xE0080200; // TODO: stock value, no cone
+			cluster.cone = 0xE0080200;
+			cluster.unknown14 = -std::numeric_limits<float>::max();
 			cluster.unknown18 = -std::numeric_limits<float>::max();
+
 			cluster.triOffset = static_cast<unsigned short>(first_tri);
 			cluster.triCount = static_cast<unsigned short>(tri_count);
 
@@ -239,8 +255,15 @@ namespace zonetool::iw8::converter::iw9
 
 			if (have_pos)
 			{
-				cluster.mins = pack_position(mins, block, [](const float value) { return std::floor(value); });
-				cluster.maxs = pack_position(maxs, block, [](const float value) { return std::ceil(value); });
+				std::array<float, 3> lower{}, upper{};
+				for (auto axis = 0; axis < 3; axis++)
+				{
+					lower[axis] = std::floor(to_block_units(mins, block, axis));
+					upper[axis] = std::ceil(to_block_units(maxs, block, axis));
+				}
+
+				cluster.mins = pack_block_units(lower);
+				cluster.maxs = pack_block_units(upper);
 			}
 
 			return cluster;
@@ -325,14 +348,48 @@ namespace zonetool::iw8::converter::iw9
 			return result;
 		}
 
-		void convert_bounds(const Bounds& bounds, target::GfxWorld* result)
+		void add_bounds(const Bounds& bounds, vec3_t& mins, vec3_t& maxs)
 		{
 			for (auto i = 0; i < 3; i++)
 			{
-				result->mins[i] = bounds.midPoint[i] - bounds.halfSize[i];
-				result->maxs[i] = bounds.midPoint[i] + bounds.halfSize[i];
-				result->unknown3C[i] = result->mins[i];
-				result->unknown48[i] = result->maxs[i];
+				mins[i] = std::min(mins[i], bounds.midPoint[i] - bounds.halfSize[i]);
+				maxs[i] = std::max(maxs[i], bounds.midPoint[i] + bounds.halfSize[i]);
+			}
+		}
+
+		void convert_bounds(const GfxWorld* asset, target::GfxWorld* result)
+		{
+			std::memcpy(&result->bounds, &asset->bounds, sizeof(result->bounds));
+
+			vec3_t mins{};
+			vec3_t maxs{};
+			for (auto i = 0; i < 3; i++)
+			{
+				mins[i] = std::numeric_limits<float>::max();
+				maxs[i] = std::numeric_limits<float>::lowest();
+			}
+
+			for (auto i = 0u; i < asset->surfaces.count; i++)
+			{
+				const auto material = asset->surfaces.surfaces[i].material;
+				if (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0)
+				{
+					add_bounds(asset->surfaces.surfaceBounds[i].bounds, mins, maxs);
+				}
+			}
+
+			for (auto i = 0u; i < asset->smodels.collectionCount; i++)
+			{
+				if ((asset->smodels.collections[i].flags & target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_80) == 0)
+				{
+					add_bounds(asset->smodels.collectionBounds[i], mins, maxs);
+				}
+			}
+
+			for (auto i = 0; i < 3; i++)
+			{
+				result->unknown3C.midPoint[i] = (mins[i] + maxs[i]) * 0.5f;
+				result->unknown3C.halfSize[i] = (maxs[i] - mins[i]) * 0.5f;
 			}
 		}
 
@@ -821,8 +878,8 @@ namespace zonetool::iw8::converter::iw9
 			umbra_tome::object scene{};
 			for (auto i = 0; i < 3; i++)
 			{
-				scene.minimum[i] = world->mins[i];
-				scene.maximum[i] = world->maxs[i];
+				scene.minimum[i] = asset->bounds.midPoint[i] - asset->bounds.halfSize[i];
+				scene.maximum[i] = asset->bounds.midPoint[i] + asset->bounds.halfSize[i];
 			}
 
 			for (auto i = 0u; i < asset->smodels.collectionCount; i++)
@@ -973,7 +1030,7 @@ namespace zonetool::iw8::converter::iw9
 			result->name = target::xhash_named(map_name(asset->name));
 			result->baseName = asset->baseName;
 
-			convert_bounds(asset->bounds, result);
+			convert_bounds(asset, result);
 			convert_surfaces(asset, result, allocator);
 			convert_static_models(asset, result, allocator);
 			convert_aabb_tree(asset, result, allocator);

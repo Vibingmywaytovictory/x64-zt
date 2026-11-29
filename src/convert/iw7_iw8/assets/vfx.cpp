@@ -315,19 +315,19 @@ namespace zonetool::iw7::converter::iw8::vfx
 			{
 				const auto& omni = data.initLightOmni;
 				auto& converted = result.initLightOmni;
-				converted.m_fovOuter = 0.785f; // TODO: stock iw8 omni value
-				converted.m_bulbRadius = 1.0f; // TODO: stock iw8 omni value
-				converted.m_bulbLength = 0.004f; // TODO: stock iw8 omni value
-				converted.m_distanceFalloff = 1.0f; // TODO: stock iw8 omni value
-				converted.m_brightness = 1.0f; // TODO: stock iw8 omni value
+				converted.m_fovOuter = 0.785f;
+				converted.m_bulbRadius = 1.0f;
+				converted.m_bulbLength = 0.004f;
+				converted.m_distanceFalloff = 1.0f;
+				converted.m_brightness = 1.0f;
 				converted.m_intensityIR = omni.m_intensityIR;
 				converted.m_shadowSoftness = omni.m_shadowSoftness;
 				converted.m_shadowBias = omni.m_shadowBias;
 				converted.m_shadowArea = omni.m_shadowArea;
 				converted.m_toneMappingScaleFactor = omni.m_tonemappingScaleFactor;
 				converted.m_disableVolumetric = omni.m_disableVolumetric;
-				converted.m_disableDynamicShadows = true; // TODO: stock iw8 omni value
-				converted.m_scriptScale = true; // TODO: stock iw8 omni value
+				converted.m_disableDynamicShadows = true;
+				converted.m_scriptScale = true;
 				convert_linked_assets(omni.m_linkedAssetList, module.moduleType, converted.m_linkedAssetList, allocator);
 				return target::PARTICLE_MODULE_INIT_LIGHT_OMNI;
 			}

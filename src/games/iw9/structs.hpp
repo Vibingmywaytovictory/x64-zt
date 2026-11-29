@@ -4940,6 +4940,11 @@ namespace zonetool::iw9
 		unsigned __int64 mask[2];
 	};
 
+	enum MaterialTechniqueSetFlags : std::uint64_t
+	{
+		TECHSET_FLAG_ALPHA_TEST = 0x20,
+	};
+
 	struct MaterialTechniqueSet
 	{
 		XHash name;
@@ -7304,8 +7309,93 @@ namespace zonetool::iw9
 
 	struct ScriptableEventBaseDef
 	{
-		char unknown0[0x10];
+		XHash name;
+		int flags;
+		char unknownC[4];
 	}; assert_sizeof(ScriptableEventBaseDef, 0x10);
+
+	enum ScriptableEventType : std::uint32_t
+	{
+		SCRIPTABLE_EVENT_STATE_CHANGE = 0x0,
+		SCRIPTABLE_EVENT_WAIT = 0x1,
+		SCRIPTABLE_EVENT_RANDOM = 0x4,
+		SCRIPTABLE_EVENT_SCRIPT = 0x5,
+		SCRIPTABLE_EVENT_MODEL = 0x6,
+		SCRIPTABLE_EVENT_COLLISION = 0x7,
+		SCRIPTABLE_EVENT_PFX = 0xF,
+		SCRIPTABLE_EVENT_SOUND = 0x10,
+		SCRIPTABLE_EVENT_APPLY_FORCE = 0x1E,
+		SCRIPTABLE_EVENT_APPLY_ANGULAR_FORCE = 0x1F,
+		SCRIPTABLE_EVENT_MOVE = 0x25,
+	};
+
+	enum ScriptableStateType : std::uint32_t
+	{
+		SCRIPTABLE_STATE_SIMPLE = 0x0,
+		SCRIPTABLE_STATE_HEALTH = 0x1,
+		SCRIPTABLE_STATE_SCRIPTED = 0x2,
+		SCRIPTABLE_STATE_USABLE = 0x3,
+	};
+
+	enum ScriptableFlags : std::int32_t
+	{
+		SCRIPTABLE_FLAG_UNKNOWN_40 = 0x40,
+	};
+
+	enum ScriptablePartFlags : std::int32_t
+	{
+		SCRIPTABLE_PART_FLAG_SERVER_INSTANCED = 0x2,
+		SCRIPTABLE_PART_FLAG_SERVER_CONTROLLED = 0x4,
+	};
+
+	struct ScriptableEventStateChangeDef
+	{
+		ScriptableEventBaseDef* base;
+		std::uint64_t partReference;
+		unsigned int stateIdx;
+		char unknown14[4];
+	}; assert_sizeof(ScriptableEventStateChangeDef, 0x18);
+
+	struct ScriptableEventWaitDef
+	{
+		ScriptableEventBaseDef* base;
+		float delayMin;
+		float delayMax;
+		unsigned short eventStreamBufferOffsetServer;
+		unsigned short eventStreamBufferOffsetClient;
+	}; assert_sizeof(ScriptableEventWaitDef, 0x18);
+
+	struct ScriptableEventApplyForceDef
+	{
+		ScriptableEventBaseDef* base;
+		bool worldSpace;
+		bool randomRange;
+		vec3_t forcePos;
+		vec3_t forceVector;
+		vec3_t forcePos2;
+		vec3_t forceVector2;
+	}; assert_sizeof(ScriptableEventApplyForceDef, 0x40);
+
+	struct ScriptableEventApplyAngularForceDef
+	{
+		ScriptableEventBaseDef* base;
+		bool worldSpace;
+		bool randomRange;
+		vec3_t forceVector;
+		vec3_t forceVector2;
+	}; assert_sizeof(ScriptableEventApplyAngularForceDef, 0x28);
+
+	struct ScriptableEventMoveDef
+	{
+		ScriptableEventBaseDef* base;
+		vec3_t originOffset;
+		vec3_t angleOffset;
+		float seconds;
+		float secondsAccel;
+		float secondsDecel;
+		unsigned short eventStreamBufferOffsetServer;
+		unsigned short eventStreamBufferOffsetClient;
+	}; assert_sizeof(ScriptableEventMoveDef, 0x30);
 
 	struct ScriptableEventParam;
 
@@ -7367,39 +7457,52 @@ namespace zonetool::iw9
 		char unknown38[0x8];
 	}; assert_sizeof(ScriptableEventData03, 0x40);
 
-	struct ScriptableEventData04
+	struct ScriptableEventRandomDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x4];
-		unsigned int numUnknown10;
-		ScriptableEventDef* unknown10;
-		unsigned int numUnknown20;
+		float threshold;
+		unsigned int eventACount;
+		ScriptableEventDef* eventsA;
+		unsigned int eventBCount;
 		char unknown1C[0x4];
-		ScriptableEventDef* unknown20;
-		char unknown28[0x8];
-	}; assert_sizeof(ScriptableEventData04, 0x30);
+		ScriptableEventDef* eventsB;
+		unsigned short eventStreamBufferOffsetServer;
+		unsigned short eventStreamBufferOffsetClient;
+		char unknown2C[0x4];
+	}; assert_sizeof(ScriptableEventRandomDef, 0x30);
 
-	struct ScriptableEventData05
+	struct ScriptableEventScriptDef
 	{
 		ScriptableEventBaseDef* base;
-		const char* unknown8;
-		scr_string_t unknown10;
-		char unknown14[0xC];
-	}; assert_sizeof(ScriptableEventData05, 0x20);
+		const char* notification;
+		scr_string_t scrNotification;
+		int param;
+		bool doNotifyCallback;
+		char unknown19[0x7];
+	}; assert_sizeof(ScriptableEventScriptDef, 0x20);
 
-	struct ScriptableEventData06
+	enum ScriptableModelDataType : std::uint8_t
+	{
+		SCRIPTABLE_MODEL_DATA_MODEL = 0x1,
+		SCRIPTABLE_MODEL_DATA_COMPOSITE_MODEL = 0x2,
+	};
+
+	struct ScriptableEventModelDef
 	{
 		ScriptableEventBaseDef* base;
-		unsigned char modelType;
+		ScriptableModelDataType dataType;
 		char unknown9[0x7];
 		union
 		{
 			XModel* model;
 			XCompositeModelDef* compositeModel;
 		};
-		HudOutlineDef* unknown18;
-		char unknown20[0x8];
-	}; assert_sizeof(ScriptableEventData06, 0x28);
+		HudOutlineDef* hudOutline;
+		bool neverMoves;
+		bool dynamicSimulation;
+		bool activatePhysics;
+		char unknown23[0x5];
+	}; assert_sizeof(ScriptableEventModelDef, 0x28);
 
 	struct ScriptableEventData07
 	{
@@ -7477,35 +7580,59 @@ namespace zonetool::iw9
 		FxCombinedDef unknown80;
 	}; assert_sizeof(ScriptableEventData0E, 0x88);
 
-	struct ScriptableEventData0F
+	struct ScriptableEventPFXDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x8];
-		scr_string_t* unknown10;
+		bool stateful;
+		char unknown9[0x7];
+		scr_string_t* scrTagNames;
 		char unknown18[0x8];
-		unsigned int numUnknown10;
+		unsigned int scrTagCount;
 		char unknown24[0x4];
-		scr_string_t* unknown28;
+		scr_string_t* scrEndTagNames;
 		char unknown30[0x8];
-		unsigned int numUnknown28;
+		unsigned int scrEndTagCount;
 		char unknown3C[0x4];
 		const char* unknown40;
 		scr_string_t unknown48;
-		char unknown4C[0x4];
-		const char* unknown50;
-		FxCombinedDef unknown58;
-		char unknown60[0x28];
-	}; assert_offsetof(ScriptableEventData0F, unknown58, 0x58);
-	assert_sizeof(ScriptableEventData0F, 0x88);
+		bool useTagAngles;
+		char unknown4D[0x3];
+		const char* effectAlias;
+		FxCombinedDef effectDef;
+		char unknown60[0x8];
+		float loopRate;
+		bool oneshotLooping;
+		unsigned short eventStreamBufferOffsetClient;
+		bool allowMissingTag;
+		bool useRootOnMissingTag;
+		bool allowNearestVehicleVelocity;
+		bool isViewmodel;
+		bool killOnExit;
+		bool useDynamicScriptedBeamLength;
+		int beamBoneAxis;
+		float beamLength;
+		char unknown80[0x8];
+	}; assert_offsetof(ScriptableEventPFXDef, effectDef, 0x58);
+	assert_offsetof(ScriptableEventPFXDef, beamLength, 0x7C);
+	assert_sizeof(ScriptableEventPFXDef, 0x88);
 
-	struct ScriptableEventData10
+	struct ScriptableEventSoundDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x18];
-		scr_string_t unknown20;
+		bool stateful;
+		char unknown9;
+		bool looping;
+		bool externalPlay;
+		bool allowMissingTag;
+		bool useRootOnMissingTag;
+		char unknownE[0x2];
+		float groundTraceLength;
+		char unknown14[0xC];
+		scr_string_t scrTagName;
 		scr_string_t unknown24;
-		char unknown28[0x20];
-	}; assert_sizeof(ScriptableEventData10, 0x48);
+		std::uint64_t soundAliasHash;
+		char unknown30[0x18];
+	}; assert_sizeof(ScriptableEventSoundDef, 0x48);
 
 	struct ScriptableEventData11
 	{
@@ -7699,11 +7826,13 @@ namespace zonetool::iw9
 	union ScriptableEventDefUnion
 	{
 		ScriptableEventBaseDef* base;
+		ScriptableEventStateChangeDef stateChange;
+		ScriptableEventWaitDef wait;
 		ScriptableEventData02 type02;
 		ScriptableEventData03 type03;
-		ScriptableEventData04 type04;
-		ScriptableEventData05 type05;
-		ScriptableEventData06 type06;
+		ScriptableEventRandomDef random;
+		ScriptableEventScriptDef script;
+		ScriptableEventModelDef model;
 		ScriptableEventData07 type07;
 		ScriptableEventData08 type08;
 		ScriptableEventData09 type09;
@@ -7712,8 +7841,8 @@ namespace zonetool::iw9
 		ScriptableEventData0C type0C;
 		ScriptableEventData0D type0D;
 		ScriptableEventData0E type0E;
-		ScriptableEventData0F type0F;
-		ScriptableEventData10 type10;
+		ScriptableEventPFXDef particleFX;
+		ScriptableEventSoundDef sound;
 		ScriptableEventData11 type11;
 		ScriptableEventData12 type12;
 		ScriptableEventData13 type13;
@@ -7722,6 +7851,9 @@ namespace zonetool::iw9
 		ScriptableEventData17 type17;
 		ScriptableEventData1B type1B;
 		ScriptableEventData1C type1C;
+		ScriptableEventApplyForceDef applyForce;
+		ScriptableEventApplyAngularForceDef applyAngularForce;
+		ScriptableEventMoveDef move;
 		ScriptableEventData1D type1D;
 		ScriptableEventData22 type22;
 		ScriptableEventData24 type24;
@@ -7746,58 +7878,86 @@ namespace zonetool::iw9
 
 	struct ScriptableStateBaseDef
 	{
-		char unknown0[0x14];
+		XHash name;
+		int flags;
+		char unknownC[0x4];
+		unsigned int unknown10;
 		unsigned int numEvents;
 		ScriptableEventDef* events;
 	}; assert_sizeof(ScriptableStateBaseDef, 0x20);
 
-	struct ScriptableStateData01
+	struct ScriptableStateHealthDef
 	{
 		ScriptableStateBaseDef* base;
-		char unknown8[0x8];
-		scr_string_t unknown10;
-		char unknown14[0x3C];
-		unsigned int numUnknown58;
-		char unknown54[0x4];
-		unsigned int* unknown58;
-		unsigned int numUnknown68;
-		char unknown64[0x4];
-		WeaponCompleteDef** unknown68;
-		char unknown70[0x18];
-	}; assert_sizeof(ScriptableStateData01, 0x88);
-
-	struct ScriptableStateData02
-	{
-		ScriptableStateBaseDef* base;
-		char unknown8[0x8];
-		scr_string_t unknown10;
+		XHash scriptId;
+		scr_string_t scrScriptId;
 		char unknown14[0x4];
-	}; assert_sizeof(ScriptableStateData02, 0x18);
+		int health;
+		char unknown1C[0x34];
+		unsigned int numWeaponClasses;
+		char unknown54[0x4];
+		unsigned int* weaponClasses;
+		unsigned int numWeapons;
+		char unknown64[0x4];
+		WeaponCompleteDef** weapons;
+		int minimumDamage;
+		float damagePropagationToParent;
+		float damagePropagationToChild;
+		float damagePropagationFromParent;
+		float damagePropagationFromChild;
+		char unknown84[0x4];
+	}; assert_sizeof(ScriptableStateHealthDef, 0x88);
 
-	struct ScriptableStateData03
+	struct ScriptableStateScriptedDef
 	{
 		ScriptableStateBaseDef* base;
-		char unknown8[0x8];
-		scr_string_t unknown10;
-		char unknown14[0x4C];
-		scr_string_t unknown60;
+		XHash scriptId;
+		scr_string_t scrScriptId;
+		char unknown14[0x4];
+	}; assert_sizeof(ScriptableStateScriptedDef, 0x18);
+
+	struct ScriptableStateUsableDef
+	{
+		ScriptableStateBaseDef* base;
+		XHash scriptId;
+		scr_string_t scrScriptId;
+		char unknown14[0x4];
+		float faceFOV;
+		float useFOV;
+		float useRadius;
+		float useRadiusAuto;
+		float unknown28;
+		float unknown2C;
+		unsigned int unknown30;
+		float useRadiusDisplay;
+		float unknown38;
+		bool useRadiusMinimized;
+		bool gotoNextStateOnUse;
+		bool allowMissingTag;
+		bool usableWhenObstructed;
+		vec3_t useOffset;
+		vec3_t angleOffset;
+		unsigned int hintHoldMs;
+		char unknown5C[0x4];
+		scr_string_t hintTag;
 		char unknown64[0x4];
-		const char* unknown68;
-		const char* unknown70;
-		const char* unknown78;
-		GfxImage* unknown80;
+		const char* hintString;
+		const char* hintStringDisabled;
+		const char* hintIcon;
+		GfxImage* hintIconImage;
 		char unknown88[0x18];
 		scr_string_t unknownA0;
-		char unknownA4[0x4];
-	}; assert_offsetof(ScriptableStateData03, unknownA0, 0xA0);
-	assert_sizeof(ScriptableStateData03, 0xA8);
+		unsigned int unknownA4;
+	}; assert_offsetof(ScriptableStateUsableDef, hintTag, 0x60);
+	assert_offsetof(ScriptableStateUsableDef, unknownA0, 0xA0);
+	assert_sizeof(ScriptableStateUsableDef, 0xA8);
 
 	union ScriptableStateDefUnion
 	{
 		ScriptableStateBaseDef* base;
-		ScriptableStateData01 type01;
-		ScriptableStateData02 type02;
-		ScriptableStateData03 type03;
+		ScriptableStateHealthDef health;
+		ScriptableStateScriptedDef scripted;
+		ScriptableStateUsableDef usable;
 		char data[0xA8];
 	};
 
@@ -7818,21 +7978,31 @@ namespace zonetool::iw9
 
 	struct ScriptablePartDef
 	{
-		char unknown0[8];
-		scr_string_t unknown8;
-		char unknownC[0x14];
-		const char* unknown20;
-		scr_string_t unknown28;
+		XHash name;
+		scr_string_t scrName;
+		char unknownC[0x4];
+		int flags;
+		unsigned char flatId;
+		unsigned char unknown15;
+		unsigned short serverInstanceFlatId;
+		unsigned short serverControlledFlatId;
+		unsigned char unknown1A;
+		unsigned char unknown1B;
+		char unknown1C[0x4];
+		const char* tagName;
+		scr_string_t scrTagName;
 		unsigned int numStates;
 		ScriptableStateDef* states;
 		char unknown38[8];
-		unsigned int numUnknown48;
+		unsigned int numChildParts;
 		char unknown44[4];
-		unsigned char* unknown48;
+		unsigned char* childParts;
 		unsigned int numDamageTagOverrides;
 		char unknown54[4];
 		ScriptableDamageTagOverride* damageTagOverrides;
-		char unknown60[8];
+		unsigned short eventStreamBufferOffsetServer;
+		unsigned short eventStreamBufferOffsetClient;
+		char unknown64[4];
 	}; assert_offsetof(ScriptablePartDef, states, 0x30);
 	assert_sizeof(ScriptablePartDef, 0x68);
 
@@ -7842,22 +8012,31 @@ namespace zonetool::iw9
 		scr_string_t unknown8;
 		char unknownC[4];
 		ScriptableDef* nextScriptableDef;
-		char unknown18[4];
-		unsigned int numUnknown20;
-		unsigned char* unknown20;
+		int flags;
+		unsigned int numRootParts;
+		unsigned char* rootParts;
 		ScriptablePartDef* parts;
 		unsigned char* unknown30;
 		char unknown38[4];
 		unsigned char numParts;
-		char unknown3D;
-		unsigned char numUnknown40;
-		char unknown3F;
-		unsigned char* unknown40;
-		char unknown48[0x11];
+		unsigned char partCount;
+		unsigned char serverInstancedPartCount;
+		unsigned char serverControlledPartCount;
+		unsigned char* serverParts;
+		unsigned char unknown48;
+		unsigned char unknown49;
+		char unknown4A[2];
+		unsigned int maxNumDynEntPartsBase;
+		char unknown50[4];
+		unsigned short eventStreamSizeRequiredServer;
+		unsigned short eventStreamSizeRequiredClient;
+		unsigned char usablePartCount;
 		unsigned char numUnknown30;
-		char unknown5A[6];
-		scr_string_t unknown60;
-		char unknown64[0x20];
+		char unknown5A[2];
+		unsigned int ffMemCost;
+		scr_string_t animationTreeName;
+		char unknown64[0x1C];
+		float networkLODRangeOverrideDistance;
 		unsigned int numXModels;
 		XModel** models;
 		char unknown90[8];
@@ -7865,6 +8044,7 @@ namespace zonetool::iw9
 		char unknownA0[8];
 	}; assert_sizeof(ScriptableDef, 0xA8);
 	assert_offsetof(ScriptableDef, numUnknown30, 0x59);
+	assert_offsetof(ScriptableDef, networkLODRangeOverrideDistance, 0x80);
 	assert_offsetof(ScriptableDef, models, 0x88);
 
 	struct WeaponAttachment;
@@ -10555,6 +10735,7 @@ namespace zonetool::iw9
 	enum StaticModelCollectionFlags : std::uint8_t
 	{
 		STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40 = 0x40,
+		STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_80 = 0x80,
 	};
 
 	struct StreamMtlImgInfo
@@ -11419,10 +11600,8 @@ namespace zonetool::iw9
 		const char* baseName;
 		char unknown10[0x10];
 		unsigned int unknown20;
-		vec3_t mins;
-		vec3_t maxs;
-		vec3_t unknown3C;
-		vec3_t unknown48;
+		Bounds bounds;
+		Bounds unknown3C;
 		char unknown54[0x4];
 		GfxWorldDpvsPlanes dpvsPlanes;
 		GfxWorldSurfaces surfaces;
@@ -12441,9 +12620,18 @@ namespace zonetool::iw9
 	struct MapEntsScriptableInstance
 	{
 		ScriptableDef* def;
-		char unknown8[0x18];
-		scr_string_t unknown20[7];
-		char unknown3C[0xC];
+		vec3_t initialOrigin;
+		vec3_t initialAngles;
+		scr_string_t classname;
+		scr_string_t target;
+		scr_string_t targetname;
+		scr_string_t script_linkname;
+		scr_string_t script_linkto;
+		scr_string_t script_noteworthy;
+		scr_string_t unknown38;
+		unsigned int unknown3C;
+		unsigned int unknown40;
+		unsigned int unknown44;
 	}; assert_sizeof(MapEntsScriptableInstance, 0x48);
 
 	struct MapEntsUnknown3C0Record28
@@ -12456,9 +12644,15 @@ namespace zonetool::iw9
 
 	struct MapEntsUnknown3C0
 	{
-		char unknown0[0x4];
+		unsigned int unknown0;
 		unsigned int instanceCount;
-		char unknown8[0x40];
+		char unknown8[0x10];
+		unsigned int serverInstanceCount;
+		unsigned int serverFixedPartCount;
+		unsigned int unknown20;
+		unsigned int serverUsablePartCount;
+		unsigned int physicsLimits[6];
+		char unknown40[0x8];
 		MapEntsScriptableInstance* instances;
 		MapEntsWordListForest unknown50;
 		char unknown60[0x80];

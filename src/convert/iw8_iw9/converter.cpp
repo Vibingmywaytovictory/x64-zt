@@ -30,6 +30,11 @@ namespace zonetool::iw8::converter::iw9
 		}
 	}
 
+	bool has_csv_row(const std::string_view type, const std::string_view name)
+	{
+		return std::ranges::find(csv_rows, std::format("{},{}", type, name)) != csv_rows.end();
+	}
+
 	std::string map_name(const std::string_view bsp_name)
 	{
 		auto name = bsp_name;
@@ -128,6 +133,9 @@ namespace zonetool::convert::iw8_iw9
 				break;
 			case source::ASSET_TYPE_STREAMING_INFO:
 				target::streaminginfo::dump(header_as<source::StreamingInfo>(header));
+				break;
+			case source::ASSET_TYPE_SCRIPTABLE:
+				target::scriptable::dump(header_as<source::ScriptableDef>(header));
 				break;
 			case source::ASSET_TYPE_MAP_ENTS:
 				target::mapents::dump(header_as<source::MapEnts>(header));

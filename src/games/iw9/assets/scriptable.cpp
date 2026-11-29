@@ -77,30 +77,30 @@ namespace zonetool::iw9
 				}
 				case 0x04:
 				{
-					auto& data = event.data.type04;
-					walk_events(walk, data.unknown10, data.numUnknown10);
-					walk_events(walk, data.unknown20, data.numUnknown20);
+					auto& data = event.data.random;
+					walk_events(walk, data.eventsA, data.eventACount);
+					walk_events(walk, data.eventsB, data.eventBCount);
 					break;
 				}
 				case 0x05:
 				{
-					auto& data = event.data.type05;
-					walk.string(data.unknown8);
-					walk.script_string(data.unknown10);
+					auto& data = event.data.script;
+					walk.string(data.notification);
+					walk.script_string(data.scrNotification);
 					break;
 				}
 				case 0x06:
 				{
-					auto& data = event.data.type06;
-					if (data.modelType == 2)
+					auto& data = event.data.model;
+					if (data.dataType == SCRIPTABLE_MODEL_DATA_COMPOSITE_MODEL)
 					{
 						walk.asset(ASSET_TYPE_XCOMPOSITEMODEL, data.compositeModel);
 					}
-					else if (data.modelType == 1)
+					else if (data.dataType == SCRIPTABLE_MODEL_DATA_MODEL)
 					{
 						walk.asset(ASSET_TYPE_XMODEL, data.model);
 					}
-					walk.asset(ASSET_TYPE_HUDOUTLINE, data.unknown18);
+					walk.asset(ASSET_TYPE_HUDOUTLINE, data.hudOutline);
 					break;
 				}
 				case 0x07:
@@ -164,19 +164,19 @@ namespace zonetool::iw9
 				}
 				case 0x0F:
 				{
-					auto& data = event.data.type0F;
-					walk.script_strings(data.unknown10, data.numUnknown10);
-					walk.script_strings(data.unknown28, data.numUnknown28);
+					auto& data = event.data.particleFX;
+					walk.script_strings(data.scrTagNames, data.scrTagCount);
+					walk.script_strings(data.scrEndTagNames, data.scrEndTagCount);
 					walk.string(data.unknown40);
 					walk.script_string(data.unknown48);
-					walk.string(data.unknown50);
-					walk.asset(ASSET_TYPE_VFX, data.unknown58.particleSystemDef);
+					walk.string(data.effectAlias);
+					walk.asset(ASSET_TYPE_VFX, data.effectDef.particleSystemDef);
 					break;
 				}
 				case 0x10:
 				{
-					auto& data = event.data.type10;
-					walk.script_string(data.unknown20);
+					auto& data = event.data.sound;
+					walk.script_string(data.scrTagName);
 					walk.script_string(data.unknown24);
 					break;
 				}
@@ -357,29 +357,29 @@ namespace zonetool::iw9
 
 			switch (state.type)
 			{
-				case 1:
+				case SCRIPTABLE_STATE_HEALTH:
 				{
-					auto& data = state.data.type01;
-					walk.script_string(data.unknown10);
-					walk.array(data.unknown58, data.numUnknown58, 3);
-					walk_asset_array(walk, ASSET_TYPE_WEAPON, data.unknown68, data.numUnknown68);
+					auto& data = state.data.health;
+					walk.script_string(data.scrScriptId);
+					walk.array(data.weaponClasses, data.numWeaponClasses, 3);
+					walk_asset_array(walk, ASSET_TYPE_WEAPON, data.weapons, data.numWeapons);
 					break;
 				}
-				case 2:
+				case SCRIPTABLE_STATE_SCRIPTED:
 				{
-					auto& data = state.data.type02;
-					walk.script_string(data.unknown10);
+					auto& data = state.data.scripted;
+					walk.script_string(data.scrScriptId);
 					break;
 				}
-				case 3:
+				case SCRIPTABLE_STATE_USABLE:
 				{
-					auto& data = state.data.type03;
-					walk.script_string(data.unknown10);
-					walk.script_string(data.unknown60);
-					walk.string(data.unknown68);
-					walk.string(data.unknown70);
-					walk.string(data.unknown78);
-					walk.asset(ASSET_TYPE_IMAGE, data.unknown80);
+					auto& data = state.data.usable;
+					walk.script_string(data.scrScriptId);
+					walk.script_string(data.hintTag);
+					walk.string(data.hintString);
+					walk.string(data.hintStringDisabled);
+					walk.string(data.hintIcon);
+					walk.asset(ASSET_TYPE_IMAGE, data.hintIconImage);
 					walk.script_string(data.unknownA0);
 					break;
 				}
@@ -407,11 +407,11 @@ namespace zonetool::iw9
 				for (auto i = 0u; i < count; i++)
 				{
 					auto& part = parts[i];
-					walk.script_string(part.unknown8);
-					walk.string(part.unknown20);
-					walk.script_string(part.unknown28);
+					walk.script_string(part.scrName);
+					walk.string(part.tagName);
+					walk.script_string(part.scrTagName);
 					walk_states(walk, part.states, part.numStates);
-					walk.array(part.unknown48, part.numUnknown48, 0);
+					walk.array(part.childParts, part.numChildParts, 0);
 
 					if (const auto overrides = walk.array(part.damageTagOverrides, part.numDamageTagOverrides, 7))
 					{
@@ -430,11 +430,11 @@ namespace zonetool::iw9
 		{
 			walk.script_string(asset.unknown8);
 			walk.asset(ASSET_TYPE_SCRIPTABLE, asset.nextScriptableDef);
-			walk.array(asset.unknown20, asset.numUnknown20, 0);
+			walk.array(asset.rootParts, asset.numRootParts, 0);
 			walk_parts(walk, asset.parts, asset.numParts);
 			walk.array(asset.unknown30, asset.numUnknown30, 0);
-			walk.array(asset.unknown40, asset.numUnknown40 == asset.numParts ? 0 : asset.numUnknown40, 0);
-			walk.script_string(asset.unknown60);
+			walk.array(asset.serverParts, asset.serverInstancedPartCount == asset.numParts ? 0 : asset.serverInstancedPartCount, 0);
+			walk.script_string(asset.animationTreeName);
 			walk_asset_array(walk, ASSET_TYPE_XMODEL, asset.models, asset.numXModels);
 			walk.asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, asset.soundBankTransient);
 		}

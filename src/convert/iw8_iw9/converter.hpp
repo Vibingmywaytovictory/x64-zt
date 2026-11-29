@@ -17,6 +17,7 @@
 #include "assets/pathdata.hpp"
 #include "assets/rawfile.hpp"
 #include "assets/rumble.hpp"
+#include "assets/scriptable.hpp"
 #include "assets/scriptfile.hpp"
 #include "assets/streaminginfo.hpp"
 #include "assets/xmodeldetailcollision.hpp"

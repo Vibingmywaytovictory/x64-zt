@@ -35,6 +35,7 @@ namespace zonetool::iw8::converter::iw9::material
 
 		std::unordered_set<std::uint64_t> donor_techsets;
 		std::unordered_set<std::uint64_t> common_techsets;
+		std::unordered_set<std::uint64_t> alpha_test_techsets;
 		std::unordered_set<std::string> dumped_materials;
 
 		std::uint64_t hash_value(const target::XHash hash)
@@ -88,6 +89,10 @@ namespace zonetool::iw8::converter::iw9::material
 				}
 
 				hashes.emplace(hash_value(techset->name));
+				if (techset->unknown8 & target::TECHSET_FLAG_ALPHA_TEST)
+				{
+					alpha_test_techsets.emplace(hash_value(techset->name));
+				}
 			}
 
 			return hashes;
@@ -139,7 +144,7 @@ namespace zonetool::iw8::converter::iw9::material
 				if (constant.index == target::MATERIAL_CONSTANT_LAYER_FLAGS)
 				{
 					const auto* flags = reinterpret_cast<const target::MaterialLayerFlagsConstant*>(constant.literal);
-					stock.alpha_test |= (flags->flags & target::MATERIAL_LAYER_ALPHA_TEST) != 0;
+					stock.alpha_test |= (flags->flags & target::MATERIAL_LAYER_ALPHA_TEST) != 0 && alpha_test_techsets.contains(stock.techset);
 				}
 
 				stock.constants.push_back(constant);
