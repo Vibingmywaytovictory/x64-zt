@@ -13,12 +13,13 @@ namespace zonetool::iw8::converter::iw9::gfxworld
 		unsigned int lmap_coord_offset;
 		unsigned int color_offset;
 		unsigned int tex_coord_offset;
-		unsigned int normal_transform_offset[7];
+		unsigned int normal_transform_offset[3];
 	};
 
 	struct zone_geometry
 	{
 		std::vector<char> data;
+		std::vector<unsigned short> indices;
 		std::vector<zone_vertex_block> blocks;
 		std::vector<zonetool::iw9::GfxWorldTriCluster> clusters;
 	};

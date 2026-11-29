@@ -809,6 +809,20 @@ namespace zonetool::iw8::converter::iw9::havok
 			}
 		}
 
+		std::uint32_t convert_world_collision_filter(std::uint32_t filter)
+		{
+			if (filter & 0x1u)
+			{
+				filter = (filter & ~0x04200001u) | 0x2C73B6C0u;
+			}
+			else if (filter & 0x10u)
+			{
+				filter |= 0x800u;
+			}
+
+			return filter;
+		}
+
 		class mesh_writer
 		{
 		public:
@@ -1044,7 +1058,16 @@ namespace zonetool::iw8::converter::iw9::havok
 			copy_integers("shapeIndices", offsetof(target::HavokPhysicsShapeList, shapeIndices));
 			copy_integers("vertCounts", offsetof(target::HavokPhysicsShapeList, vertCounts));
 			copy_integers("triCounts", offsetof(target::HavokPhysicsShapeList, triCounts));
-			copy_integers("shapeContents", offsetof(target::HavokPhysicsShapeList, shapeContents));
+			{
+				auto contents = read_integers<int>(root["shapeContents"]);
+				for (auto& value : contents)
+				{
+					value = static_cast<int>(convert_world_collision_filter(static_cast<std::uint32_t>(value)));
+				}
+				const auto array = writer.add_array(types("int"), contents.data(), contents.size());
+				writer.set_pointer(list_object.offset + offsetof(target::HavokPhysicsShapeList, shapeContents),
+					types("hkArray<int,hkBuiltinContainerAllocator<0,0>>"), array.item);
+			}
 			copy_integers("convexCounts", offsetof(target::HavokPhysicsShapeList, convexCounts));
 
 			const auto source_names = root["shapeNames"];
@@ -1067,7 +1090,7 @@ namespace zonetool::iw8::converter::iw9::havok
 			std::vector<target::HavokPhysicsShapeTagData> tags(source_tags.size());
 			for (auto i = 0u; i < tags.size(); i++)
 			{
-				tags[i].collisionFilterInfo = static_cast<unsigned int>(source_tags[i]["collisionFilterInfo"].as_int()); // TODO: copied, IW9 filter bits not proven
+				tags[i].collisionFilterInfo = convert_world_collision_filter(static_cast<unsigned int>(source_tags[i]["collisionFilterInfo"].as_int()));
 				tags[i].materialCRC = static_cast<int>(source_tags[i]["materialCRC"].as_int());
 				tags[i].materialId = static_cast<unsigned short>(source_tags[i]["materialId"].as_int());
 				tags[i].userData = static_cast<unsigned long long>(source_tags[i]["userData"].as_int());

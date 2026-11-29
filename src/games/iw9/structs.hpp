@@ -4977,14 +4977,19 @@ namespace zonetool::iw9
 	enum MaterialConstantIndex : std::uint8_t
 	{
 		MATERIAL_CONSTANT_LAYER_FLAGS = 0x0,
-		MATERIAL_CONSTANT_LAYER_TINT = 0x9,
+		MATERIAL_CONSTANT_LAYER_RANGES = 4,
+		MATERIAL_CONSTANT_LAYER_EMISSIVE = 8,
 		MATERIAL_CONSTANT_SPRITE_BLEND_PARMS = 0x9,
+		MATERIAL_CONSTANT_LAYER_COLOR = 12,
+		MATERIAL_CONSTANT_LAYER_GLOSS = 16,
 		MATERIAL_CONSTANT_TRANSMISSION_TINT = 18,
 		MATERIAL_CONSTANT_SPRITE_BLEND_TINT = 0x12,
 		MATERIAL_CONSTANT_FROST = 27,
+		MATERIAL_CONSTANT_LAYER_COUNT = 28,
 		MATERIAL_CONSTANT_EFFECT_COLOR_TINT = 36,
 		MATERIAL_CONSTANT_UV_ANIM = 0x3F,
 		MATERIAL_CONSTANT_FLAG_PARMS = 0x4F,
+		MATERIAL_CONSTANT_SKY = 0x4F,
 		MATERIAL_CONSTANT_FLAG_WAVE_0 = 0x50,
 		MATERIAL_CONSTANT_FLAG_WAVE_1 = 0x51,
 		MATERIAL_CONSTANT_FLAG_WAVE_2 = 0x52,
@@ -5026,16 +5031,91 @@ namespace zonetool::iw9
 		SURFACE_FLAG_STAIRS = 0x200,
 	};
 
+	enum MaterialTextureIndex : std::uint8_t
+	{
+		MATERIAL_TEXTURE_LAYER_COLOR = 0,
+		MATERIAL_TEXTURE_LAYER_NORMAL = 4,
+		MATERIAL_TEXTURE_LAYER_EMISSIVE = 8,
+		MATERIAL_TEXTURE_LAYER_MASK = 12,
+		MATERIAL_TEXTURE_LAYER_HEIGHT = 16,
+		MATERIAL_TEXTURE_LAYER_TINT_MASK = 30,
+		MATERIAL_TEXTURE_LAYER_ALPHA = 34,
+		MATERIAL_TEXTURE_LAYER_UNKNOWN38 = 38,
+		MATERIAL_TEXTURE_UNKNOWN50 = 50,
+		MATERIAL_TEXTURE_SKY = 70,
+		MATERIAL_TEXTURE_SKY_THERMAL = 71,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN79 = 79,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN80 = 80,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN81 = 81,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN83 = 83,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN84 = 84,
+	};
+
 	enum MaterialLayerFlags : std::uint32_t
 	{
-		MATERIAL_LAYER_BLEND_NORMAL = 0x1,
-		MATERIAL_LAYER_BLEND_OCCLUSION = 0x2,
-		MATERIAL_LAYER_BLEND_GLOSS = 0x4,
-		MATERIAL_LAYER_BLEND_MASK = 0x8,
-		MATERIAL_LAYER_BLEND_HEIGHT = 0x10,
-		MATERIAL_LAYER_TINT_MASK = 0x40,
-		MATERIAL_LAYER_COLOR_MULTIPLY = 0x80,
+		MATERIAL_LAYER_HAS_COLOR = 0x10,
+		MATERIAL_LAYER_HAS_NORMAL = 0x20,
+		MATERIAL_LAYER_HAS_EMISSIVE = 0x40,
+		MATERIAL_LAYER_HAS_MASK = 0x80,
+		MATERIAL_LAYER_HAS_HEIGHT = 0x100,
+		MATERIAL_LAYER_HAS_TINT_MASK = 0x200,
+		MATERIAL_LAYER_HAS_ALPHA = 0x400,
+		MATERIAL_LAYER_ACTIVE = 0x00F00800,
+		MATERIAL_LAYER_HAS_UNKNOWN38 = 0x2000,
+		MATERIAL_LAYER_ALPHA_TEST = 0x80000,
 	};
+
+	struct MaterialLayerFlagsConstant
+	{
+		unsigned int flags;
+		unsigned int unknown4;
+		unsigned int uvScale; // R11G11B10F
+		unsigned int unknownC;
+	}; assert_sizeof(MaterialLayerFlagsConstant, 0x10);
+
+	struct MaterialLayerRangesConstant
+	{
+		unsigned short unknown0;
+		unsigned short unknown2;
+		unsigned char glossScale;
+		unsigned char glossOffset;
+		unsigned char normalScale;
+		unsigned char unknown7;
+		unsigned short unknown8;
+		unsigned short unknownA;
+		unsigned int revealSharpness; // R11G11B10F
+	}; assert_sizeof(MaterialLayerRangesConstant, 0x10);
+
+	struct MaterialLayerEmissiveConstant
+	{
+		unsigned char tint[3];
+		unsigned char unknown3;
+		unsigned int unknown4[2];
+		unsigned int unknownC;
+	}; assert_sizeof(MaterialLayerEmissiveConstant, 0x10);
+
+	struct MaterialLayerColorConstant
+	{
+		unsigned char tint[3];
+		unsigned char unknown3;
+		unsigned char averageColor[3];
+		unsigned char unknown7;
+		unsigned short unknown8[4];
+	}; assert_sizeof(MaterialLayerColorConstant, 0x10);
+
+	struct MaterialLayerGlossConstant
+	{
+		unsigned short unknown0;
+		unsigned short averageGloss;
+		unsigned int unknown4[2];
+		unsigned short unknownC[2];
+	}; assert_sizeof(MaterialLayerGlossConstant, 0x10);
+
+	struct MaterialLayerCountConstant
+	{
+		unsigned int layerCount;
+		unsigned int unknown4[3];
+	}; assert_sizeof(MaterialLayerCountConstant, 0x10);
 
 	enum MaterialUnknown10 : std::uint32_t
 	{
@@ -10460,6 +10540,12 @@ namespace zonetool::iw9
 	{
 		STATIC_MODEL_FLAG_LIGHTPROBE_LIGHTING = 0x1,
 		STATIC_MODEL_FLAG_REACTIVEMOTION = 0x8,
+		STATIC_MODEL_FLAG_UNKNOWN_10 = 0x10,
+	};
+
+	enum StaticModelCollectionFlags : std::uint8_t
+	{
+		STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40 = 0x40,
 	};
 
 	struct StreamMtlImgInfo
@@ -10555,9 +10641,9 @@ namespace zonetool::iw9
 		unsigned int colorOffset;
 		unsigned int texCoordOffset;
 		unsigned int unknownOffset;
-		unsigned int normalTransformOffset[7];
-		unsigned int unknownOffsets[8];
-		char unknown78[8];
+		unsigned int normalTransformOffset[3];
+		unsigned int unknownOffsets[4];
+		char unknown58[0x28];
 	}; assert_sizeof(GfxWorldUgbSurfData, 0x80);
 
 	struct GfxWorldTriCluster
@@ -10620,7 +10706,16 @@ namespace zonetool::iw9
 		unsigned int unknown8;
 		unsigned int unknownC;
 		unsigned int unknown10;
-		char unknown14[0x44];
+		unsigned int unknown14;
+		unsigned int unknown18;
+		unsigned int unknown1C;
+		unsigned int unknown20;
+		unsigned int litOpaqueSurfsBegin;
+		unsigned int litOpaqueSurfsEnd;
+		unsigned int unknown2C;
+		unsigned int unknown30[8];
+		unsigned int unknown50;
+		unsigned int unknown54;
 		GfxWorldSurfaceGroup* unknown58;
 		unsigned char* unknown60;
 		unsigned char* unknown68;
@@ -10752,10 +10847,11 @@ namespace zonetool::iw9
 
 	struct GfxWorldUnknown15C8
 	{
-		char unknown0[0x4];
-		unsigned int unknown4;
-		char unknown8[0x8];
-		unsigned char* unknown10;
+		GfxLightmapType lightmapType;
+		unsigned int lightmapCount;
+		float unknown8;
+		char unknownC[0x4];
+		unsigned int* lightmapTransientIndex;
 	}; assert_sizeof(GfxWorldUnknown15C8, 0x18);
 
 	struct GfxWorldLightmapData
@@ -11070,12 +11166,12 @@ namespace zonetool::iw9
 
 	struct GfxWorldUmbra
 	{
-		unsigned int unknown0;
+		unsigned int gateCount;
 		char unknown4[0x4];
-		unsigned char* unknown8;
-		unsigned int unknown10;
+		unsigned char* gates;
+		unsigned int tomeCount;
 		char unknown14[0x4];
-		GfxUmbraTome** unknown18;
+		GfxUmbraTome** tomes;
 		GfxWorldUnknown2398* unknown20;
 	}; assert_sizeof(GfxWorldUmbra, 0x28);
 
@@ -11357,7 +11453,8 @@ namespace zonetool::iw9
 		char unknown2540[0x18];
 		GfxWorldUnknown2558 unknown2558;
 		GfxWorldUnknown2580 unknown2580;
-		char unknown25B8[0x8];
+		char unknown25B8[0x4];
+		unsigned int transientZoneCount;
 		GfxWorldTransientZone* transientZones[0x600];
 		GfxWorldUnknown55C0 unknown55C0;
 		GfxWorldUnknown55D0 unknown55D0;
@@ -16703,6 +16800,14 @@ namespace zonetool::iw9
 		MaterialAnimationParams* unknown48;
 		MaterialCamoAnimationParams* unknown50;
 	}; assert_sizeof(MaterialAnimation, 0x58);
+
+	struct GfxUmbraTomeData
+	{
+		std::uint64_t unknown0;
+		std::uint64_t tomeSize;
+		std::int64_t tome; // -4 in the zone, runtime pointer
+		std::uint64_t unknown18;
+	}; assert_sizeof(GfxUmbraTomeData, 0x20);
 
 	struct GfxUmbraTome
 	{

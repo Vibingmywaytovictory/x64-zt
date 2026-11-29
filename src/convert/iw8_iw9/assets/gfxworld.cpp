@@ -6,6 +6,8 @@
 #include "material.hpp"
 #include "xmodel.hpp"
 
+#include <formats/umbra_tome.hpp>
+
 namespace zonetool::iw8::converter::iw9
 {
 	namespace
@@ -56,34 +58,56 @@ namespace zonetool::iw8::converter::iw9
 			data.insert(data.end(), bytes, bytes + sizeof(T));
 		}
 
-		unsigned int append_stream(std::vector<char>& data, const GfxWorldDrawVerts& verts, const unsigned int offset, const std::size_t size)
+		unsigned int append_indexed_stream(std::vector<char>& data, const GfxWorldDrawVerts& verts, const unsigned int offset,
+			const std::size_t source_stride, const std::size_t copy_size, const std::vector<unsigned short>& unique_verts)
 		{
-			if (!offset || !verts.auxData || offset + size > verts.auxDataSize)
+			if (!offset || !verts.auxData || unique_verts.empty())
+			{
+				return 0;
+			}
+
+			const auto max_vert = *std::ranges::max_element(unique_verts);
+			if (offset + source_stride * (max_vert + 1ull) > verts.auxDataSize)
 			{
 				return 0;
 			}
 
 			const auto result = static_cast<unsigned int>(data.size());
-			data.insert(data.end(), verts.auxData + offset, verts.auxData + offset + size);
+			data.reserve(data.size() + copy_size * unique_verts.size());
+			for (const auto index : unique_verts)
+			{
+				const auto* src = verts.auxData + offset + source_stride * index;
+				data.insert(data.end(), src, src + copy_size);
+			}
+
 			return result;
 		}
 
-		unsigned int append_colors(std::vector<char>& data, const GfxWorldDrawVerts& verts, const GfxWorldSurfData& source, const unsigned int vertex_count)
+		unsigned int append_colors(std::vector<char>& data, const GfxWorldDrawVerts& verts, const GfxWorldSurfData& source,
+			const std::vector<unsigned short>& unique_verts)
 		{
-			if (source.layerCount > 1)
+			if (!source.colorOffset || !verts.auxData || unique_verts.empty())
 			{
-				return append_stream(data, verts, source.colorOffset, 4ull * vertex_count);
+				return 0;
 			}
 
-			if (!source.colorOffset || !verts.auxData || source.colorOffset + 4ull * vertex_count > verts.auxDataSize)
+			const auto stride = std::max(1u, (source.layerCount + 3u) / 4u) * 4ull;
+			if (source.layerCount > 1)
+			{
+				return append_indexed_stream(data, verts, source.colorOffset, stride, 4, unique_verts);
+			}
+
+			const auto max_vert = *std::ranges::max_element(unique_verts);
+			if (source.colorOffset + stride * (max_vert + 1ull) > verts.auxDataSize)
 			{
 				return 0;
 			}
 
 			const auto result = static_cast<unsigned int>(data.size());
-			for (auto i = 0u; i < vertex_count; i++)
+			data.reserve(data.size() + 4ull * unique_verts.size());
+			for (const auto index : unique_verts)
 			{
-				append(data, read_at<std::uint32_t>(verts.auxData, source.colorOffset + 4ull * i) >> 24); // TODO: s4_iw8 convert_vertex_color inverse
+				append(data, read_at<std::uint32_t>(verts.auxData, source.colorOffset + stride * index) >> 24); // TODO: s4_iw8 convert_vertex_color inverse
 			}
 
 			return result;
@@ -102,18 +126,24 @@ namespace zonetool::iw8::converter::iw9
 			return packed;
 		}
 
-		void build_vertex_block(const GfxWorldDrawVerts& verts, const GfxWorldSurfData& source, gfxworld::zone_vertex_block& block, std::vector<char>& data)
+		void build_vertex_block(const GfxWorldDrawVerts& verts, const GfxWorldSurfData& source, const std::vector<unsigned short>& unique_verts,
+			gfxworld::zone_vertex_block& block, std::vector<char>& data)
 		{
-			const auto vertex_count = block.vertex_count;
-			if (!verts.posData || source.xyzOffset + 12ull * vertex_count > verts.posDataSize)
+			if (!verts.posData || unique_verts.empty())
+			{
+				return;
+			}
+
+			const auto max_vert = *std::ranges::max_element(unique_verts);
+			if (source.xyzOffset + 12ull * (max_vert + 1ull) > verts.posDataSize)
 			{
 				return;
 			}
 
 			std::array<float, 3> mins{}, maxs{};
-			for (auto i = 0u; i < vertex_count; i++)
+			for (std::size_t i = 0; i < unique_verts.size(); i++)
 			{
-				const auto position = read_at<std::array<float, 3>>(verts.posData, source.xyzOffset + 12ull * i);
+				const auto position = read_at<std::array<float, 3>>(verts.posData, source.xyzOffset + 12ull * unique_verts[i]);
 				for (auto axis = 0; axis < 3; axis++)
 				{
 					mins[axis] = i ? std::min(mins[axis], position[axis]) : position[axis];
@@ -134,20 +164,25 @@ namespace zonetool::iw8::converter::iw9
 				block.scale *= 2.0f;
 			}
 
+			block.vertex_count = static_cast<unsigned int>(unique_verts.size());
 			block.xyz_offset = static_cast<unsigned int>(data.size());
-			for (auto i = 0u; i < vertex_count; i++)
+			data.reserve(data.size() + 8ull * unique_verts.size());
+			for (const auto index : unique_verts)
 			{
-				const auto position = read_at<std::array<float, 3>>(verts.posData, source.xyzOffset + 12ull * i);
+				const auto position = read_at<std::array<float, 3>>(verts.posData, source.xyzOffset + 12ull * index);
 				append(data, pack_position(position, block, [](const float value) { return std::round(value); }));
 			}
 
-			block.tangent_frame_offset = append_stream(data, verts, source.tangentFrameOffset, 4ull * vertex_count);
-			block.lmap_coord_offset = append_stream(data, verts, source.lmapCoordOffset, 8ull * vertex_count);
-			block.color_offset = append_colors(data, verts, source, vertex_count);
-			block.tex_coord_offset = append_stream(data, verts, source.texCoordOffset, 8ull * source.layerCount * vertex_count);
-			for (auto layer = 0u; layer < std::size(block.normal_transform_offset); layer++)
+			const auto layer_count = std::min(source.layerCount, 4u);
+			block.tangent_frame_offset = append_indexed_stream(data, verts, source.tangentFrameOffset, 4, 4, unique_verts);
+			block.lmap_coord_offset = append_indexed_stream(data, verts, source.lmapCoordOffset, 8, 8, unique_verts);
+			block.color_offset = append_colors(data, verts, source, unique_verts);
+			block.tex_coord_offset = layer_count
+				? append_indexed_stream(data, verts, source.texCoordOffset, 8ull * source.layerCount, 8ull * layer_count, unique_verts)
+				: 0;
+			for (auto layer = 0u; layer + 1 < layer_count && layer < std::size(block.normal_transform_offset); layer++)
 			{
-				block.normal_transform_offset[layer] = append_stream(data, verts, source.normalTransformOffset[layer], 4ull * vertex_count);
+				block.normal_transform_offset[layer] = append_indexed_stream(data, verts, source.normalTransformOffset[layer], 4, 4, unique_verts);
 			}
 
 			block.valid = true;
@@ -164,25 +199,37 @@ namespace zonetool::iw8::converter::iw9
 			cluster.triCount = static_cast<unsigned short>(tri_count);
 
 			const auto first_index = surface.tris.baseIndex + 3ull * first_tri;
-			if (!block.valid || !verts.indices || first_index + 3ull * tri_count > verts.indexCount)
+			if (!block.valid || !verts.posData || !verts.indices || first_index + 3ull * tri_count > verts.indexCount)
 			{
 				return cluster;
 			}
 
 			std::array<float, 3> mins{}, maxs{};
+			auto have_pos = false;
 			for (auto i = 0u; i < 3 * tri_count; i++)
 			{
-				const auto index = std::min<unsigned int>(verts.indices[first_index + i], block.vertex_count - 1);
+				const auto index = verts.indices[first_index + i];
+				if (source.xyzOffset + 12ull * (index + 1ull) > verts.posDataSize)
+				{
+					continue;
+				}
+
 				const auto position = read_at<std::array<float, 3>>(verts.posData, source.xyzOffset + 12ull * index);
 				for (auto axis = 0; axis < 3; axis++)
 				{
-					mins[axis] = i ? std::min(mins[axis], position[axis]) : position[axis];
-					maxs[axis] = i ? std::max(maxs[axis], position[axis]) : position[axis];
+					mins[axis] = have_pos ? std::min(mins[axis], position[axis]) : position[axis];
+					maxs[axis] = have_pos ? std::max(maxs[axis], position[axis]) : position[axis];
 				}
+
+				have_pos = true;
 			}
 
-			cluster.mins = pack_position(mins, block, [](const float value) { return std::floor(value); });
-			cluster.maxs = pack_position(maxs, block, [](const float value) { return std::ceil(value); });
+			if (have_pos)
+			{
+				cluster.mins = pack_position(mins, block, [](const float value) { return std::floor(value); });
+				cluster.maxs = pack_position(maxs, block, [](const float value) { return std::ceil(value); });
+			}
+
 			return cluster;
 		}
 
@@ -192,26 +239,14 @@ namespace zonetool::iw8::converter::iw9
 
 			gfxworld::zone_geometry geometry;
 			geometry.data.resize(4);
-			geometry.blocks.resize(surfaces.surfDataCount);
-
-			for (auto i = 0u; i < surfaces.count; i++)
+			geometry.blocks.resize(surfaces.count);
+			if (verts.indices && verts.indexCount)
 			{
-				const auto& surface = surfaces.surfaces[i];
-				if (surface.transientZone == zone_index && surface.surfDataIndex < surfaces.surfDataCount)
-				{
-					auto& block = geometry.blocks[surface.surfDataIndex];
-					block.vertex_count = std::max<unsigned int>(block.vertex_count, surface.tris.vertexCount);
-				}
+				geometry.indices.assign(verts.indices, verts.indices + verts.indexCount);
 			}
 
-			for (auto i = 0u; i < surfaces.surfDataCount; i++)
-			{
-				if (geometry.blocks[i].vertex_count && surfaces.surfData[i].transientZone == zone_index)
-				{
-					build_vertex_block(verts, surfaces.surfData[i], geometry.blocks[i], geometry.data);
-				}
-			}
-
+			std::vector<int> remap(65536, -1);
+			std::vector<unsigned short> unique_verts;
 			for (auto i = 0u; i < surfaces.count; i++)
 			{
 				const auto& surface = surfaces.surfaces[i];
@@ -220,8 +255,35 @@ namespace zonetool::iw8::converter::iw9
 					continue;
 				}
 
-				const auto valid = surface.surfDataIndex < surfaces.surfDataCount;
-				const auto& block = valid ? geometry.blocks[surface.surfDataIndex] : gfxworld::zone_vertex_block{};
+				const auto valid = surface.surfDataIndex < surfaces.surfDataCount
+					&& surfaces.surfData[surface.surfDataIndex].transientZone == zone_index;
+				if (valid && surface.tris.triCount && verts.indices
+					&& surface.tris.baseIndex + 3ull * surface.tris.triCount <= verts.indexCount)
+				{
+					unique_verts.clear();
+					const auto index_count = 3u * surface.tris.triCount;
+					for (auto k = 0u; k < index_count; k++)
+					{
+						const auto orig = verts.indices[surface.tris.baseIndex + k];
+						auto mapped = remap[orig];
+						if (mapped < 0)
+						{
+							mapped = static_cast<int>(unique_verts.size());
+							remap[orig] = mapped;
+							unique_verts.push_back(orig);
+						}
+
+						geometry.indices[surface.tris.baseIndex + k] = static_cast<unsigned short>(mapped);
+					}
+
+					build_vertex_block(verts, surfaces.surfData[surface.surfDataIndex], unique_verts, geometry.blocks[i], geometry.data);
+					for (const auto orig : unique_verts)
+					{
+						remap[orig] = -1;
+					}
+				}
+
+				const auto& block = geometry.blocks[i];
 				const auto& source = surfaces.surfData[valid ? surface.surfDataIndex : 0];
 				for (auto tri = 0u; tri < surface.tris.triCount; tri += 64)
 				{
@@ -282,6 +344,13 @@ namespace zonetool::iw8::converter::iw9
 			surfaces.unknown4 = asset->modelCount ? asset->models[0].startSurfIndex + asset->models[0].surfaceCount : count;
 			surfaces.unknown8 = count;
 			surfaces.unknownC = static_cast<unsigned int>(materials.size());
+			surfaces.unknown18 = surfaces.unknownC;
+			surfaces.unknown1C = surfaces.unknownC;
+			surfaces.litOpaqueSurfsBegin = 0;
+			surfaces.litOpaqueSurfsEnd = surfaces.unknown4; // 0x2205911
+			surfaces.unknown2C = surfaces.unknown4;
+			std::fill(std::begin(surfaces.unknown30), std::end(surfaces.unknown30), surfaces.unknown4);
+			surfaces.unknown50 = count;
 
 			const auto records = allocator.allocate_array<target::GfxWorldSurface>(count);
 			const auto indices = allocator.allocate_array<unsigned int>(count);
@@ -332,17 +401,18 @@ namespace zonetool::iw8::converter::iw9
 					entry = geometry.emplace(surface.transientZone, build_zone_geometry(asset, surface.transientZone, zone->drawVerts)).first;
 				}
 
-				const auto& block = entry->second.blocks[surface.surfDataIndex];
+				const auto& block = entry->second.blocks[i];
 				if (!block.valid)
 				{
 					lost++;
 					continue;
 				}
 
+				record.vertexCount = static_cast<unsigned short>(block.vertex_count);
 				record.xyzOffset = block.xyz_offset;
 				std::memcpy(data.xyzOrigin, block.origin, sizeof(data.xyzOrigin));
 				data.xyzScale = block.scale;
-				data.layerCount = source.surfData[surface.surfDataIndex].layerCount;
+				data.layerCount = std::min(source.surfData[surface.surfDataIndex].layerCount, 4u);
 				data.vertexCount = block.vertex_count;
 				data.xyzOffset = block.xyz_offset;
 				data.tangentFrameOffset = block.tangent_frame_offset;
@@ -427,11 +497,25 @@ namespace zonetool::iw8::converter::iw9
 			for (auto i = 0u; i < source.modelCount; i++)
 			{
 				smodels.unknown58[i].unknown0 = xmodel::reference(source.models[i].model, allocator);
-				smodels.unknown58[i].unknown8[0] = static_cast<char>(source.models[i].flags);
+				smodels.unknown58[i].unknown8[0] = static_cast<char>(source.models[i].flags & ~target::STATIC_MODEL_FLAG_UNKNOWN_10); // TODO: needs smodels.unknown20..28 (0x2ede850)
 			}
 
 			smodels.unknown60 = copied_bytes(source.clutterCollections, source.clutterCollectionCount, allocator);
-			smodels.unknown68 = copied_bytes(source.collections, source.collectionCount, allocator);
+
+			auto queued_collections = 0u;
+			const auto collections = allocator.allocate_array<target::GfxStaticModelCollection>(source.collectionCount);
+			for (auto i = 0u; i < source.collectionCount; i++)
+			{
+				std::memcpy(&collections[i], &source.collections[i], sizeof(collections[i]));
+				queued_collections += (collections[i].flags & target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40) != 0;
+				collections[i].flags &= ~target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40;
+			}
+			smodels.unknown68 = reinterpret_cast<unsigned char*>(collections);
+
+			if (queued_collections)
+			{
+				ZONETOOL_WARNING("gfxworld \"%s\": %u static model collections lose the flag 0x40", asset->name, queued_collections);
+			}
 			smodels.unknown80 = copied_bytes(source.instanceFlags, source.instanceCount, allocator);
 			smodels.unknown88 = copied_bytes(source.collectionBounds, source.collectionCount, allocator);
 
@@ -690,6 +774,85 @@ namespace zonetool::iw8::converter::iw9
 			dpvs.unknown498 = zeroed_bytes<unsigned int>(dpvs.unknown28, allocator);
 		}
 
+		target::GfxUmbraTome* build_umbra_tome(const GfxWorld* asset, const target::GfxWorld* world, utils::memory::allocator& allocator)
+		{
+			umbra_tome::object scene{};
+			for (auto i = 0; i < 3; i++)
+			{
+				scene.minimum[i] = world->mins[i];
+				scene.maximum[i] = world->maxs[i];
+			}
+
+			for (auto i = 0u; i < asset->smodels.collectionCount; i++)
+			{
+				const auto& bounds = asset->smodels.collectionBounds[i];
+				for (auto axis = 0; axis < 3; axis++)
+				{
+					scene.minimum[axis] = std::min(scene.minimum[axis], bounds.midPoint[axis] - bounds.halfSize[axis]);
+					scene.maximum[axis] = std::max(scene.maximum[axis], bounds.midPoint[axis] + bounds.halfSize[axis]);
+				}
+			}
+
+			const auto surface_count = world->surfaces.unknown4;
+			const auto collection_count = world->smodels.unknown8;
+			const auto probe_instance_count = world->reflectionProbes.unknown68;
+
+			std::vector<umbra_tome::object> objects(surface_count + collection_count + probe_instance_count, scene);
+			auto* object = objects.data();
+			for (auto i = 0u; i < surface_count; i++)
+			{
+				(object++)->user_id = target::UMBRA_USER_ID_SURFACE | i;
+			}
+
+			for (auto i = 0u; i < collection_count; i++)
+			{
+				(object++)->user_id = target::UMBRA_USER_ID_SMODEL_COLLECTION | i;
+			}
+
+			for (auto i = 0u; i < probe_instance_count; i++)
+			{
+				(object++)->user_id = target::UMBRA_USER_ID_REFLECTION_PROBE | i;
+			}
+
+			const auto tome = umbra_tome::build_single_cell(scene.minimum, scene.maximum, objects);
+			if (tome.empty())
+			{
+				ZONETOOL_WARNING("gfxworld \"%s\": %zu umbra objects cannot be represented", asset->name, objects.size());
+				return nullptr;
+			}
+
+			target::GfxUmbraTomeData header{};
+			header.tomeSize = tome.size();
+			header.tome = -4;
+
+			const auto result = allocator.allocate<target::GfxUmbraTome>();
+			result->name = target::xhash_named(map_name(asset->name));
+			result->data.size = static_cast<unsigned int>(sizeof(header) + tome.size());
+			result->data.flags = 0x80000000; // resident
+			result->data.data = allocator.allocate_array<std::uint8_t>(result->data.size);
+			std::memcpy(result->data.data, &header, sizeof(header));
+			std::memcpy(result->data.data + sizeof(header), tome.data(), tome.size());
+			return result;
+		}
+
+		void convert_umbra(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			const auto tome = build_umbra_tome(asset, result, allocator);
+			if (!tome)
+			{
+				return;
+			}
+
+			zonetool::iw9::gfx_umbra_tome::dump(tome);
+			add_csv_row("gfxumbratome", map_name(asset->name));
+
+			result->umbra.tomeCount = 1;
+			result->umbra.tomes = allocator.allocate_array<target::GfxUmbraTome*>(1);
+			result->umbra.tomes[0] = tome;
+
+			ZONETOOL_WARNING("gfxworld \"%s\": the umbra tome is one cell, every surface, static model and reflection probe is visible", asset->name);
+		}
+
 		void convert_transient_zones(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			auto count = 0u;
@@ -703,8 +866,10 @@ namespace zonetool::iw8::converter::iw9
 
 				result->transientZones[i] = allocator.allocate<target::GfxWorldTransientZone>();
 				result->transientZones[i]->name = target::xhash_named(zone->name);
-				count++;
+				count = i + 1;
 			}
+
+			result->transientZoneCount = count;
 
 			const auto zone_lightmaps = allocator.allocate_array<unsigned short>(0x600);
 			std::fill_n(zone_lightmaps, 0x600, static_cast<unsigned short>(0xFFFF));
@@ -714,6 +879,17 @@ namespace zonetool::iw8::converter::iw9
 			{
 				ZONETOOL_WARNING("gfxworld \"%s\" has no transient zones", asset->name);
 			}
+		}
+
+		void convert_lightmap_binding(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			const auto& draw = asset->draw;
+			auto& binding = result->unknown15C8;
+			binding.lightmapType = static_cast<target::GfxLightmapType>(draw.lightmapType); // 0x4e56c4d
+			binding.lightmapCount = draw.lightmapCount;
+			binding.unknown8 = draw.bakedLightScale > 0.0f ? draw.bakedLightScale : 1.0f;
+			binding.lightmapTransientIndex = allocator.allocate_array<unsigned int>(draw.lightmapCount);
+			std::memcpy(binding.lightmapTransientIndex, draw.lightmapTransientIndex, sizeof(unsigned int) * draw.lightmapCount);
 		}
 
 		void convert_light_tree(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
@@ -736,7 +912,7 @@ namespace zonetool::iw8::converter::iw9
 
 		void warn_dropped_data(const GfxWorld* asset)
 		{
-			ZONETOOL_WARNING("gfxworld \"%s\": umbra, cells, brush models, the light grid, decal volumes and volumetrics are not converted, culling is off", asset->name);
+			ZONETOOL_WARNING("gfxworld \"%s\": cells, brush models, the light grid, decal volumes and volumetrics are not converted", asset->name);
 		}
 	}
 
@@ -762,7 +938,9 @@ namespace zonetool::iw8::converter::iw9
 			convert_heightfields(asset, result, allocator);
 			convert_dpvs(asset, result, allocator);
 			convert_light_tree(asset, result, allocator);
+			convert_umbra(asset, result, allocator);
 			convert_transient_zones(asset, result, allocator);
+			convert_lightmap_binding(asset, result, allocator);
 			warn_dropped_data(asset);
 			return result;
 		}
@@ -814,6 +992,10 @@ namespace zonetool::iw8::converter::iw9
 				}
 
 				const auto geometry = build_zone_geometry(world, asset->transientZoneIndex, source);
+				if (!geometry.indices.empty())
+				{
+					std::memcpy(verts.indices, geometry.indices.data(), sizeof(unsigned short) * geometry.indices.size());
+				}
 
 				verts.posDataSize = static_cast<unsigned int>(geometry.data.size());
 				verts.posData = allocator.allocate_array<char>((geometry.data.size() + 3) & ~3ull);

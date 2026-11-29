@@ -2,6 +2,7 @@
 
 #include "../include.hpp"
 #include "gfximage.hpp"
+#include "material.hpp"
 
 #include <DirectXTex.h>
 
@@ -12,6 +13,7 @@ namespace zonetool::iw8::converter::iw9::gfximage
 	namespace
 	{
 		std::unordered_set<std::string> dumped_images;
+		std::unordered_map<std::string, std::array<unsigned char, 4>> average_colors;
 
 		std::optional<unsigned int> convert_map_type(const GfxImageFlags flags)
 		{
@@ -121,6 +123,85 @@ namespace zonetool::iw8::converter::iw9::gfximage
 
 			return result;
 		}
+
+		std::optional<DirectX::Image> get_average_level(const GfxImage* asset, const std::string_view pixels)
+		{
+			DirectX::Image image{};
+			image.format = get_dxgi_format(asset->format);
+
+			std::size_t offset{};
+			for (auto level = 0u; level < std::max<std::uint32_t>(1, asset->levelCount); level++)
+			{
+				image.width = std::max(1, asset->width >> level);
+				image.height = std::max(1, asset->height >> level);
+				if (FAILED(DirectX::ComputePitch(image.format, image.width, image.height, image.rowPitch, image.slicePitch))
+					|| offset + image.slicePitch > pixels.size())
+				{
+					return {};
+				}
+
+				image.pixels = reinterpret_cast<std::uint8_t*>(const_cast<char*>(pixels.data())) + offset;
+				offset += (image.slicePitch + 15) & ~static_cast<std::size_t>(15);
+				if (image.width <= 1024 && image.height <= 1024)
+				{
+					break;
+				}
+			}
+
+			return image;
+		}
+
+		void store_average_color(const GfxImage* asset, const std::string_view pixels)
+		{
+			if ((asset->flags & IMG_DISK_FLAG_MAPTYPE_MASK) != IMG_DISK_FLAG_MAPTYPE_2D)
+			{
+				return;
+			}
+
+			const auto level = get_average_level(asset, pixels);
+			if (!level)
+			{
+				return;
+			}
+
+			const auto format = DirectX::IsSRGB(level->format) ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+			DirectX::ScratchImage decoded;
+			if (level->format != format)
+			{
+				const auto result = DirectX::IsCompressed(level->format)
+					? DirectX::Decompress(*level, format, decoded)
+					: DirectX::Convert(*level, format, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, decoded);
+				if (FAILED(result))
+				{
+					return;
+				}
+			}
+
+			const auto& image = decoded.GetImageCount() ? *decoded.GetImage(0, 0, 0) : *level;
+			std::array<std::size_t, 4> sums{};
+			for (std::size_t row = 0; row < image.height; row++)
+			{
+				for (std::size_t column = 0; column < image.width; column++)
+				{
+					for (std::size_t channel = 0; channel < 4; channel++)
+					{
+						sums[channel] += image.pixels[row * image.rowPitch + column * 4 + channel];
+					}
+				}
+			}
+
+			auto& average = average_colors[asset->name];
+			for (std::size_t channel = 0; channel < 4; channel++)
+			{
+				average[channel] = static_cast<unsigned char>(sums[channel] / (image.width * image.height));
+			}
+		}
+	}
+
+	std::optional<std::array<unsigned char, 4>> get_average_color(const GfxImage* asset)
+	{
+		const auto average = average_colors.find(asset->name);
+		return average != average_colors.end() ? average->second : std::optional<std::array<unsigned char, 4>>{};
 	}
 
 	std::optional<unsigned char> convert_format(const GfxPixelFormat format)
@@ -211,6 +292,8 @@ namespace zonetool::iw8::converter::iw9::gfximage
 			return nullptr;
 		}
 
+		store_average_color(asset, *pixels);
+
 		auto first_level = get_first_level(asset);
 		if (first_level)
 		{
@@ -268,6 +351,10 @@ namespace zonetool::iw8::converter::iw9::gfximage
 		{
 			zonetool::iw9::gfx_image::dump(converted);
 			add_csv_row("image", zonetool::iw9::xhash_name(converted->name));
+			if (std::string_view(asset->name).starts_with("compass_map_"))
+			{
+				material::dump_compass_material(asset);
+			}
 		}
 	}
 }

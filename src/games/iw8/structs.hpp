@@ -4253,6 +4253,7 @@ namespace zonetool::iw8
 		MATERIAL_CONSTANT_SPRITE_BLEND_TINT = 0x12,
 		MATERIAL_CONSTANT_FROST = 27,
 		MATERIAL_CONSTANT_EFFECT_COLOR_TINT = 36,
+		MATERIAL_CONSTANT_LAYER_RANGES = 54,
 		MATERIAL_CONSTANT_UV_ANIM = 0x3F,
 		MATERIAL_CONSTANT_FLAG_PARMS = 0x4F,
 		MATERIAL_CONSTANT_FLAG_WAVE_0 = 0x50,
@@ -4306,6 +4307,51 @@ namespace zonetool::iw8
 		MATERIAL_LAYER_TINT_MASK = 0x40,
 		MATERIAL_LAYER_COLOR_MULTIPLY = 0x80,
 	};
+
+	enum MaterialTextureIndex : std::uint8_t
+	{
+		MATERIAL_TEXTURE_LAYER_COLOR = 0,
+		MATERIAL_TEXTURE_LAYER_NORMAL = 9,
+		MATERIAL_TEXTURE_LAYER_EMISSIVE = 18,
+		MATERIAL_TEXTURE_LAYER_MASK = 27,
+		MATERIAL_TEXTURE_LAYER_TINT_MASK = 59,
+		MATERIAL_TEXTURE_LAYER_ALPHA = 68,
+		MATERIAL_TEXTURE_SKY = 151,
+		MATERIAL_TEXTURE_SKY_THERMAL = 152,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN159 = 159,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN160 = 160,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN161 = 161,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN163 = 163,
+		MATERIAL_TEXTURE_PROXY_UNKNOWN164 = 164,
+	};
+
+	struct MaterialLayerFlagsConstant
+	{
+		unsigned int flags;
+		unsigned short unknown4[2];
+		unsigned short uvScale[2];
+		unsigned int unknownC;
+	}; assert_sizeof(MaterialLayerFlagsConstant, 0x10);
+
+	struct MaterialLayerTintConstant
+	{
+		unsigned char tint[3];
+		unsigned char revealSharpness;
+		unsigned short unknown4;
+		unsigned short unknown6;
+		unsigned int unknown8[2];
+	}; assert_sizeof(MaterialLayerTintConstant, 0x10);
+
+	struct MaterialLayerRangesConstant
+	{
+		unsigned short unknown0;
+		unsigned short unknown2;
+		unsigned char glossScale;
+		unsigned char glossOffset;
+		unsigned char normalScale;
+		unsigned char unknown7;
+		unsigned int unknown8[2];
+	}; assert_sizeof(MaterialLayerRangesConstant, 0x10);
 
 	struct Material
 	{

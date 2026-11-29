@@ -3,6 +3,7 @@
 #include "../include.hpp"
 #include "colmap.hpp"
 #include "havok.hpp"
+#include "material.hpp"
 
 namespace zonetool::iw8::converter::iw9::colmap
 {
@@ -16,6 +17,9 @@ namespace zonetool::iw8::converter::iw9::colmap
 
 		std::string havok_data(data.value_or(std::string{}));
 		const auto name = map_name(asset->name);
+		utils::memory::allocator allocator;
+		const auto sky_image = static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, ("sky_" + name).data()));
+		const auto sky_material = material::dump_sky_material(sky_image, allocator);
 
 		zonetool::iw9::MapEnts map_ents{};
 		map_ents.name = zonetool::iw9::xhash_named(name);
@@ -27,6 +31,7 @@ namespace zonetool::iw8::converter::iw9::colmap
 			auto& out = stages[i];
 			std::fill_n(out.bounds.mins, 3, FLT_MAX);
 			std::fill_n(out.bounds.maxs, 3, -FLT_MAX);
+			out.material = sky_material;
 			if (asset->stages && i < asset->stageCount)
 			{
 				out.sunPrimaryLightIndex = asset->stages[i].sunPrimaryLightIndex;

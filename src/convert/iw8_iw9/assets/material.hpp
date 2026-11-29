@@ -23,6 +23,8 @@ namespace zonetool::iw8::converter::iw9::material
 		int layer_count;
 		int used_layer_count;
 		bool alpha;
+		bool alpha_test;
+		bool sky;
 		std::vector<stock_texture> textures;
 		std::vector<zonetool::iw9::MaterialConstantDef> constants;
 	};
@@ -31,5 +33,7 @@ namespace zonetool::iw8::converter::iw9::material
 	zonetool::iw9::Material* reference(const Material* asset, utils::memory::allocator& allocator);
 	zonetool::iw9::Material* convert(const Material* asset, utils::memory::allocator& allocator);
 	void dump(Material* asset);
+	void dump_compass_material(GfxImage* image);
+	zonetool::iw9::Material* dump_sky_material(GfxImage* image, utils::memory::allocator& allocator);
 	void dump_donor_techsets();
 }

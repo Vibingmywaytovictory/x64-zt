@@ -174,9 +174,16 @@ namespace zonetool::convert::iw8_iw9
 			zonetool::iw8::converter::iw9::write_csv(zone_name);
 		}
 
-		std::vector<std::string> required_zones(const std::string&)
+		std::vector<std::string> required_zones(const std::string& zone_name)
 		{
-			return {};
+			std::vector<std::string> zones{"global_mp", "global_stream_mp", "common", "common_core_mp", "common_base_mp", "common_mp", "techsets_common",
+				"techsets_common_core_mp", "techsets_common_base_mp", "techsets_common_mp"};
+			if (!zone_name.starts_with("techsets_"))
+			{
+				zones.emplace_back("techsets_" + zone_name);
+			}
+
+			return zones;
 		}
 	}
 

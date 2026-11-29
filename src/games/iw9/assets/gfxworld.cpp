@@ -273,8 +273,8 @@ namespace zonetool::iw9
 		template <typename Walk>
 		void walk_umbra(Walk& walk, GfxWorldUmbra& umbra)
 		{
-			walk_bytes(walk, umbra.unknown8, 0x20 * umbra.unknown0, 3);
-			walk_asset_array(walk, ASSET_TYPE_GFXUMBRATOME, umbra.unknown18, umbra.unknown10);
+			walk_bytes(walk, umbra.gates, 0x20 * umbra.gateCount, 3);
+			walk_asset_array(walk, ASSET_TYPE_GFXUMBRATOME, umbra.tomes, umbra.tomeCount);
 
 			const auto data = walk.array(umbra.unknown20, 1, 7);
 			if (!data)
@@ -442,7 +442,7 @@ namespace zonetool::iw9
 			walk_surfaces(walk, asset.surfaces);
 			walk_static_models(walk, asset.smodels);
 			walk_cells(walk, asset.unknown1540.unknown38);
-			walk_bytes(walk, asset.unknown15C8.unknown10, 4 * asset.unknown15C8.unknown4, 3);
+			walk_bytes(walk, asset.unknown15C8.lightmapTransientIndex, 4 * asset.unknown15C8.lightmapCount, 3);
 			walk_lightset(walk, asset.lightset);
 			walk_images_17d0(walk, asset.unknown17D0);
 			walk_bytes(walk, asset.unknown1998, 0x40 * asset.unknown1990, 63);
