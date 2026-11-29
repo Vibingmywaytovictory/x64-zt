@@ -2671,16 +2671,21 @@ namespace zonetool::iw9
 	struct GfxLightGridVolume
 	{
 		unsigned int unknown70Count;
-		char unknown4[0x10];
+		unsigned char fallbackProbeUseCustomSample;
+		char unknown5[0x3];
+		vec3_t fallbackProbeCustomSamplePos;
 		unsigned int volumeCount;
 		char* unknown18;
 		GfxLightGridVoxelTree* voxelTrees;
-		char unknown28[0x10];
+		unsigned int tetrahedronCount;
+		unsigned int tetrahedronCountVisible;
+		unsigned int voxelStartTetrahedronCount;
+		unsigned int unknown34;
 		CompressedBuffer buffer;
 		char* unknown70;
 		char unknown78[0x8];
 		GfxLightGridVolumeUnknown80* unknown80;
-		char unknown88[0x70];
+		vec4_t boundingVolume[7];
 	}; assert_sizeof(GfxLightGridVolume, 0xF8);
 	assert_offsetof(GfxLightGridVolume, buffer, 0x38);
 	assert_offsetof(GfxLightGridVolume, unknown80, 0x80);
@@ -2737,8 +2742,11 @@ namespace zonetool::iw9
 
 	struct GfxLightGridAtlas
 	{
-		char unknown0[0x8];
+		unsigned int widthAndHeight;
+		unsigned int depth;
 		unsigned int entryCount;
+		unsigned short worldTransient;
+		unsigned short unknownE;
 		GfxImageRaw images[2];
 		char* unknown60;
 		char unknown68[0x8];
@@ -5047,6 +5055,7 @@ namespace zonetool::iw9
 		MATERIAL_TEXTURE_PROXY_UNKNOWN79 = 79,
 		MATERIAL_TEXTURE_PROXY_UNKNOWN80 = 80,
 		MATERIAL_TEXTURE_PROXY_UNKNOWN81 = 81,
+		MATERIAL_TEXTURE_PROXY_SPECULAR = 82,
 		MATERIAL_TEXTURE_PROXY_UNKNOWN83 = 83,
 		MATERIAL_TEXTURE_PROXY_UNKNOWN84 = 84,
 	};
@@ -11013,11 +11022,11 @@ namespace zonetool::iw9
 	struct GfxWorldUnknown1A60
 	{
 		char unknown0[0x18];
-		unsigned int unknown18;
-		unsigned int unknown1C;
-		unsigned char* unknown20;
-		unsigned char* unknown28;
-		unsigned char* unknown30;
+		unsigned int topDownViewNodeCount;
+		unsigned int internalNodeCount;
+		GfxVoxelTreeHeader* treeHeader;
+		GfxVoxelTopDownViewNode* topDownViewNodes;
+		GfxVoxelInternalNode* internalNodes;
 		char unknown38[0x10];
 	}; assert_sizeof(GfxWorldUnknown1A60, 0x48);
 
@@ -12612,9 +12621,12 @@ namespace zonetool::iw9
 
 	struct MapEntsEffectRecord40
 	{
-		char unknown0[0x20];
+		vec3_t origin;
+		vec3_t angles;
+		char unknown18[0x8];
 		MapEntsSoundList* sounds;
-		char unknown28[0x8];
+		float radius;
+		int delayMsec;
 		ParticleSystemDef* vfx;
 		scr_string_t unknown38;
 		char unknown3C[0x4];
@@ -12937,7 +12949,7 @@ namespace zonetool::iw9
 		unsigned int unknown768;
 		scr_string_t* unknown770;
 		MapEntsUnknown778 unknown778;
-		char unknown788[0x4];
+		unsigned int effectCount;
 		unsigned int mayhemCount;
 		MapEntsMayhemRecord* mayhems;
 		unsigned int decalListCount;

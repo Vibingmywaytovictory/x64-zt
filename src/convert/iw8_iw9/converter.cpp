@@ -105,6 +105,9 @@ namespace zonetool::convert::iw8_iw9
 			case source::ASSET_TYPE_MATERIAL:
 				target::material::dump(header_as<source::Material>(header));
 				break;
+			case source::ASSET_TYPE_GRADING_CLUT:
+				target::gradingclut::dump(header_as<source::GfxGradingClut>(header));
+				break;
 			case source::ASSET_TYPE_GLASSWORLD:
 				target::glassworld::dump(header_as<source::GlassWorld>(header));
 				break;
@@ -177,10 +180,13 @@ namespace zonetool::convert::iw8_iw9
 		std::vector<std::string> required_zones(const std::string& zone_name)
 		{
 			std::vector<std::string> zones{"global_mp", "global_stream_mp", "common", "common_core_mp", "common_base_mp", "common_mp", "techsets_common",
-				"techsets_common_core_mp", "techsets_common_base_mp", "techsets_common_mp"};
+				"techsets_common_core_mp", "techsets_common_base_mp", "techsets_common_mp", "techsets_common_stream_mp", "techsets_global",
+				"techsets_global_core_mp", "techsets_global_mp", "techsets_global_stream_mp"};
 			if (!zone_name.starts_with("techsets_"))
 			{
 				zones.emplace_back("techsets_" + zone_name);
+				zones.emplace_back("worldwide/ww_" + zone_name);
+				zones.emplace_back("english/eng_" + zone_name);
 			}
 
 			return zones;

@@ -71,6 +71,28 @@ namespace zonetool::iw8::converter::iw9::material
 			return hashes;
 		}
 
+		std::unordered_set<std::uint64_t> inline_techset_hashes(const target::loaded_zone& zone)
+		{
+			std::unordered_set<std::uint64_t> hashes;
+			for (const auto& asset : zone.assets)
+			{
+				if (asset.referenced || asset.type != target::ASSET_TYPE_TECHNIQUE_SET)
+				{
+					continue;
+				}
+
+				const auto* techset = static_cast<const target::MaterialTechniqueSet*>(asset.header);
+				if (techset->unknown8 & 0x1001)
+				{
+					continue;
+				}
+
+				hashes.emplace(hash_value(techset->name));
+			}
+
+			return hashes;
+		}
+
 		std::unique_ptr<target::loaded_zone> load_iw9_zone(const char* zone_name)
 		{
 			const auto path = game_files::find_zone(zone_name);
@@ -139,7 +161,7 @@ namespace zonetool::iw8::converter::iw9::material
 				db_scope scope(*database);
 				if (const auto zone = load_iw9_zone(zone_name))
 				{
-					common_techsets.merge(inline_hashes(*zone, target::ASSET_TYPE_TECHNIQUE_SET));
+					common_techsets.merge(inline_techset_hashes(*zone));
 				}
 			}
 
@@ -149,7 +171,7 @@ namespace zonetool::iw8::converter::iw9::material
 				db_scope scope(*database);
 				if (const auto zone = load_iw9_zone(stock_techset_zone))
 				{
-					donor_available = inline_hashes(*zone, target::ASSET_TYPE_TECHNIQUE_SET);
+					donor_available = inline_techset_hashes(*zone);
 				}
 			}
 
@@ -221,6 +243,7 @@ namespace zonetool::iw8::converter::iw9::material
 			case MATERIAL_TEXTURE_PROXY_UNKNOWN159: return target::MATERIAL_TEXTURE_PROXY_UNKNOWN79;
 			case MATERIAL_TEXTURE_PROXY_UNKNOWN160: return target::MATERIAL_TEXTURE_PROXY_UNKNOWN80;
 			case MATERIAL_TEXTURE_PROXY_UNKNOWN161: return target::MATERIAL_TEXTURE_PROXY_UNKNOWN81;
+			case MATERIAL_TEXTURE_PROXY_SPECULAR: return target::MATERIAL_TEXTURE_PROXY_SPECULAR;
 			case MATERIAL_TEXTURE_PROXY_UNKNOWN163: return target::MATERIAL_TEXTURE_PROXY_UNKNOWN83;
 			case MATERIAL_TEXTURE_PROXY_UNKNOWN164: return target::MATERIAL_TEXTURE_PROXY_UNKNOWN84;
 			default: return -1;
@@ -257,7 +280,13 @@ namespace zonetool::iw8::converter::iw9::material
 
 		unsigned int convert_material_type(const unsigned int type)
 		{
-			return (type & 0xFFFF0000) | ((type & 0x2C) >> 1);
+			auto base = type & 0xFFFF0000;
+			if (base == 0xB0000)
+			{
+				base = 0x90000;
+			}
+
+			return base | ((type & 0x0C) >> 1);
 		}
 
 		unsigned char convert_camera_region(const CameraRegion region)
@@ -765,6 +794,14 @@ namespace zonetool::iw8::converter::iw9::material
 							std::memcpy(result[j].literal, constant.literal, sizeof(constant.literal));
 						}
 					}
+				}
+			}
+
+			for (std::size_t j = 0; j < stock.constants.size(); j++)
+			{
+				if (result[j].index >= 31 && result[j].index <= 35)
+				{
+					std::memset(result[j].literal, 0, sizeof(result[j].literal));
 				}
 			}
 

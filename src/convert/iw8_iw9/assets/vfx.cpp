@@ -868,7 +868,7 @@ namespace zonetool::iw8::converter::iw9::vfx
 
 		unsigned int convert_data_flags(const unsigned int flags)
 		{
-			return (flags & 0x1F) | ((flags & 0x7FFFE0) << 1) | ((flags & 0xFE000000) << 2); // TODO: stock pairs
+			return (flags & 0x1F) | ((flags & 0x1FFFFE0) << 1) | ((flags & 0xFE000000) << 2); // new channels 5, 26 (0xa2c9c08)
 		}
 
 		void convert_emitter(const source::ParticleEmitterDef& emitter, target::ParticleEmitterDef& result, const char* name,

@@ -194,9 +194,9 @@ namespace zonetool::iw9
 				for (auto i = 0u; i < asset.unknown1A58; i++)
 				{
 					walk.push_stream(XFILE_BLOCK_VIRTUAL);
-					walk_bytes(walk, entries[i].unknown20, 0x40 * 1, 15);
-					walk_bytes(walk, entries[i].unknown28, 0xC * entries[i].unknown18, 3);
-					walk_bytes(walk, entries[i].unknown30, 0x10 * entries[i].unknown1C, 3);
+					walk_bytes(walk, entries[i].treeHeader, 0x40 * 1, 15);
+					walk_bytes(walk, entries[i].topDownViewNodes, 0xC * entries[i].topDownViewNodeCount, 3);
+					walk_bytes(walk, entries[i].internalNodes, 0x10 * entries[i].internalNodeCount, 3);
 					walk.pop_stream();
 				}
 			}

@@ -100,6 +100,16 @@ namespace zonetool::iw8::converter::iw9::netconststrings
 			return;
 		}
 
+		if (*type == zonetool::iw9::NETCONSTSTRINGTYPE_WEAPON)
+		{
+			if (asset->entryCount)
+			{
+				ZONETOOL_WARNING("netconststrings \"%s\": %u IW8 weapon names dropped (DEV ERROR 1146)", asset->name, asset->entryCount);
+			}
+
+			return;
+		}
+
 		auto& strings = level_strings[*type];
 		for (auto i = 0u; i < asset->entryCount; i++)
 		{

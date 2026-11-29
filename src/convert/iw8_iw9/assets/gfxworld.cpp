@@ -38,6 +38,20 @@ namespace zonetool::iw8::converter::iw9
 			return reinterpret_cast<unsigned char*>(result);
 		}
 
+		template <typename Target, typename Source>
+		Target* copied_array(const Source* source, const std::size_t count, utils::memory::allocator& allocator)
+		{
+			static_assert(sizeof(Target) == sizeof(Source));
+			if (!source || !count)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate_array<Target>(count);
+			std::memcpy(result, source, sizeof(Target) * count);
+			return result;
+		}
+
 		unsigned short cluster_count(const GfxSurface& surface)
 		{
 			return static_cast<unsigned short>((surface.tris.triCount + 63) / 64);
@@ -193,7 +207,6 @@ namespace zonetool::iw8::converter::iw9
 		{
 			target::GfxWorldTriCluster cluster{};
 			cluster.cone = 0xE0080200; // TODO: stock value, no cone
-			cluster.unknown14 = -std::numeric_limits<float>::max();
 			cluster.unknown18 = -std::numeric_limits<float>::max();
 			cluster.triOffset = static_cast<unsigned short>(first_tri);
 			cluster.triCount = static_cast<unsigned short>(tri_count);
@@ -507,6 +520,10 @@ namespace zonetool::iw8::converter::iw9
 			for (auto i = 0u; i < source.collectionCount; i++)
 			{
 				std::memcpy(&collections[i], &source.collections[i], sizeof(collections[i]));
+				if (collections[i].instanceCount)
+				{
+					collections[i].pad = static_cast<char>(source.instanceFlags[collections[i].firstInstance]); // lod scale index (0x4b95d90)
+				}
 				queued_collections += (collections[i].flags & target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40) != 0;
 				collections[i].flags &= ~target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40;
 			}
@@ -744,6 +761,31 @@ namespace zonetool::iw8::converter::iw9
 			result->unknown1A70 = entry;
 		}
 
+		void convert_voxel_trees(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			if (asset->voxelTreeCount <= 0 || !asset->voxelTree)
+			{
+				return;
+			}
+
+			const auto count = static_cast<unsigned int>(asset->voxelTreeCount);
+			const auto entries = allocator.allocate_array<target::GfxWorldUnknown1A60>(count);
+			for (auto i = 0u; i < count; i++)
+			{
+				const auto& in = asset->voxelTree[i];
+				auto& out = entries[i];
+				std::memcpy(out.unknown0, &in.zoneBound, sizeof(out.unknown0));
+				out.topDownViewNodeCount = in.voxelTopDownViewNodeCount;
+				out.internalNodeCount = in.voxelInternalNodeCount;
+				out.treeHeader = copied_array<target::GfxVoxelTreeHeader>(in.voxelTreeHeader, 1, allocator);
+				out.topDownViewNodes = copied_array<target::GfxVoxelTopDownViewNode>(in.voxelTopDownViewNodeArray, in.voxelTopDownViewNodeCount, allocator);
+				out.internalNodes = copied_array<target::GfxVoxelInternalNode>(in.voxelInternalNodeArray, in.voxelInternalNodeCount, allocator);
+			}
+
+			result->unknown1A58 = count; // light grid voxel tree fallback (0x4b1c217)
+			result->unknown1A60 = entries;
+		}
+
 		void convert_dpvs(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			auto& dpvs = result->dpvs;
@@ -856,6 +898,7 @@ namespace zonetool::iw8::converter::iw9
 		void convert_transient_zones(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			auto count = 0u;
+			auto has_light_grid = false;
 			for (auto i = 0u; i < std::size(asset->draw.transientZones) && i < std::size(result->transientZones); i++)
 			{
 				const auto zone = asset->draw.transientZones[i];
@@ -867,13 +910,19 @@ namespace zonetool::iw8::converter::iw9
 				result->transientZones[i] = allocator.allocate<target::GfxWorldTransientZone>();
 				result->transientZones[i]->name = target::xhash_named(zone->name);
 				count = i + 1;
+
+				if (const auto* lg = zone->gpuLightGrid.gpuLightGrid; lg && lg->probeCount)
+				{
+					has_light_grid = true;
+				}
 			}
 
 			result->transientZoneCount = count;
-
-			const auto zone_lightmaps = allocator.allocate_array<unsigned short>(0x600);
-			std::fill_n(zone_lightmaps, 0x600, static_cast<unsigned short>(0xFFFF));
-			result->unknown24E8.unknown40 = reinterpret_cast<unsigned char*>(zone_lightmaps);
+			if (has_light_grid)
+			{
+				result->unknown25B8[0] = 1;
+				result->unknown25B8[1] = 1;
+			}
 
 			if (!count)
 			{
@@ -912,7 +961,7 @@ namespace zonetool::iw8::converter::iw9
 
 		void warn_dropped_data(const GfxWorld* asset)
 		{
-			ZONETOOL_WARNING("gfxworld \"%s\": cells, brush models, the light grid, decal volumes and volumetrics are not converted", asset->name);
+			ZONETOOL_WARNING("gfxworld \"%s\": cells, brush models, decal volumes and volumetrics are not converted", asset->name);
 		}
 	}
 
@@ -936,6 +985,7 @@ namespace zonetool::iw8::converter::iw9
 			convert_reflection_probes(asset, result, allocator);
 			result->unknown1A38.unknown0 = image_reference(asset->draw.iesLookupTexture, allocator); // 0x4bad541
 			convert_heightfields(asset, result, allocator);
+			convert_voxel_trees(asset, result, allocator);
 			convert_dpvs(asset, result, allocator);
 			convert_light_tree(asset, result, allocator);
 			convert_umbra(asset, result, allocator);
@@ -1050,6 +1100,110 @@ namespace zonetool::iw8::converter::iw9
 				return result;
 			}
 
+			target::GfxLightGridVolume* convert_light_grid_volume(const GfxGpuLightGrid* source, utils::memory::allocator& allocator)
+			{
+				if (!source || !source->probeCount)
+				{
+					return nullptr;
+				}
+
+				static_assert(sizeof(GfxSHCompressedProbeData) == 0x20);
+				static_assert(sizeof(GfxGpuLightGridTetrahedron) == 0x10);
+				static_assert(sizeof(GfxGpuLightGridTetrahedronNeighbors) == 0x10);
+				static_assert(sizeof(GfxGpuLightGridTetrahedronVisibility) == 0x40);
+				static_assert(sizeof(GfxGpuLightGridVoxelStartTetrahedron) == 0x4);
+				static_assert(sizeof(GfxVoxelTreeHeader) == 0x40);
+				static_assert(sizeof(GfxVoxelTopDownViewNode) == 0xC);
+				static_assert(sizeof(GfxVoxelInternalNode) == 0x10);
+
+				const auto volume = allocator.allocate<target::GfxLightGridVolume>();
+				volume->unknown70Count = source->probeCount;
+				volume->fallbackProbeUseCustomSample = source->fallbackProbeUseCustomSample ? 1 : 0;
+				std::memcpy(volume->fallbackProbeCustomSamplePos, source->fallbackProbeCustomSamplePos, sizeof(vec3_t));
+				volume->volumeCount = source->zoneCount;
+
+				if (source->zoneCount && source->zones)
+				{
+					volume->unknown18 = allocator.allocate_array<char>(0x1C * source->zoneCount);
+					for (auto i = 0u; i < source->zoneCount; i++)
+					{
+						std::memcpy(volume->unknown18 + 0x1C * i, &source->zones[i], 0x1C);
+					}
+				}
+
+				if (source->zoneCount && source->zoneVoxelTrees)
+				{
+					volume->voxelTrees = allocator.allocate_array<target::GfxLightGridVoxelTree>(source->zoneCount);
+					for (auto i = 0u; i < source->zoneCount; i++)
+					{
+						const auto& in = source->zoneVoxelTrees[i];
+						auto& out = volume->voxelTrees[i];
+						out.unknown28Count = in.topDownViewNodeCount;
+						out.unknown30Count = in.internalNodeCount;
+						out.unknown20 = reinterpret_cast<char*>(in.treeHeader);
+						out.unknown28 = reinterpret_cast<char*>(in.topDownViewNodes);
+						out.unknown30 = reinterpret_cast<char*>(in.internalNodes);
+					}
+				}
+
+				volume->tetrahedronCount = source->tetrahedronCount;
+				volume->tetrahedronCountVisible = source->tetrahedronCountVisible;
+				volume->voxelStartTetrahedronCount = source->voxelStartTetrahedronCount;
+				volume->unknown70 = reinterpret_cast<char*>(source->probes);
+
+				const auto geom = allocator.allocate<target::GfxLightGridVolumeUnknown80>();
+				geom->unknown10Count = source->probeCount;
+				geom->unknown18Count = source->tetrahedronCount;
+				geom->unknown28Count = source->tetrahedronCountVisible;
+				geom->unknown30Count = source->voxelStartTetrahedronCount;
+				geom->unknown10 = reinterpret_cast<char*>(source->probePositions);
+				geom->unknown18 = reinterpret_cast<char*>(source->tetrahedrons);
+				geom->unknown20 = reinterpret_cast<char*>(source->tetrahedronNeighbors);
+				geom->unknown28 = reinterpret_cast<char*>(source->tetrahedronVisibility);
+				geom->unknown30 = reinterpret_cast<char*>(source->voxelStartTetrahedron);
+				volume->unknown80 = geom;
+
+				std::memcpy(volume->boundingVolume, source->boundingVolume, sizeof(volume->boundingVolume));
+				return volume;
+			}
+
+			target::GfxLightGridAtlas* convert_light_grid_atlas(const GfxLightGridVolumeAtlasDataTemp* source, utils::memory::allocator& allocator)
+			{
+				if (!source)
+				{
+					return nullptr;
+				}
+
+				static_assert(sizeof(LightGridVolumePackingParams) == 0x20);
+				static_assert(sizeof(LightGridVolumeTransformParams) == 0x40);
+
+				const auto atlas = allocator.allocate<target::GfxLightGridAtlas>();
+				atlas->widthAndHeight = source->m_widthAndHeight;
+				atlas->depth = source->m_depth;
+				atlas->entryCount = source->m_numVolumes;
+				atlas->worldTransient = source->m_worldTransient;
+				for (auto i = 0u; i < std::size(source->m_textures); i++)
+				{
+					convert_raw_image(source->m_textures[i], atlas->images[i]);
+				}
+
+				atlas->unknown60 = reinterpret_cast<char*>(source->m_packingParams);
+				atlas->unknown70 = reinterpret_cast<char*>(source->m_transformParams);
+				return atlas;
+			}
+
+			void convert_light_grid(const GfxGpuLightGridTransientData& source, target::GfxTransientLightGrid& result, utils::memory::allocator& allocator)
+			{
+				static_assert(sizeof(GfxStaticModelLightGridVolume) == 0x40);
+
+				result.volume = convert_light_grid_volume(source.gpuLightGrid, allocator);
+				result.unknown18Count = source.staticModelVolumeCount;
+				result.unknown18 = source.staticModelVolumes && source.staticModelVolumeCount
+					? reinterpret_cast<char*>(source.staticModelVolumes)
+					: nullptr;
+				result.atlas = convert_light_grid_atlas(source.tempLightGridVolumeData, allocator);
+			}
+
 			target::GfxTransientReflectionProbes* convert_reflection_probes(const GfxReflectionProbeTransientData* source, utils::memory::allocator& allocator)
 			{
 				if (!source)
@@ -1093,9 +1247,10 @@ namespace zonetool::iw8::converter::iw9
 			}
 
 			result->tempLightmapData = convert_lightmaps(asset->tempLightmapData, allocator);
+			convert_light_grid(asset->gpuLightGrid, result->lightGrid, allocator);
 			result->reflectionProbes = convert_reflection_probes(asset->reflectionProbes, allocator);
 
-			ZONETOOL_WARNING("transient zone \"%s\": the light grid, decal volumes and the sun shadow are not converted", asset->name);
+			ZONETOOL_WARNING("transient zone \"%s\": decal volumes and the sun shadow are not converted", asset->name);
 			return result;
 		}
 

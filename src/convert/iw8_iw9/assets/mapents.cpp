@@ -2,7 +2,6 @@
 
 #include "../include.hpp"
 #include "mapents.hpp"
-#include <regex>
 #include "havok.hpp"
 
 #include <xsk/gsc/engine/iw8.hpp>
@@ -119,7 +118,24 @@ namespace zonetool::iw8::converter::iw9::mapents
 
 		using entity = std::vector<std::pair<std::string, std::string>>;
 
-		std::vector<entity> parse_entities(const MapEnts* asset, unsigned int& dropped_keys)
+		std::string_view entity_value(const entity& current, const std::string_view key)
+		{
+			const auto pair = std::ranges::find(current, key, &entity::value_type::first);
+			return pair != current.end() ? std::string_view(pair->second) : std::string_view();
+		}
+
+		bool is_unported_entity(const entity& current) // TODO: narrow, error 5225 is in this set
+		{
+			const auto classname = entity_value(current, "classname");
+			if (classname == "script_origin")
+			{
+				return entity_value(current, "targetname") != "minimap_corner";
+			}
+
+			return classname == "collmap_scriptable" || classname.starts_with("script_struct_infil");
+		}
+
+		std::vector<entity> parse_entities(const MapEnts* asset, unsigned int& dropped_keys, unsigned int& dropped_entities)
 		{
 			std::vector<entity> entities;
 			if (!asset->entityString)
@@ -159,18 +175,10 @@ namespace zonetool::iw8::converter::iw9::mapents
 				}
 
 				std::ranges::sort(current, {}, &entity::value_type::first);
-				if (const auto drop = std::getenv("ZT_ENT_DROP")) // BISECT TEMP
+				if (is_unported_entity(current))
 				{
-					std::string classname, targetname;
-					for (const auto& [key, value] : current)
-					{
-						if (key == "classname") classname = value;
-						if (key == "targetname") targetname = value;
-					}
-					if (std::regex_match(classname + ":" + targetname, std::regex(drop)))
-					{
-						entities.pop_back();
-					}
+					entities.pop_back();
+					dropped_entities++;
 				}
 			}
 
@@ -186,7 +194,12 @@ namespace zonetool::iw8::converter::iw9::mapents
 		void convert_entity_table(const MapEnts* asset, target::MapEntsEntityTable& table, utils::memory::allocator& allocator)
 		{
 			auto dropped_keys = 0u;
-			const auto entities = parse_entities(asset, dropped_keys);
+			auto dropped_entities = 0u;
+			const auto entities = parse_entities(asset, dropped_keys, dropped_entities);
+			if (dropped_entities)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u script_origin, collmap_scriptable and infil struct entities are dropped", asset->name, dropped_entities);
+			}
 
 			std::vector<std::uint32_t> items;
 			std::vector<std::uint64_t> keys;
@@ -445,8 +458,57 @@ namespace zonetool::iw8::converter::iw9::mapents
 			std::memcpy(converted.havokEntsShapeData, data->data(), data->size());
 		}
 
+		target::ParticleSystemDef* vfx_reference(const FxCombinedDef& effect, utils::memory::allocator& allocator)
+		{
+			if (!effect.particleSystemDef)
+			{
+				return nullptr;
+			}
+
+			const auto reference = allocator.allocate<target::ParticleSystemDef>();
+			reference->name = target::xhash_named(effect.particleSystemDef->name);
+			return reference;
+		}
+
+		void convert_oneshot_effects(const MapEnts* asset, target::MapEntsEffects& effects, utils::memory::allocator& allocator)
+		{
+			const auto& source = asset->clientSideEffects;
+			if (!source.oneshotEffectCount || !source.oneshotEffects)
+			{
+				return;
+			}
+
+			auto dropped_sounds = 0u;
+			effects.unknown0 = source.oneshotEffectCount;
+			effects.unknown8 = allocator.allocate_array<target::MapEntsEffectRecord40>(source.oneshotEffectCount);
+			for (auto i = 0u; i < source.oneshotEffectCount; i++)
+			{
+				const auto& oneshot = source.oneshotEffects[i];
+				auto& record = effects.unknown8[i];
+				std::memcpy(record.origin, oneshot.origin, sizeof(vec3_t));
+				std::memcpy(record.angles, oneshot.angles, sizeof(vec3_t));
+				record.radius = oneshot.radius;
+				record.delayMsec = oneshot.delayMsec;
+				record.vfx = vfx_reference(oneshot.effect, allocator);
+				record.unknown38 = 0xFF0000; // stock 592 of 601
+				dropped_sounds += oneshot.aliasList ? 1 : 0;
+			}
+
+			if (dropped_sounds)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u oneshot effects lose their sound", asset->name, dropped_sounds);
+			}
+		}
+
 		void warn_dropped(const MapEnts* asset)
 		{
+			const auto& effects = asset->clientSideEffects;
+			if (effects.exploderCount || effects.intervalSoundCount || effects.loopSoundCount || effects.reactiveEntCount)
+			{
+				ZONETOOL_WARNING("mapents \"%s\": %u exploders, %u interval sounds, %u loop sounds and %u reactive ents are dropped", asset->name,
+					effects.exploderCount, effects.intervalSoundCount, effects.loopSoundCount, effects.reactiveEntCount);
+			}
+
 			if (asset->clientTrigger.trigger.count)
 			{
 				ZONETOOL_WARNING("mapents \"%s\": %u client triggers are dropped", asset->name, asset->clientTrigger.trigger.count);
@@ -484,6 +546,8 @@ namespace zonetool::iw8::converter::iw9::mapents
 		convert_edge_lists(asset, *converted, allocator);
 		convert_dynent_spatial(asset, *converted, allocator);
 		convert_havok_shapes(asset, *converted, allocator);
+		convert_oneshot_effects(asset, converted->effects, allocator);
+		converted->effectCount = converted->effects.unknown0; // client effects gate (0x298ec82)
 		std::memset(converted->unknown388, 0xFF, 4);
 		warn_dropped(asset);
 		return converted;

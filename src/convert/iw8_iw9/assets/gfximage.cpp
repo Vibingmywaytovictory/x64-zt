@@ -322,6 +322,7 @@ namespace zonetool::iw8::converter::iw9::gfximage
 		result->format = *format;
 		result->unknown2B = static_cast<char>((asset->semantic & 0xF) | (asset->category << 4));
 		result->levelCount = static_cast<unsigned char>(std::max<std::uint32_t>(1, asset->levelCount) - first_level);
+		result->unknown2D = static_cast<char>(asset->unknown);
 
 		if (asset->flags & IMG_DISK_FLAG_PACKED_ATLAS)
 		{
