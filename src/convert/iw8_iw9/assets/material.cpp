@@ -36,6 +36,8 @@ namespace zonetool::iw8::converter::iw9::material
 		std::unordered_set<std::uint64_t> donor_techsets;
 		std::unordered_set<std::uint64_t> common_techsets;
 		std::unordered_set<std::uint64_t> alpha_test_techsets;
+		std::unordered_set<std::uint64_t> wind_techsets;
+		std::unordered_set<std::uint64_t> two_sided_techsets;
 		std::unordered_set<std::string> dumped_materials;
 
 		std::uint64_t hash_value(const target::XHash hash)
@@ -93,6 +95,17 @@ namespace zonetool::iw8::converter::iw9::material
 				{
 					alpha_test_techsets.emplace(hash_value(techset->name));
 				}
+
+				if (techset->unknown8 & target::TECHSET_FLAG_WIND)
+				{
+					wind_techsets.emplace(hash_value(techset->name));
+				}
+
+				if (techset->maskedTechniques && target::get_technique_count(techset) && techset->maskedTechniques[0]
+					&& (techset->maskedTechniques[0]->unknown88 & 1) == 0)
+				{
+					two_sided_techsets.emplace(hash_value(techset->name));
+				}
 			}
 
 			return hashes;
@@ -138,6 +151,7 @@ namespace zonetool::iw8::converter::iw9::material
 				stock.sky |= texture.index == target::MATERIAL_TEXTURE_SKY;
 			}
 
+			stock.two_sided = two_sided_techsets.contains(stock.techset);
 			for (auto i = 0; material->constantTable && i < material->constantCount; i++)
 			{
 				const auto& constant = material->constantTable[i];
@@ -145,6 +159,11 @@ namespace zonetool::iw8::converter::iw9::material
 				{
 					const auto* flags = reinterpret_cast<const target::MaterialLayerFlagsConstant*>(constant.literal);
 					stock.alpha_test |= (flags->flags & target::MATERIAL_LAYER_ALPHA_TEST) != 0 && alpha_test_techsets.contains(stock.techset);
+				}
+
+				if (constant.index == target::MATERIAL_CONSTANT_FLAG_PARMS)
+				{
+					stock.wind |= wind_techsets.contains(stock.techset);
 				}
 
 				stock.constants.push_back(constant);
@@ -423,6 +442,45 @@ namespace zonetool::iw8::converter::iw9::material
 			return sort_key < 7 ? 0 : sort_key < 24 ? 1 : 2; // opaque, decal, blend
 		}
 
+		std::uint64_t get_techset_features(const Material* asset)
+		{
+			if (!asset->techniqueSet || !asset->techniqueSet->name)
+			{
+				return 0;
+			}
+
+			const std::string_view name = asset->techniqueSet->name;
+			for (const auto* alpha : {"_ta0_", "_ta1_", "_tca_", "_tom_"})
+			{
+				if (const auto pos = name.find(alpha); pos != std::string_view::npos)
+				{
+					auto features = 0ull;
+					std::from_chars(name.data() + pos + 5, name.data() + name.size(), features, 16);
+					return features;
+				}
+			}
+
+			return 0;
+		}
+
+		bool has_flag_wind(const Material* asset, const std::uint64_t features)
+		{
+			if (!(features & TECHSET_FEATURE_WIND))
+			{
+				return false;
+			}
+
+			for (auto i = 0; asset->constantTable && i < asset->constantCount; i++)
+			{
+				if (asset->constantTable[i].index == MATERIAL_CONSTANT_FLAG_PARMS)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		const stock_material* find_stock_material(const Material* asset, const std::map<int, const GfxImage*>& textures)
 		{
 			const auto type = convert_material_type(asset->materialType);
@@ -430,6 +488,9 @@ namespace zonetool::iw8::converter::iw9::material
 			const auto alpha = textures.contains(target::MATERIAL_TEXTURE_LAYER_ALPHA);
 			const auto alpha_test = asset->techniqueSet && asset->techniqueSet->name
 				&& std::string_view(asset->techniqueSet->name).find("_alt_") != std::string_view::npos;
+			const auto features = get_techset_features(asset);
+			const auto wind = has_flag_wind(asset, features);
+			const auto two_sided = (features & TECHSET_FEATURE_TWO_SIDED) != 0;
 			const auto layers = get_layer_count(textures);
 			const auto sort_class = get_sort_class(asset->sortKey);
 			const auto sky = textures.contains(target::MATERIAL_TEXTURE_SKY);
@@ -437,8 +498,16 @@ namespace zonetool::iw8::converter::iw9::material
 			using filter = std::function<bool(const stock_material&)>;
 			const filter filters[] =
 			{
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided) && s.alpha == alpha; },
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided); },
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!two_sided || s.two_sided) && s.alpha == alpha; },
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!two_sided || s.two_sided); },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && s.alpha == alpha; },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided) && s.alpha == alpha; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided); },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!two_sided || s.two_sided) && s.alpha == alpha; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!two_sided || s.two_sided); },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && s.alpha == alpha; },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region; },
 				[&](const stock_material& s) { return s.camera_region == region; },
@@ -781,6 +850,48 @@ namespace zonetool::iw8::converter::iw9::material
 			}
 		}
 
+		bool is_micro_detail_layer(const Material* asset, const int layer)
+		{
+			if (layer <= 0 || !asset->techniqueSet || !asset->techniqueSet->name)
+			{
+				return false;
+			}
+
+			const std::string_view name = asset->techniqueSet->name;
+			auto marker = std::string_view::npos;
+			for (std::size_t search = 4; (marker = name.find("_1_0_0_", search)) != std::string_view::npos; search = marker + 1)
+			{
+				if (name[marker - 4] == '_' && name[marker - 3] == '0' && name[marker - 2] == '_' &&
+					name[marker - 1] >= '1' && name[marker - 1] <= '4')
+				{
+					break;
+				}
+			}
+
+			if (marker == std::string_view::npos)
+			{
+				return false;
+			}
+
+			auto pos = marker + 7;
+			const auto target_token = static_cast<std::size_t>(layer) * 8;
+			for (std::size_t token = 0; token < target_token; token++)
+			{
+				const auto sep = name.find('_', pos);
+				if (sep == std::string_view::npos)
+				{
+					return false;
+				}
+				pos = sep + 1;
+			}
+
+			const auto end = name.find('_', pos);
+			const auto hex = name.substr(pos, end == std::string_view::npos ? name.size() - pos : end - pos);
+			unsigned int value = 0;
+			const auto [ptr, ec] = std::from_chars(hex.data(), hex.data() + hex.size(), value, 16);
+			return ec == std::errc{} && ptr == hex.data() + hex.size() && (value & 0x04000000u) != 0;
+		}
+
 		unsigned int convert_layer_blend_flags(const MaterialLayerFlagsConstant* source)
 		{
 			auto result = 0u;
@@ -853,10 +964,17 @@ namespace zonetool::iw8::converter::iw9::material
 				const auto unknown_flags = flags->flags & ~(target::MATERIAL_LAYER_BLEND_MODES | blend_channels | target::MATERIAL_LAYER_HAS_COLOR
 					| target::MATERIAL_LAYER_HAS_NORMAL | target::MATERIAL_LAYER_HAS_EMISSIVE | target::MATERIAL_LAYER_HAS_MASK
 					| target::MATERIAL_LAYER_HAS_HEIGHT | target::MATERIAL_LAYER_HAS_TINT_MASK | target::MATERIAL_LAYER_HAS_ALPHA
-					| target::MATERIAL_LAYER_HAS_UNKNOWN38);
+					| target::MATERIAL_LAYER_HAS_UNKNOWN38 | target::MATERIAL_LAYER_USE_SECONDARY_UV);
 				flags->flags = unknown_flags | target::MATERIAL_LAYER_ACTIVE | texture_flags;
 				const auto source = find_constant<MaterialLayerFlagsConstant>(asset, MATERIAL_CONSTANT_LAYER_FLAGS + layer);
-				flags->flags |= source ? convert_layer_blend_flags(source) : blend_channels;
+				if (layer && is_micro_detail_layer(asset, layer))
+				{
+					flags->flags |= target::MATERIAL_LAYER_COLOR_BLEND_OVERLAY | target::MATERIAL_LAYER_NORMAL_BLEND_ADD_COMBINE_GLOSS | blend_channels;
+				}
+				else
+				{
+					flags->flags |= source ? convert_layer_blend_flags(source) : blend_channels;
+				}
 				if (source)
 				{
 					flags->uvScale = pack_r11g11b10f(half_float::half_to_float(source->uvScale[0]), half_float::half_to_float(source->uvScale[1]), 0.0f);

@@ -4277,6 +4277,7 @@ namespace zonetool::iw8
 	enum MaterialTechniqueSetFeature : std::uint64_t // first hex token after the alpha token of the name
 	{
 		TECHSET_FEATURE_WIND = 0x10,
+		TECHSET_FEATURE_TWO_SIDED = 0x8000,
 	};
 
 	enum CameraRegion : std::uint8_t

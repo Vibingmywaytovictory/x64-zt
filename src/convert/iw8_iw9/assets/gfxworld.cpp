@@ -965,8 +965,11 @@ namespace zonetool::iw8::converter::iw9
 			const auto surface_count = world->surfaces.unknown4;
 			const auto collection_count = world->smodels.unknown8;
 			const auto probe_instance_count = world->reflectionProbes.unknown68;
+			const auto primary_light_count = world->unknown1540.primaryLightCount;
+			const auto first_primary_light = std::min(world->unknown1540.lastSunPrimaryLightIndex + 1, primary_light_count);
+			const auto light_count = primary_light_count - first_primary_light;
 
-			std::vector<umbra_tome::object> objects(surface_count + collection_count + probe_instance_count, scene);
+			std::vector<umbra_tome::object> objects(surface_count + collection_count + probe_instance_count + light_count, scene);
 			auto* object = objects.data();
 			for (auto i = 0u; i < surface_count; i++)
 			{
@@ -981,6 +984,11 @@ namespace zonetool::iw8::converter::iw9
 			for (auto i = 0u; i < probe_instance_count; i++)
 			{
 				(object++)->user_id = target::UMBRA_USER_ID_REFLECTION_PROBE | i;
+			}
+
+			for (auto i = first_primary_light; i < primary_light_count; i++)
+			{
+				(object++)->user_id = target::UMBRA_USER_ID_PRIMARY_LIGHT | i;
 			}
 
 			const auto tome = umbra_tome::build_single_cell(scene.minimum, scene.maximum, objects);
@@ -1019,7 +1027,7 @@ namespace zonetool::iw8::converter::iw9
 			result->umbra.tomes = allocator.allocate_array<target::GfxUmbraTome*>(1);
 			result->umbra.tomes[0] = tome;
 
-			ZONETOOL_WARNING("gfxworld \"%s\": the umbra tome is one cell, every surface, static model and reflection probe is visible", asset->name);
+			ZONETOOL_WARNING("gfxworld \"%s\": the umbra tome is one cell, every surface, static model, reflection probe and primary light is visible", asset->name);
 		}
 
 		void convert_transient_zones(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)

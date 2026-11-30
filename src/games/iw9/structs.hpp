@@ -4080,8 +4080,9 @@ namespace zonetool::iw9
 		unsigned char type;
 		unsigned char canUseShadowMap;
 		unsigned char needsDynamicShadows;
-		unsigned char isVolumetric;
-		unsigned char unknown4[3];
+		unsigned char shadowPriority; // 0=normal, 1=skip (0x4DC52B6), 2=high (0x4DC534B)
+		unsigned char isVolumetric; // 0x4F060F6, TODO: re-verify
+		unsigned char unknown5[2];
 		unsigned char unknown7;
 		char unknown8[0xC];
 		float intensity;
@@ -4935,7 +4936,9 @@ namespace zonetool::iw9
 		unsigned char renderTargetFormatCount;
 		char unknown76[2];
 		MaterialRenderTargetFormat* renderTargetFormats;
-		char unknown80[0x18];
+		char unknown80[8];
+		unsigned int unknown88; // bit 0: backface cull (0=two-sided)
+		char unknown8C[0xC];
 		MaterialShaderArgument* args;
 	}; assert_sizeof(MaterialTechnique, 0xA0);
 	assert_offsetof(MaterialTechnique, argCount, 0x6D);
@@ -4948,6 +4951,7 @@ namespace zonetool::iw9
 
 	enum MaterialTechniqueSetFlags : std::uint64_t
 	{
+		TECHSET_FLAG_WIND = 0x2,
 		TECHSET_FLAG_ALPHA_TEST = 0x20,
 	};
 
@@ -5093,6 +5097,7 @@ namespace zonetool::iw9
 		MATERIAL_LAYER_BLEND_OCCLUSION = 0x400000,
 		MATERIAL_LAYER_BLEND_GLOSS = 0x800000,
 		MATERIAL_LAYER_HAS_UNKNOWN38 = 0x2000,
+		MATERIAL_LAYER_USE_SECONDARY_UV = 0x40000,
 		MATERIAL_LAYER_ALPHA_TEST = 0x80000,
 	};
 

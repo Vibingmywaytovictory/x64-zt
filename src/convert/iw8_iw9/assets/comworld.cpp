@@ -31,7 +31,8 @@ namespace zonetool::iw8::converter::iw9::comworld
 			light.type = source.type;
 			light.canUseShadowMap = source.canUseShadowMap;
 			light.needsDynamicShadows = source.needsDynamicShadows;
-			light.isVolumetric = source.isVolumetric;
+			light.shadowPriority = 0;
+			light.isVolumetric = source.isVolumetric; // TODO: re-verify
 			light.unknown7 = 1;
 			light.intensity = source.intensity;
 			std::memcpy(light.colorLinearSrgb, source.colorLinearSrgb, sizeof(vec3_t));

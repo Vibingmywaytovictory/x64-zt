@@ -24,6 +24,8 @@ namespace zonetool::iw8::converter::iw9::material
 		int used_layer_count;
 		bool alpha;
 		bool alpha_test;
+		bool wind;
+		bool two_sided;
 		bool sky;
 		std::vector<stock_texture> textures;
 		std::vector<zonetool::iw9::MaterialConstantDef> constants;
