@@ -162,13 +162,17 @@ namespace zonetool::iw8::converter::iw9::xmodel
 		result->unknown19 = 7;
 		result->physicsUseCategory = asset->physicsUseCategory;
 		result->unknown1B = 1;
-		result->flags = 0x32000000 | (asset->flags & target::XMODEL_FLAG_RIGID_VERT_LIST_CHILDREN);
+		constexpr auto copied_flags = target::XMODEL_FLAG_RIGID_VERT_LIST_CHILDREN
+			| target::XMODEL_FLAG_LGV_NO_HISTORY
+			| target::XMODEL_FLAG_LGV_SINGLE_PROBE
+			| target::XMODEL_FLAG_LGV_THIN_OBJECT;
+		result->flags = 0x32000000 | (asset->flags & copied_flags);
 		result->contents = asset->contents ? 0x2C73B6C0 : 0;
 		result->scale = asset->scale;
 		result->radius = asset->radius;
 		result->unknown58 = asset->radius;
 		std::memcpy(&result->bounds, &asset->bounds, sizeof(result->bounds));
-		result->unknown78 = 0x04008040;
+		result->lgvData = asset->lgvData ? asset->lgvData : 0x04008040;
 		result->unknown7C = 16.0f;
 		result->noScalePartBits = copy_array(asset->noScalePartBits, 8, allocator);
 

@@ -5927,6 +5927,9 @@ namespace zonetool::iw9
 	{
 		XMODEL_FLAG_SKINNED = 0x40000,
 		XMODEL_FLAG_RIGID_VERT_LIST_CHILDREN = 0x80000,
+		XMODEL_FLAG_LGV_NO_HISTORY = 0x400000,
+		XMODEL_FLAG_LGV_SINGLE_PROBE = 0x800000,
+		XMODEL_FLAG_LGV_THIN_OBJECT = 0x1000000,
 		XMODEL_FLAG_STREAMED_IMAGES = 0x2000000,
 	};
 
@@ -5984,7 +5987,7 @@ namespace zonetool::iw9
 		float unknown58;
 		Bounds bounds;
 		unsigned int unknown74;
-		unsigned int unknown78;
+		unsigned int lgvData;
 		float unknown7C;
 		char unknown80[0x10];
 		unsigned int* noScalePartBits;
@@ -6023,6 +6026,7 @@ namespace zonetool::iw9
 		XModelBlendMapInfo* blendMapInfo;
 	}; assert_sizeof(XModel, 0x180);
 	assert_offsetof(XModel, numBones, 0x20);
+	assert_offsetof(XModel, lgvData, 0x78);
 	assert_offsetof(XModel, noScalePartBits, 0x90);
 	assert_offsetof(XModel, physicsAsset, 0x120);
 	assert_offsetof(XModel, blendMapInfo, 0x178);
