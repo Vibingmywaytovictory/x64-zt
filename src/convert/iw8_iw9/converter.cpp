@@ -79,6 +79,7 @@ namespace zonetool::convert::iw8_iw9
 		std::unordered_set<zonetool::iw8::XModel*> dumped_models;
 		std::unordered_set<zonetool::iw8::XModelSurfs*> dumped_model_surfs;
 		std::unordered_set<zonetool::iw8::XModelDetailCollision*> dumped_detail_collisions;
+		std::unordered_set<zonetool::iw8::PhysicsAsset*> dumped_physics_assets;
 		std::vector<zonetool::iw8::XModel*> used_models;
 		std::vector<zonetool::iw8::XModel*> dumped_model_list;
 
@@ -115,6 +116,12 @@ namespace zonetool::convert::iw8_iw9
 			{
 				zonetool::iw8::converter::iw9::xmodeldetailcollision::dump(collision);
 			}
+
+			const auto physics = model->physicsAsset;
+			if (physics && physics->havokData && dumped_physics_assets.insert(physics).second)
+			{
+				zonetool::iw8::converter::iw9::havok::dump_physics_asset(physics);
+			}
 		}
 
 		void dump_used_assets()
@@ -136,6 +143,7 @@ namespace zonetool::convert::iw8_iw9
 			dumped_models.clear();
 			dumped_model_surfs.clear();
 			dumped_detail_collisions.clear();
+			dumped_physics_assets.clear();
 			used_models.clear();
 			dumped_model_list.clear();
 		}
@@ -201,6 +209,12 @@ namespace zonetool::convert::iw8_iw9
 				break;
 			case source::ASSET_TYPE_CLIPMAP:
 				target::colmap::dump(header_as<source::clipMap_t>(header));
+				break;
+			case source::ASSET_TYPE_PHYSICSASSET:
+				if (dumped_physics_assets.insert(header_as<source::PhysicsAsset>(header)).second)
+				{
+					target::havok::dump_physics_asset(header_as<source::PhysicsAsset>(header));
+				}
 				break;
 			case source::ASSET_TYPE_XMODEL_DETAIL_COLLISION:
 				target::xmodeldetailcollision::dump(header_as<source::XModelDetailCollision>(header));

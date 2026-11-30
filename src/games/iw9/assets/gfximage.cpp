@@ -383,6 +383,14 @@ namespace zonetool::iw9
 		walk_image(parse_walk{read}, *asset);
 		read.close();
 
+		if (asset->flags & IMG_FLAG_STREAMED)
+		{
+			for (auto i = 0u; i < asset->streamedPartCount; i++)
+			{
+				xpak::add_build_entry(asset->streams[i].key);
+			}
+		}
+
 		if (asset->fallback && asset->fallback->data)
 		{
 			asset->fallback->data = shared_fallback_data(asset->fallback->data, mem);

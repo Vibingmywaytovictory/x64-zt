@@ -2,6 +2,7 @@
 #include "iw9.hpp"
 #include "zone.hpp"
 #include "loader.hpp"
+#include "../xpak.hpp"
 
 #include <game.hpp>
 
@@ -392,6 +393,8 @@ namespace zonetool::iw9
 		xfile::write_iw8(path, format, file, std::string_view(reinterpret_cast<const char*>(buf->buffer()), buf->size()));
 
 		ZONETOOL_INFO("Fastfile \"%s\" written to %s", this->name_.data(), path.data());
+
+		xpak::write_build_entries(this->name_);
 		ZONETOOL_INFO("Compiling took %llu msec.", GetTickCount64() - start_time);
 	}
 

@@ -16,11 +16,21 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 {
 	namespace
 	{
+		class iw8_script_context : public xsk::gsc::iw8::context
+		{
+		public:
+			explicit iw8_script_context(const xsk::gsc::instance inst) : xsk::gsc::iw8::context(inst)
+			{
+				const auto features = static_cast<xsk::gsc::feature::values>(this->features_);
+				this->features_ = static_cast<xsk::gsc::feature::values>((features & ~xsk::gsc::feature::offs8) | xsk::gsc::feature::offs9);
+			}
+		};
+
 		xsk::gsc::iw8::context& source_context()
 		{
 			static auto context = []
 			{
-				auto result = std::make_unique<xsk::gsc::iw8::context>(xsk::gsc::instance::server);
+				auto result = std::make_unique<iw8_script_context>(xsk::gsc::instance::server);
 				result->init(xsk::gsc::build::prod, {});
 				return result;
 			}();

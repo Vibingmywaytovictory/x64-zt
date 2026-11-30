@@ -400,6 +400,15 @@ namespace zonetool::iw8::converter::iw9::material
 				ZONETOOL_WARNING("material \"%s\": IW8 texture slots%s have no IW9 slot", asset->name, indexes.data());
 			}
 
+			if ((asset->surfaceFlags & SURFACE_FLAG_SKY) != 0 && !textures.contains(target::MATERIAL_TEXTURE_SKY))
+			{
+				if (const auto it = textures.find(target::MATERIAL_TEXTURE_LAYER_COLOR); it != textures.end())
+				{
+					textures[target::MATERIAL_TEXTURE_SKY] = it->second;
+					textures.erase(it);
+				}
+			}
+
 			return textures;
 		}
 
@@ -510,7 +519,6 @@ namespace zonetool::iw8::converter::iw9::material
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!two_sided || s.two_sided); },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && s.alpha == alpha; },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region; },
-				[&](const stock_material& s) { return s.camera_region == region; },
 			};
 
 			const auto score = [&](const stock_material& s)
@@ -566,6 +574,29 @@ namespace zonetool::iw8::converter::iw9::material
 						{
 							return best;
 						}
+					}
+				}
+			}
+
+			for (const auto same_alpha_test : {true, false})
+			{
+				for (const auto same_sort_class : {true, false})
+				{
+					const stock_material* best{};
+					for (const auto& stock : stock_materials())
+					{
+						if (stock.sky == sky && stock.camera_region == region
+							&& (!same_alpha_test || stock.alpha_test == alpha_test)
+							&& (!same_sort_class || get_sort_class(stock.sort_key) == sort_class)
+							&& (!best || score(stock) < score(*best)))
+						{
+							best = &stock;
+						}
+					}
+
+					if (best)
+					{
+						return best;
 					}
 				}
 			}
@@ -635,9 +666,34 @@ namespace zonetool::iw8::converter::iw9::material
 			return result;
 		}
 
+		bool is_iw7_sky_material(const Material* asset)
+		{
+			if (!asset || (asset->surfaceFlags & SURFACE_FLAG_SKY) == 0 || !asset->textureTable)
+			{
+				return false;
+			}
+
+			auto has_color = false;
+			auto has_sky = false;
+			for (auto i = 0; i < asset->textureCount; i++)
+			{
+				const auto& texture = asset->textureTable[i];
+				if (!texture.image || !texture.image->name)
+				{
+					continue;
+				}
+
+				has_color |= texture.index == MATERIAL_TEXTURE_LAYER_COLOR;
+				has_sky |= texture.index == MATERIAL_TEXTURE_SKY;
+			}
+
+			return has_color && !has_sky;
+		}
+
 		target::MaterialTextureDef* convert_textures(const Material* asset, const stock_material& stock, const std::map<int, const GfxImage*>& textures,
 			utils::memory::allocator& allocator)
 		{
+			const auto iw7_sky = is_iw7_sky_material(asset);
 			const auto result = allocator.allocate_array<target::MaterialTextureDef>(stock.textures.size());
 			for (std::size_t i = 0; i < stock.textures.size(); i++)
 			{
@@ -645,6 +701,14 @@ namespace zonetool::iw8::converter::iw9::material
 				result[i].index = texture.index;
 				if (const auto found = textures.find(texture.index); found != textures.end())
 				{
+					if (iw7_sky && texture.index == target::MATERIAL_TEXTURE_SKY)
+					{
+						if (auto* loaded = static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, found->second->name)))
+						{
+							gfximage::dump_octahedron_sky(loaded);
+						}
+					}
+
 					result[i].image = convert_image(found->second, allocator);
 				}
 				else if (const auto image = default_image(texture.index))
@@ -1077,6 +1141,10 @@ namespace zonetool::iw8::converter::iw9::material
 				{
 					std::memset(result[j].literal, 0, sizeof(result[j].literal));
 				}
+				else if (!converted[j] && result[j].index == target::MATERIAL_CONSTANT_SKY)
+				{
+					result[j].literal[0] = 1.0f; // iw7_sky uses 1.0 multiplier
+				}
 			}
 
 			return result;
@@ -1347,7 +1415,7 @@ namespace zonetool::iw8::converter::iw9::material
 		add_csv_row(target::type_to_string(target::ASSET_TYPE_MATERIAL), target::xhash_name(result->name));
 	}
 
-	target::Material* dump_sky_material(GfxImage* image, utils::memory::allocator& allocator)
+	target::Material* dump_sky_material(GfxImage* image, utils::memory::allocator& allocator, const Material* source_sky)
 	{
 		if (!image || !image->name)
 		{
@@ -1375,21 +1443,31 @@ namespace zonetool::iw8::converter::iw9::material
 			result->techniqueSet->name.value = sky_techset;
 			donor_techsets.emplace(sky_techset);
 
+			auto sky_intensity = 128.0f;
+			const auto* sky_mat = source_sky ? source_sky : static_cast<const Material*>(db_find_asset(ASSET_TYPE_MATERIAL, ("tw/"s + image->name).data()));
+			if (sky_mat)
+			{
+				if (is_iw7_sky_material(sky_mat))
+				{
+					gfximage::dump_octahedron_sky(image);
+				}
+
+				if (const auto* sky_const = find_constant<vec4_t>(sky_mat, 128))
+				{
+					sky_intensity = (*sky_const)[0];
+				}
+				else
+				{
+					sky_intensity = 1.0f; // iw7_sky has no const[128] and uses 1.0 multiplier
+				}
+			}
+
 			result->textureCount = 2;
 			result->textureTable = dump_alloc.allocate_array<target::MaterialTextureDef>(2);
 			result->textureTable[0].index = 0x46;
 			result->textureTable[0].image = convert_image(image, dump_alloc);
 			result->textureTable[1].index = 0x47;
 			result->textureTable[1].image = image_reference(builtin_image("$black"), dump_alloc);
-
-			auto sky_intensity = 128.0f;
-			if (const auto* sky_mat = static_cast<const Material*>(db_find_asset(ASSET_TYPE_MATERIAL, ("tw/"s + image->name).data())))
-			{
-				if (const auto* sky_const = find_constant<vec4_t>(sky_mat, 128))
-				{
-					sky_intensity = (*sky_const)[0];
-				}
-			}
 
 			result->constantCount = 1;
 			result->constantTable = dump_alloc.allocate_array<target::MaterialConstantDef>(1);

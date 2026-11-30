@@ -160,7 +160,8 @@ namespace zonetool::iw8::converter::iw9::xmodel
 		result->unknown13 = asset->collLod;
 		result->unknown14 = 15;
 		result->unknown19 = 7;
-		result->physicsUseCategory = asset->physicsUseCategory;
+		result->physicsUseCategory = (asset->physicsUseCategory == 0 && asset->physicsAsset && asset->physicsAsset->containsDynamicBodies)
+			? 1 : asset->physicsUseCategory;
 		result->unknown1B = 1;
 		constexpr auto copied_flags = target::XMODEL_FLAG_RIGID_VERT_LIST_CHILDREN
 			| target::XMODEL_FLAG_LGV_NO_HISTORY

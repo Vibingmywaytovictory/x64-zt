@@ -10,6 +10,7 @@
 #include "assets/gfxworld.hpp"
 #include "assets/glassworld.hpp"
 #include "assets/gradingclut.hpp"
+#include "assets/havok.hpp"
 #include "assets/material.hpp"
 #include "assets/mapents.hpp"
 #include "assets/navmesh.hpp"

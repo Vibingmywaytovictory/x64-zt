@@ -2,8 +2,11 @@
 #include "xpak.hpp"
 #include "structs.hpp"
 
+#include <formats/xpak.hpp>
+#include <io/filesystem.hpp>
 #include <io/game_files.hpp>
 #include <log.hpp>
+#include <utils/io.hpp>
 #include <xfile/oodle.hpp>
 
 namespace zonetool::iw9::xpak
@@ -103,6 +106,23 @@ namespace zonetool::iw9::xpak
 					block.size);
 			}
 		}
+
+		std::unordered_map<std::uint64_t, std::string>& get_build_entries()
+		{
+			static std::unordered_map<std::uint64_t, std::string> entries;
+			return entries;
+		}
+
+		std::optional<std::string> read_build_entry(const std::uint64_t key)
+		{
+			std::string data;
+			if (!utils::io::read_file(get_build_entries().at(key), &data))
+			{
+				return {};
+			}
+
+			return data;
+		}
 	}
 
 	std::optional<std::string> read(const std::uint64_t key)
@@ -130,5 +150,32 @@ namespace zonetool::iw9::xpak
 		std::string output(entry.size, '\0');
 		decompress_record(key, data, output);
 		return output;
+	}
+
+	void add_build_entry(const std::uint64_t key)
+	{
+		const auto name = zonetool::xpak::get_entry_name(key);
+		const auto folder = key ? filesystem::get_file_path(name) : std::string{};
+		if (!folder.empty())
+		{
+			get_build_entries().try_emplace(key, folder + name);
+		}
+	}
+
+	void write_build_entries(const std::string& zone_name)
+	{
+		auto& entries = get_build_entries();
+		if (!entries.empty())
+		{
+			std::vector<std::uint64_t> keys;
+			for (const auto& [key, path] : entries)
+			{
+				keys.emplace_back(key);
+			}
+
+			zonetool::xpak::write(filesystem::get_output_path(), zone_name, keys, read_build_entry, {1, 0x15});
+		}
+
+		entries.clear();
 	}
 }

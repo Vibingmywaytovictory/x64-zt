@@ -36,6 +36,6 @@ namespace zonetool::iw8::converter::iw9::material
 	zonetool::iw9::Material* convert(const Material* asset, utils::memory::allocator& allocator);
 	void dump(Material* asset);
 	void dump_compass_material(GfxImage* image);
-	zonetool::iw9::Material* dump_sky_material(GfxImage* image, utils::memory::allocator& allocator);
+	zonetool::iw9::Material* dump_sky_material(GfxImage* image, utils::memory::allocator& allocator, const Material* source_sky = nullptr);
 	void dump_donor_techsets();
 }

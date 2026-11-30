@@ -7,6 +7,7 @@
 #include "material.hpp"
 #include "xmodel.hpp"
 
+#include <formats/image_compress.hpp>
 #include <formats/umbra_tome.hpp>
 
 namespace zonetool::iw8::converter::iw9
@@ -469,7 +470,8 @@ namespace zonetool::iw8::converter::iw9
 				record.vertexCount = surface.tris.vertexCount;
 				record.transientZone = surface.transientZone;
 				record.unknown1C = 63;
-				record.flags = surface.flags;
+				const auto is_sky = surface.material && (surface.material->surfaceFlags & SURFACE_FLAG_SKY) != 0;
+				record.flags = is_sky ? static_cast<unsigned char>(surface.flags & ~1u) : surface.flags;
 				record.unknown1E = 0xFFFF;
 				next_cluster[surface.transientZone] += record.clusterCount;
 
@@ -480,7 +482,7 @@ namespace zonetool::iw8::converter::iw9
 				auto& data = draw_data[i];
 				data.transientZone = surface.transientZone;
 				data.unknown14 = 0xFFFF;
-				data.unknown18 = surface.lightmapIndex; // TODO: stock values 0 to 6 and 0x1FE
+				data.unknown18 = is_sky ? 0x1FE : surface.lightmapIndex; // TODO: stock values 0 to 6 and 0x1FE
 
 				const auto zone = surface.transientZone < std::size(asset->draw.transientZones) ? asset->draw.transientZones[surface.transientZone] : nullptr;
 				if (!zone || surface.surfDataIndex >= source.surfDataCount)
@@ -553,6 +555,12 @@ namespace zonetool::iw8::converter::iw9
 				group.startSurfIndex = model.startSurfIndex;
 				group.endSurfIndex = model.startSurfIndex + model.surfaceCount;
 			}
+
+			auto& buffers = surfaces.unknownD0; // brush model texel density (0x36d33e4, 0x36cfa20)
+			buffers.unknown8 = surfaces.unknown0 - surfaces.unknown4;
+			buffers.unknownC = 1;
+			buffers.unknown20 = zeroed_bytes<unsigned int>(buffers.unknown8, allocator);
+			buffers.unknown28 = zeroed_bytes<float>(buffers.unknownC, allocator);
 
 			ZONETOOL_WARNING("gfxworld \"%s\": surface sort ranges and the surface buffers are not converted", asset->name);
 		}
@@ -1065,11 +1073,16 @@ namespace zonetool::iw8::converter::iw9
 			}
 		}
 
+		target::GfxLightmapType convert_lightmap_type(const GfxLightmapType type)
+		{
+			return type == GFX_LIGHTMAP_TYPE_AB_LIGHTING ? target::GFX_LIGHTMAP_TYPE_REGULAR_UNCOMPRESSED : static_cast<target::GfxLightmapType>(type);
+		}
+
 		void convert_lightmap_binding(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			const auto& draw = asset->draw;
 			auto& binding = result->unknown15C8;
-			binding.lightmapType = static_cast<target::GfxLightmapType>(draw.lightmapType); // 0x4e56c4d
+			binding.lightmapType = convert_lightmap_type(draw.lightmapType); // 0x4e56c4d
 			binding.lightmapCount = draw.lightmapCount;
 			binding.unknown8 = draw.bakedLightScale > 0.0f ? draw.bakedLightScale : 1.0f;
 			binding.lightmapTransientIndex = allocator.allocate_array<unsigned int>(draw.lightmapCount);
@@ -1349,6 +1362,35 @@ namespace zonetool::iw8::converter::iw9
 				result.pixels = source.pixels;
 			}
 
+			bool compress_lightmap_direction(const GfxImageRaw& source, target::GfxImageRaw& result, utils::memory::allocator& allocator)
+			{
+				if (source.desc.format != GFX_PF_R8G8B8A8 || source.desc.levelCount != 1 || source.desc.depth != 1 || source.desc.numElements != 1)
+				{
+					return false;
+				}
+
+				DirectX::ScratchImage direction;
+				if (FAILED(direction.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, source.desc.width, source.desc.height, 1, 1))
+					|| direction.GetPixelsSize() != source.desc.totalSize)
+				{
+					return false;
+				}
+
+				std::memcpy(direction.GetPixels(), source.pixels, source.desc.totalSize);
+				const auto compressed = image_compress::compress(direction, DXGI_FORMAT_BC5_UNORM, DirectX::TEX_COMPRESS_DEFAULT);
+				if (!compressed)
+				{
+					return false;
+				}
+
+				convert_raw_image(source, result);
+				result.desc.format = target::GFX_PF_BC5;
+				result.desc.totalSize = static_cast<unsigned int>(compressed->GetPixelsSize());
+				result.pixels = allocator.allocate_array<char>(result.desc.totalSize);
+				std::memcpy(result.pixels, compressed->GetPixels(), result.desc.totalSize);
+				return true;
+			}
+
 			target::GfxLightmapAtlasDataTemp* convert_lightmaps(const GfxLightmapAtlasDataTemp* source, utils::memory::allocator& allocator)
 			{
 				if (!source)
@@ -1360,7 +1402,7 @@ namespace zonetool::iw8::converter::iw9
 				result->transientZone = source->transientZone;
 				result->numLightmaps = source->numLightmaps;
 				result->firstLightmapIndex = source->firstLightmapIndex;
-				result->lightmapType = static_cast<target::GfxLightmapType>(source->lightmapType);
+				result->lightmapType = convert_lightmap_type(source->lightmapType);
 
 				for (auto i = 0u; i < std::size(source->lightmaps); i++)
 				{
@@ -1368,6 +1410,19 @@ namespace zonetool::iw8::converter::iw9
 					{
 						convert_raw_image(source->lightmaps[i].textures[t], result->lightmaps[i].textures[t]);
 					}
+				}
+
+				if (source->lightmapType == GFX_LIGHTMAP_TYPE_AB_LIGHTING)
+				{
+					for (auto i = 0u; i < source->numLightmaps && i < std::size(source->lightmaps); i++)
+					{
+						if (!compress_lightmap_direction(source->lightmaps[i].textures[2], result->lightmaps[i].textures[2], allocator))
+						{
+							ZONETOOL_WARNING("lightmap %u: AB_LIGHTING direction texture not converted to BC5", i);
+						}
+					}
+
+					ZONETOOL_WARNING("AB_LIGHTING lightmaps converted to type 1, baked sun visibility dropped");
 				}
 
 				return result;
