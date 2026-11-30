@@ -259,9 +259,10 @@ namespace zonetool::iw8::converter::iw9::material
 		{
 			switch (index)
 			{
-			case 80:
-			case 81:
-			case 82:
+			case MATERIAL_CONSTANT_FLAG_PARMS:
+			case MATERIAL_CONSTANT_FLAG_WAVE_0:
+			case MATERIAL_CONSTANT_FLAG_WAVE_1:
+			case MATERIAL_CONSTANT_FLAG_WAVE_2:
 				return index - 48;
 			case 87:
 			case 88:
@@ -502,6 +503,43 @@ namespace zonetool::iw8::converter::iw9::material
 			return result;
 		}
 
+		bool is_2d_material(const Material* asset)
+		{
+			return asset->techniqueSet && asset->techniqueSet->name && std::string_view(asset->techniqueSet->name).find("_2d_rpl_") != std::string_view::npos
+				&& asset->textureCount == 1 && asset->textureTable && asset->textureTable[0].image && asset->textureTable[0].image->name;
+		}
+
+		target::Material* convert_2d(const char* material_name, const GfxImage* image, utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate<target::Material>();
+			result->name = name(material_name);
+			result->contents = 0x2C73B6C0;
+			result->surfaceFlags = 0x00010000;
+			result->cameraRegion = 1;
+			result->sortKey = 0x1E;
+			result->textureAtlasRowCount = 1;
+			result->textureAtlasColumnCount = 1;
+			result->unknown40[10] = 0x08;
+			result->unknown40[22] = 0x04;
+			result->unknown58 = 0x2C;
+
+			constexpr std::uint64_t techset_2d = 0x64804A97DAD66DC8;
+			result->techniqueSet = allocator.allocate<target::MaterialTechniqueSet>();
+			result->techniqueSet->name.value = techset_2d;
+			add_csv_row(target::type_to_string(target::ASSET_TYPE_TECHNIQUE_SET), ","s + target::xhash_name(result->techniqueSet->name));
+
+			result->textureCount = 1;
+			result->textureTable = allocator.allocate_array<target::MaterialTextureDef>(1);
+			result->textureTable[0].index = 0x4D;
+			result->textureTable[0].image = convert_image(image, allocator);
+
+			result->constantCount = 1;
+			result->constantTable = allocator.allocate_array<target::MaterialConstantDef>(1);
+			result->constantTable[0].index = 0x4C;
+			std::fill_n(result->constantTable[0].literal, 4, 1.0f);
+			return result;
+		}
+
 		target::MaterialTextureDef* convert_textures(const Material* asset, const stock_material& stock, const std::map<int, const GfxImage*>& textures,
 			utils::memory::allocator& allocator)
 		{
@@ -645,7 +683,7 @@ namespace zonetool::iw8::converter::iw9::material
 
 			if (const auto emissive = find_constant<target::MaterialLayerEmissiveConstant>(material, target::MATERIAL_CONSTANT_LAYER_EMISSIVE + layer))
 			{
-				*emissive = {.tint = {0xFF, 0xFF, 0xFF}, .unknown4 = {0x781E03C0, 0x781E03C0}, .unknownC = 0x3C00};
+				*emissive = {.tint = {0xFF, 0xFF, 0xFF}, .color = 0x781E03C0, .unknown8 = 0x781E03C0, .unknownC = 0x3C00};
 			}
 
 			if (const auto color = find_constant<target::MaterialLayerColorConstant>(material, target::MATERIAL_CONSTANT_LAYER_COLOR + layer))
@@ -710,6 +748,17 @@ namespace zonetool::iw8::converter::iw9::material
 			}
 		}
 
+		void convert_layer_emissive(const Material* asset, const target::Material* material, const int layer)
+		{
+			const auto emissive = find_constant<target::MaterialLayerEmissiveConstant>(material, target::MATERIAL_CONSTANT_LAYER_EMISSIVE + layer);
+			const auto source = find_constant<vec4_t>(asset, MATERIAL_CONSTANT_LAYER_EMISSIVE + layer);
+			if (emissive && source)
+			{
+				const auto& color = *source;
+				emissive->color = pack_r11g11b10f(color[0] * color[3], color[1] * color[3], color[2] * color[3]);
+			}
+		}
+
 		void convert_layer_gloss(const target::Material* material, const std::map<int, const GfxImage*>& textures, const int layer, const bool has_normal)
 		{
 			const auto gloss = find_constant<target::MaterialLayerGlossConstant>(material, target::MATERIAL_CONSTANT_LAYER_GLOSS + layer);
@@ -730,6 +779,50 @@ namespace zonetool::iw8::converter::iw9::material
 			{
 				gloss->averageGloss = half_float::float_to_half((*average)[0] / 255.0f * ranges->glossScale / 255.0f + ranges->glossOffset / 255.0f);
 			}
+		}
+
+		unsigned int convert_layer_blend_flags(const MaterialLayerFlagsConstant* source)
+		{
+			auto result = 0u;
+			if (source->blendNormal)
+			{
+				result |= target::MATERIAL_LAYER_BLEND_NORMAL;
+			}
+
+			if (source->blendOcclusion)
+			{
+				result |= target::MATERIAL_LAYER_BLEND_OCCLUSION;
+			}
+
+			if (source->blendGloss)
+			{
+				result |= target::MATERIAL_LAYER_BLEND_GLOSS;
+			}
+
+			switch (source->colorBlendMode)
+			{
+			case MATERIAL_LAYER_BLEND_MULTIPLY:
+				result |= target::MATERIAL_LAYER_COLOR_BLEND_MULTIPLY;
+				break;
+			case MATERIAL_LAYER_BLEND_OVERLAY:
+				result |= target::MATERIAL_LAYER_COLOR_BLEND_OVERLAY;
+				break;
+			case MATERIAL_LAYER_BLEND_NONE:
+				result |= target::MATERIAL_LAYER_COLOR_BLEND_NONE;
+				break;
+			}
+
+			switch (source->normalBlendMode)
+			{
+			case MATERIAL_LAYER_NORMAL_BLEND_ADD:
+				result |= target::MATERIAL_LAYER_NORMAL_BLEND_ADD;
+				break;
+			case MATERIAL_LAYER_NORMAL_BLEND_NONE:
+				result |= target::MATERIAL_LAYER_NORMAL_BLEND_NONE;
+				break;
+			}
+
+			return result;
 		}
 
 		void convert_layer_constants(const Material* asset, const target::Material* material, const std::map<int, const GfxImage*>& textures)
@@ -756,11 +849,15 @@ namespace zonetool::iw8::converter::iw9::material
 					set_default_layer_constants(material, layer);
 				}
 
-				const auto unknown_flags = flags->flags & ~(target::MATERIAL_LAYER_HAS_COLOR | target::MATERIAL_LAYER_HAS_NORMAL
-					| target::MATERIAL_LAYER_HAS_EMISSIVE | target::MATERIAL_LAYER_HAS_MASK | target::MATERIAL_LAYER_HAS_HEIGHT
-					| target::MATERIAL_LAYER_HAS_TINT_MASK | target::MATERIAL_LAYER_HAS_ALPHA | target::MATERIAL_LAYER_HAS_UNKNOWN38);
+				const auto blend_channels = target::MATERIAL_LAYER_BLEND_NORMAL | target::MATERIAL_LAYER_BLEND_OCCLUSION | target::MATERIAL_LAYER_BLEND_GLOSS;
+				const auto unknown_flags = flags->flags & ~(target::MATERIAL_LAYER_BLEND_MODES | blend_channels | target::MATERIAL_LAYER_HAS_COLOR
+					| target::MATERIAL_LAYER_HAS_NORMAL | target::MATERIAL_LAYER_HAS_EMISSIVE | target::MATERIAL_LAYER_HAS_MASK
+					| target::MATERIAL_LAYER_HAS_HEIGHT | target::MATERIAL_LAYER_HAS_TINT_MASK | target::MATERIAL_LAYER_HAS_ALPHA
+					| target::MATERIAL_LAYER_HAS_UNKNOWN38);
 				flags->flags = unknown_flags | target::MATERIAL_LAYER_ACTIVE | texture_flags;
-				if (const auto source = find_constant<MaterialLayerFlagsConstant>(asset, MATERIAL_CONSTANT_LAYER_FLAGS + layer))
+				const auto source = find_constant<MaterialLayerFlagsConstant>(asset, MATERIAL_CONSTANT_LAYER_FLAGS + layer);
+				flags->flags |= source ? convert_layer_blend_flags(source) : blend_channels;
+				if (source)
 				{
 					flags->uvScale = pack_r11g11b10f(half_float::half_to_float(source->uvScale[0]), half_float::half_to_float(source->uvScale[1]), 0.0f);
 				}
@@ -768,6 +865,10 @@ namespace zonetool::iw8::converter::iw9::material
 				const auto has_normal = (texture_flags & target::MATERIAL_LAYER_HAS_NORMAL) != 0;
 				convert_layer_ranges(asset, material, layer, has_normal);
 				convert_layer_color(asset, material, textures, layer);
+				if (texture_flags & target::MATERIAL_LAYER_HAS_EMISSIVE)
+				{
+					convert_layer_emissive(asset, material, layer);
+				}
 				convert_layer_gloss(material, textures, layer, has_normal);
 				layer_count++;
 			}
@@ -782,6 +883,7 @@ namespace zonetool::iw8::converter::iw9::material
 		{
 			const auto result = allocator.allocate_array<target::MaterialConstantDef>(stock.constants.size());
 			std::memcpy(result, stock.constants.data(), stock.constants.size() * sizeof(target::MaterialConstantDef));
+			std::vector<bool> converted(stock.constants.size());
 			for (auto i = 0; asset->constantTable && i < asset->constantCount; i++)
 			{
 				const auto& constant = asset->constantTable[i];
@@ -790,6 +892,7 @@ namespace zonetool::iw8::converter::iw9::material
 				{
 					if (result[j].index == index)
 					{
+						converted[j] = true;
 						if (index == target::MATERIAL_CONSTANT_SKY)
 						{
 							result[j].literal[0] = constant.literal[0];
@@ -804,7 +907,7 @@ namespace zonetool::iw8::converter::iw9::material
 
 			for (std::size_t j = 0; j < stock.constants.size(); j++)
 			{
-				if (result[j].index >= 31 && result[j].index <= 35)
+				if (!converted[j] && result[j].index >= target::MATERIAL_CONSTANT_FLAG_PARMS && result[j].index <= target::MATERIAL_CONSTANT_FLAG_UNKNOWN35)
 				{
 					std::memset(result[j].literal, 0, sizeof(result[j].literal));
 				}
@@ -1016,6 +1119,11 @@ namespace zonetool::iw8::converter::iw9::material
 			return convert_decal_volume(asset, allocator);
 		}
 
+		if (is_2d_material(asset))
+		{
+			return convert_2d(asset->name, asset->textureTable[0].image, allocator);
+		}
+
 		if (!asset->techniqueSet)
 		{
 			ZONETOOL_WARNING("material \"%s\": the source material is not loaded, it uses a stock template without textures", asset->name);
@@ -1068,33 +1176,7 @@ namespace zonetool::iw8::converter::iw9::material
 		}
 
 		utils::memory::allocator allocator;
-		const auto result = allocator.allocate<target::Material>();
-		result->name = name(image->name);
-		result->contents = 0x2C73B6C0;
-		result->surfaceFlags = 0x00010000;
-		result->cameraRegion = 1;
-		result->sortKey = 0x1E;
-		result->textureAtlasRowCount = 1;
-		result->textureAtlasColumnCount = 1;
-		result->unknown40[10] = 0x08;
-		result->unknown40[22] = 0x04;
-		result->unknown58 = 0x2C;
-
-		constexpr std::uint64_t compass_techset = 0x64804A97DAD66DC8;
-		result->techniqueSet = allocator.allocate<target::MaterialTechniqueSet>();
-		result->techniqueSet->name.value = compass_techset;
-		add_csv_row(target::type_to_string(target::ASSET_TYPE_TECHNIQUE_SET), ","s + target::xhash_name(result->techniqueSet->name));
-
-		result->textureCount = 1;
-		result->textureTable = allocator.allocate_array<target::MaterialTextureDef>(1);
-		result->textureTable[0].index = 0x4D;
-		result->textureTable[0].image = convert_image(image, allocator);
-
-		result->constantCount = 1;
-		result->constantTable = allocator.allocate_array<target::MaterialConstantDef>(1);
-		result->constantTable[0].index = 0x4C;
-		std::fill_n(result->constantTable[0].literal, 4, 1.0f);
-
+		const auto result = convert_2d(image->name, image, allocator);
 		target::material::dump(result);
 		add_csv_row(target::type_to_string(target::ASSET_TYPE_MATERIAL), target::xhash_name(result->name));
 	}

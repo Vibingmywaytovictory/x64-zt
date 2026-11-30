@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 
 #include "../include.hpp"
+#include "comworld.hpp"
 #include "gfximage.hpp"
 #include "gfxworld.hpp"
 #include "material.hpp"
@@ -378,12 +379,35 @@ namespace zonetool::iw8::converter::iw9
 				}
 			}
 
+			vec3_t brush_mins{};
+			vec3_t brush_maxs{};
+			std::memcpy(brush_mins, mins, sizeof(brush_mins));
+			std::memcpy(brush_maxs, maxs, sizeof(brush_maxs));
+
+			auto clipped = 0u;
 			for (auto i = 0u; i < asset->smodels.collectionCount; i++)
 			{
-				if ((asset->smodels.collections[i].flags & target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_80) == 0)
+				if ((asset->smodels.collections[i].flags & target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_80) != 0)
 				{
-					add_bounds(asset->smodels.collectionBounds[i], mins, maxs);
+					continue;
 				}
+
+				const auto& bounds = asset->smodels.collectionBounds[i];
+				auto outside = false;
+				for (auto j = 0; j < 3; j++)
+				{
+					const auto low = std::max(bounds.midPoint[j] - bounds.halfSize[j], brush_mins[j]);
+					const auto high = std::min(bounds.midPoint[j] + bounds.halfSize[j], brush_maxs[j]);
+					outside |= low != bounds.midPoint[j] - bounds.halfSize[j] || high != bounds.midPoint[j] + bounds.halfSize[j];
+					mins[j] = std::min(mins[j], low);
+					maxs[j] = std::max(maxs[j], high);
+				}
+				clipped += outside;
+			}
+
+			if (clipped)
+			{
+				ZONETOOL_INFO("%u static model collections are clipped to the brush bounds for the sun shadow range", clipped);
 			}
 
 			for (auto i = 0; i < 3; i++)
@@ -694,6 +718,20 @@ namespace zonetool::iw8::converter::iw9
 			}
 		}
 
+		float probe_radiance_scale(const GfxWorldReflectionProbeData& source, const unsigned int probe_index)
+		{
+			const auto count = source.reflectionProbeCount;
+			if (!source.reflectionProbeSH || probe_index >= count)
+			{
+				return 1.0f;
+			}
+
+			const auto red = source.reflectionProbeSH[probe_index].coeffs[0];
+			const auto green = source.reflectionProbeSH[count + probe_index].coeffs[0];
+			const auto blue = source.reflectionProbeSH[2 * count + probe_index].coeffs[0];
+			return 0.282095f * (0.2126f * red + 0.7152f * green + 0.0722f * blue);
+		}
+
 		void convert_reflection_probes(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			const auto& source = asset->draw.reflectionProbeData;
@@ -777,7 +815,12 @@ namespace zonetool::iw8::converter::iw9
 				std::memcpy(out.feather, in.feather, sizeof(out.feather));
 				std::memcpy(out.expandProjectionNeg, in.expandProjectionNeg, sizeof(out.expandProjectionNeg));
 				std::memcpy(out.expandProjectionPos, in.expandProjectionPos, sizeof(out.expandProjectionPos));
-				out.unknown98 = 1.0f;
+				out.radianceScale = probe_radiance_scale(source, in.probeImageIndex);
+				if (out.radianceScale <= 0.0f)
+				{
+					out.flags |= target::REFLECTION_PROBE_INSTANCE_NO_PARALLAX;
+					out.radianceScale = std::numeric_limits<float>::max(); // diffuse clamp only
+				}
 			}
 
 			probes.unknown4 = probe_count;
@@ -871,6 +914,33 @@ namespace zonetool::iw8::converter::iw9
 			dpvs.unknown490 = zeroed_bytes<unsigned int>(dpvs.unknown24, allocator);
 			dpvs.unknown28 = dpvs.unknown24 * dpvs.unknown18;
 			dpvs.unknown498 = zeroed_bytes<unsigned int>(dpvs.unknown28, allocator);
+
+			const auto* map_ents = static_cast<MapEnts*>(db_find_asset(ASSET_TYPE_MAP_ENTS, asset->name));
+			if (!map_ents)
+			{
+				ZONETOOL_WARNING("gfxworld \"%s\": mapents not loaded, dynents get no visibility data", asset->name);
+				return;
+			}
+
+			const auto dynent_count = map_ents->dynEntCount[0];
+			dpvs.unknown4A8 = dynent_count; // 0x4E6090F
+			dpvs.unknown4A0 = 2 * ((dynent_count + 31) / 32);
+			dpvs.unknown4B0 = 32 * dpvs.unknown4A0; // TODO: re-verify
+			dpvs.unknown4B8 = 2 * dynent_count * dpvs.unknown18; // TODO: re-verify
+			dpvs.unknown4C0 = zeroed_bytes<unsigned int>(dpvs.unknown4A0, allocator);
+			dpvs.unknown4D0 = zeroed_bytes<unsigned int>(dpvs.unknown4B0, allocator);
+			dpvs.unknown4E0 = zeroed_bytes<unsigned int>(dpvs.unknown4B8, allocator);
+
+			for (std::size_t i = 0; i < std::size(dpvs.unknown618); i++)
+			{
+				if (i != 3)
+				{
+					dpvs.unknown618[i] = zeroed_bytes<unsigned short>(dynent_count, allocator);
+				}
+			}
+
+			dpvs.unknown870 = zeroed_bytes<unsigned short>(dynent_count, allocator);
+			dpvs.unknown878 = zeroed_bytes<char>(0x10 * dynent_count, allocator);
 		}
 
 		target::GfxUmbraTome* build_umbra_tome(const GfxWorld* asset, const target::GfxWorld* world, utils::memory::allocator& allocator)
@@ -998,22 +1068,159 @@ namespace zonetool::iw8::converter::iw9
 			std::memcpy(binding.lightmapTransientIndex, draw.lightmapTransientIndex, sizeof(unsigned int) * draw.lightmapCount);
 		}
 
-		void convert_light_tree(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
+		struct light_tree_builder
 		{
-			auto& tree = result->unknown2330;
-			tree.unknown0 = 1;
-			tree.unknown2 = 2;
-			std::memcpy(tree.unknown8, &asset->bounds, sizeof(tree.unknown8));
+			std::vector<target::Bounds> bounds;
+			std::vector<target::GfxWorldLightTreeNode> nodes;
+			std::vector<target::GfxWorldLightTreeLeaf> leaves;
+			std::vector<unsigned short> light_indices;
 
-			const auto root = allocator.allocate<target::GfxWorldLightTreeNode>();
-			root->split = static_cast<unsigned int>(std::lround(asset->bounds.midPoint[0]) + 0x80000);
-			root->axis = 0;
-			root->children[0] = 0x8000;
-			root->children[1] = 0x8001;
-			tree.unknown20 = reinterpret_cast<unsigned char*>(root);
-			tree.unknown28 = zeroed_bytes<unsigned int>(tree.unknown2, allocator);
+			unsigned short add_leaf(const std::vector<unsigned int>& lights)
+			{
+				auto& leaf = this->leaves.emplace_back();
+				leaf.firstLight = static_cast<unsigned int>(this->light_indices.size());
+				leaf.lightCount = static_cast<unsigned int>(lights.size());
+				for (const auto light : lights)
+				{
+					this->light_indices.emplace_back(static_cast<unsigned short>(light));
+				}
 
-			ZONETOOL_WARNING("gfxworld \"%s\": the static light tree has no lights, the static primary lights are not converted", asset->name);
+				return static_cast<unsigned short>(0x8000 | (this->leaves.size() - 1));
+			}
+
+			unsigned short add_node(const std::vector<unsigned int>& lights, const bool root)
+			{
+				if (!root && lights.size() <= 4)
+				{
+					return this->add_leaf(lights);
+				}
+
+				vec3_t mins{FLT_MAX, FLT_MAX, FLT_MAX};
+				vec3_t maxs{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+				for (const auto light : lights)
+				{
+					for (auto i = 0; i < 3; i++)
+					{
+						mins[i] = std::min(mins[i], this->bounds[light].midPoint[i] - this->bounds[light].halfSize[i]);
+						maxs[i] = std::max(maxs[i], this->bounds[light].midPoint[i] + this->bounds[light].halfSize[i]);
+					}
+				}
+
+				auto axis = 0;
+				for (auto i = 1; i < 3; i++)
+				{
+					if (maxs[i] - mins[i] > maxs[axis] - mins[axis])
+					{
+						axis = i;
+					}
+				}
+
+				std::vector<float> centers;
+				for (const auto light : lights)
+				{
+					centers.emplace_back(this->bounds[light].midPoint[axis]);
+				}
+
+				std::ranges::nth_element(centers, centers.begin() + centers.size() / 2);
+				const auto split = centers.empty() ? 0.0f : std::round(centers[centers.size() / 2]);
+
+				std::vector<unsigned int> low;
+				std::vector<unsigned int> high;
+				for (const auto light : lights)
+				{
+					const auto& light_bounds = this->bounds[light];
+					if (light_bounds.midPoint[axis] - light_bounds.halfSize[axis] <= split)
+					{
+						low.emplace_back(light);
+					}
+
+					if (light_bounds.midPoint[axis] + light_bounds.halfSize[axis] > split)
+					{
+						high.emplace_back(light);
+					}
+				}
+
+				if (!root && (low.size() == lights.size() || high.size() == lights.size()))
+				{
+					return this->add_leaf(lights);
+				}
+
+				const auto index = this->nodes.size();
+				auto& node = this->nodes.emplace_back();
+				node.split = static_cast<unsigned int>(static_cast<int>(split) + 0x80000);
+				node.axis = axis;
+
+				const auto low_child = root && low.size() == lights.size() ? this->add_leaf(low) : this->add_node(low, false);
+				const auto high_child = root && high.size() == lights.size() ? this->add_leaf(high) : this->add_node(high, false);
+				this->nodes[index].children[0] = low_child;
+				this->nodes[index].children[1] = high_child;
+				return static_cast<unsigned short>(index);
+			}
+		};
+
+		void convert_light_tree(const GfxWorld* asset, const ComWorld* com_world, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			const auto lights = com_world ? comworld::light_tree_lights(com_world, asset) : std::vector<unsigned int>{};
+
+			light_tree_builder builder;
+			builder.bounds.resize(com_world ? com_world->primaryLightCount : 0);
+			vec3_t mins{FLT_MAX, FLT_MAX, FLT_MAX};
+			vec3_t maxs{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+			for (const auto light : lights)
+			{
+				builder.bounds[light] = comworld::light_mesh_bounds(asset, light);
+				for (auto i = 0; i < 3; i++)
+				{
+					mins[i] = std::min(mins[i], builder.bounds[light].midPoint[i] - builder.bounds[light].halfSize[i]);
+					maxs[i] = std::max(maxs[i], builder.bounds[light].midPoint[i] + builder.bounds[light].halfSize[i]);
+				}
+			}
+
+			builder.add_node(lights, true);
+
+			auto& tree = result->lightTree;
+			tree.nodeCount = static_cast<unsigned short>(builder.nodes.size());
+			tree.leafCount = static_cast<unsigned short>(builder.leaves.size());
+			tree.lightIndexCount = static_cast<unsigned int>(builder.light_indices.size());
+			if (lights.empty())
+			{
+				std::memcpy(&tree.bounds, &asset->bounds, sizeof(tree.bounds));
+			}
+			else
+			{
+				for (auto i = 0; i < 3; i++)
+				{
+					tree.bounds.midPoint[i] = (mins[i] + maxs[i]) * 0.5f;
+					tree.bounds.halfSize[i] = (maxs[i] - mins[i]) * 0.5f;
+				}
+			}
+
+			tree.nodes = allocator.allocate_array<target::GfxWorldLightTreeNode>(builder.nodes.size());
+			tree.leaves = allocator.allocate_array<target::GfxWorldLightTreeLeaf>(builder.leaves.size());
+			tree.lightIndices = allocator.allocate_array<unsigned short>(builder.light_indices.size());
+			std::ranges::copy(builder.nodes, tree.nodes);
+			std::ranges::copy(builder.leaves, tree.leaves);
+			std::ranges::copy(builder.light_indices, tree.lightIndices);
+
+			ZONETOOL_INFO("gfxworld \"%s\": light tree has %zu lights, %u nodes, %u leaves, %u indices", asset->name, lights.size(),
+				tree.nodeCount, tree.leafCount, tree.lightIndexCount);
+		}
+
+		void convert_ies_profiles(const GfxWorld* asset, const ComWorld* com_world, target::GfxWorld* result, utils::memory::allocator& allocator)
+		{
+			auto& ies = result->iesProfiles;
+			ies.lookupImage = image_reference(asset->draw.iesLookupTexture, allocator); // 0x4bad541
+
+			const auto defs = comworld::ies_light_defs(com_world);
+			ies.profileCount = static_cast<unsigned int>(defs.size());
+			ies.profiles = allocator.allocate_array<target::GfxIesProfile>(defs.size());
+			for (auto i = 0u; i < defs.size(); i++)
+			{
+				ies.profiles[i].firstPixel = defs[i]->firstPixel;
+				ies.profiles[i].unknown4 = 256;
+				ies.profiles[i].coordOffset = defs[i]->coordOffset;
+				ies.profiles[i].coordScale = defs[i]->coordScale;
+			}
 		}
 
 		void warn_dropped_data(const GfxWorld* asset)
@@ -1026,6 +1233,7 @@ namespace zonetool::iw8::converter::iw9
 	{
 		target::GfxWorld* convert(const GfxWorld* asset, utils::memory::allocator& allocator)
 		{
+			const auto* com_world = static_cast<ComWorld*>(db_find_asset(ASSET_TYPE_COMWORLD, asset->name));
 			const auto result = allocator.allocate<target::GfxWorld>();
 			result->name = target::xhash_named(map_name(asset->name));
 			result->baseName = asset->baseName;
@@ -1040,11 +1248,11 @@ namespace zonetool::iw8::converter::iw9
 			result->unknown1998 = copied_bytes(&asset->outdoorLookupMatrix[0][0], 16, allocator);
 
 			convert_reflection_probes(asset, result, allocator);
-			result->unknown1A38.unknown0 = image_reference(asset->draw.iesLookupTexture, allocator); // 0x4bad541
+			convert_ies_profiles(asset, com_world, result, allocator);
 			convert_heightfields(asset, result, allocator);
 			convert_voxel_trees(asset, result, allocator);
 			convert_dpvs(asset, result, allocator);
-			convert_light_tree(asset, result, allocator);
+			convert_light_tree(asset, com_world, result, allocator);
 			convert_umbra(asset, result, allocator);
 			convert_transient_zones(asset, result, allocator);
 			convert_lightmap_binding(asset, result, allocator);

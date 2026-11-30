@@ -271,16 +271,16 @@ namespace zonetool::iw9
 		template <typename Walk>
 		void walk_effects(Walk& walk, MapEntsEffects& effects)
 		{
-			if (const auto records = walk.array(effects.unknown8, effects.unknown0, 7))
+			if (const auto records = walk.array(effects.oneshotEffects, effects.oneshotEffectCount, 7))
 			{
-				for (auto i = 0u; i < effects.unknown0; i++)
+				for (auto i = 0u; i < effects.oneshotEffectCount; i++)
 				{
 					walk_sound_list(walk, records[i].sounds);
 					walk.asset(ASSET_TYPE_VFX, records[i].vfx);
 				}
 			}
 
-			walk_spatial_tree(walk, effects.unknown10);
+			walk_spatial_tree(walk, effects.oneshotEffectsTree);
 			walk.array(effects.unknown20, effects.unknown18, 3);
 
 			if (const auto records = walk.array(effects.unknown30, effects.unknown28, 7))

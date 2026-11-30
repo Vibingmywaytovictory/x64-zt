@@ -18,7 +18,9 @@ namespace zonetool::iw8::converter::iw9::scriptable
 			std::map<int, unsigned int> dropped_events;
 			unsigned int dropped_health_filters;
 			unsigned int dropped_weapons;
+			unsigned int dropped_explosion_weapons;
 			unsigned int dropped_hold_durations;
+			unsigned short client_stream_size;
 			utils::memory::allocator& allocator;
 		};
 
@@ -42,6 +44,19 @@ namespace zonetool::iw8::converter::iw9::scriptable
 			}
 
 			return hash;
+		}
+
+		target::XAnimParts* xanim_reference(const XAnimParts* asset, utils::memory::allocator& allocator)
+		{
+			if (!asset)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::XAnimParts>();
+			result->name = target::xhash_named(asset->name);
+			result->debugName = asset->name;
+			return result;
 		}
 
 		target::ParticleSystemDef* vfx_reference(const FxCombinedDef& effect, utils::memory::allocator& allocator)
@@ -97,10 +112,26 @@ namespace zonetool::iw8::converter::iw9::scriptable
 				return target::SCRIPTABLE_EVENT_SCRIPT;
 			case Scriptable_EventType_Model:
 				return target::SCRIPTABLE_EVENT_MODEL;
+			case Scriptable_EventType_Collision:
+				return target::SCRIPTABLE_EVENT_COLLISION;
+			case Scriptable_EventType_Animation:
+				return target::SCRIPTABLE_EVENT_ANIMATION;
+			case Scriptable_EventType_HideShowBone:
+				return target::SCRIPTABLE_EVENT_HIDE_SHOW_BONE;
+			case Scriptable_EventType_SpawnDynent:
+				return target::SCRIPTABLE_EVENT_SPAWN_DYNENT;
 			case Scriptable_EventType_PFX:
 				return target::SCRIPTABLE_EVENT_PFX;
 			case Scriptable_EventType_Sound:
 				return target::SCRIPTABLE_EVENT_SOUND;
+			case Scriptable_EventType_Explosion:
+				return target::SCRIPTABLE_EVENT_EXPLOSION;
+			case Scriptable_EventType_Light:
+				return target::SCRIPTABLE_EVENT_LIGHT;
+			case Scriptable_EventType_Screenshake:
+				return target::SCRIPTABLE_EVENT_SCREENSHAKE;
+			case Scriptable_EventType_PartDamage:
+				return target::SCRIPTABLE_EVENT_PART_DAMAGE;
 			case Scriptable_EventType_ApplyForce:
 				return target::SCRIPTABLE_EVENT_APPLY_FORCE;
 			case Scriptable_EventType_ApplyAngularForce:
@@ -188,6 +219,80 @@ namespace zonetool::iw8::converter::iw9::scriptable
 				result.activatePhysics = data.activatePhysics;
 				break;
 			}
+			case Scriptable_EventType_Collision:
+			{
+				const auto& data = event.data.collision;
+				auto& result = converted.data.collision;
+				result.aiObstacle = data.aiObstacle;
+				result.neverMoves = data.neverMoves;
+				result.canPush = data.canPush;
+				result.canTouch = data.canTouch;
+				result.destroyOnExit = data.destroyOnExit;
+				const auto has_collmap = data.collmapName && *data.collmapName;
+				result.collmapName = has_collmap ? data.collmapName : "";
+				result.clipmapCModelIndex = has_collmap ? data.clipmapCModelIndex : -1;
+				result.model = xmodel::reference(data.model, allocator);
+				break;
+			}
+			case Scriptable_EventType_Animation:
+			{
+				const auto& data = event.data.animation;
+				auto& result = converted.data.animation;
+				result.animation = xanim_reference(data.animation, allocator);
+				result.stateful = data.stateful;
+				result.overrideAnimation = data.overrideAnimation;
+				result.pauseOnExit = data.pauseOnExit;
+				result.clientOnlyInMP = data.clientOnlyInMP;
+				result.startTimeMin = data.startTimeMin;
+				result.startTimeMax = data.startTimeMax;
+				result.startTimeNormalized = data.startTimeNormalized;
+				result.playbackRateMin = data.playbackRateMin;
+				result.playbackRateMax = data.playbackRateMax;
+				result.blendTime = data.blendTime;
+				result.eventsAtEnd = convert_events(data.eventsAtEnd, data.eventAtEndCount, result.eventAtEndCount, context);
+				result.eventStreamBufferOffsetClient = data.eventStreamBufferOffsetClient;
+				result.eventStreamBufferOffsetServer = data.eventStreamBufferOffsetServer;
+				break;
+			}
+			case Scriptable_EventType_HideShowBone:
+			{
+				const auto& data = event.data.hideShowBone;
+				auto& result = converted.data.hideShowBone;
+				result.tagName = data.tagName;
+				result.scrTagName = data.scrTagName;
+				result.unknown18 = "";
+				result.hide = data.hide;
+				result.allowMissingTag = data.allowMissingTag;
+				result.hideShowChildren = data.hideShowChildren;
+				result.unknown28 = -1.0f;
+				break;
+			}
+			case Scriptable_EventType_SpawnDynent:
+			{
+				const auto& data = event.data.spawnDynent;
+				auto& result = converted.data.spawnDynent;
+				result.stateful = data.stateful;
+				result.model = xmodel::reference(data.model, allocator);
+				result.tagName = data.tagName ? data.tagName : "";
+				result.scrTagName = data.scrTagName;
+				result.unknown30 = "";
+				result.allowCauseVelocity = data.allowCauseVelocity;
+				result.allowNearestVehicleVelocity = data.allowNearestVehicleVelocity;
+				result.worldSpaceLinVel = data.worldSpaceLinVel;
+				result.worldSpaceAngVel = data.worldSpaceAngVel;
+				result.randomRangeLinVel = data.randomRangeLinVel;
+				result.randomRangeAngVel = data.randomRangeAngVel;
+				std::memcpy(result.launchLinVel, data.launchLinVel, sizeof(vec3_t));
+				std::memcpy(result.launchAngVel, data.launchAngVel, sizeof(vec3_t));
+				std::memcpy(result.launchLinVel2, data.launchLinVel2, sizeof(vec3_t));
+				std::memcpy(result.launchAngVel2, data.launchAngVel2, sizeof(vec3_t));
+				result.eventStreamBufferOffsetClient = data.eventStreamBufferOffsetClient;
+				result.allowMissingTag = data.allowMissingTag;
+				result.useRootOnMissingTag = data.useRootOnMissingTag;
+				result.effectAlias = data.effectAlias ? data.effectAlias : "";
+				result.effectDef.particleSystemDef = vfx_reference(data.effectDef, allocator);
+				break;
+			}
 			case Scriptable_EventType_PFX:
 			{
 				const auto& data = event.data.particleFX;
@@ -226,6 +331,88 @@ namespace zonetool::iw8::converter::iw9::scriptable
 				result.groundTraceLength = data.groundTraceLength;
 				result.scrTagName = data.scrTagName;
 				result.soundAliasHash = sound_alias_hash(data.soundAlias);
+				break;
+			}
+			case Scriptable_EventType_Explosion:
+			{
+				const auto& data = event.data.explosion;
+				auto& result = converted.data.explosion;
+				result.tagName = data.tagName ? data.tagName : "";
+				result.scrTagName = data.scrTagName;
+				result.radius = data.radius;
+				result.unknown24 = -1.0f;
+				result.dmgOuter = data.dmgOuter;
+				result.unknown2C = -1.0f;
+				result.dmgInner = data.dmgInner;
+				result.unknown34 = -1.0f;
+				result.unknown39 = true;
+				result.unknown3A = true;
+				result.allowMissingTag = data.allowMissingTag;
+				result.useRootOnMissingTag = data.useRootOnMissingTag;
+				context.dropped_explosion_weapons += data.weapon != nullptr;
+				break;
+			}
+			case Scriptable_EventType_Light:
+			{
+				const auto& data = event.data.light;
+				auto& result = converted.data.light;
+				result.intensityScaleMin = data.intensityScaleMin;
+				result.intensityScaleMax = data.intensityScaleMax;
+				result.radiusMin = data.radiusMin;
+				result.radiusMax = data.radiusMax;
+				result.useColor = data.useColor;
+				std::memcpy(result.colorLinearSrgb, data.colorLinearSrgb, sizeof(vec4_t));
+				result.useStateTransitionTime = data.useStateTransitionTime;
+				result.transitionMin = data.transitionMin;
+				result.transitionMax = data.transitionMax;
+				result.eventStreamBufferOffsetClient = static_cast<unsigned short>((context.client_stream_size + 3) & ~3);
+				context.client_stream_size = static_cast<unsigned short>(result.eventStreamBufferOffsetClient + 0x38); // light record (0x3558660)
+				break;
+			}
+			case Scriptable_EventType_Screenshake:
+			{
+				const auto& data = event.data.screenshake;
+				auto& result = converted.data.screenshake;
+				result.stateful = data.stateful;
+				result.isEarthquake = data.isEarthquake;
+				result.isScreenShake = data.isScreenShake;
+				result.tagName = data.tagName ? data.tagName : "";
+				result.scrTagName = data.scrTagName;
+				result.duration = data.duration;
+				result.durationFadeUp = data.durationFadeUp;
+				result.durationFadeDown = data.durationFadeDown;
+				result.radius = data.radius;
+				result.scaleEarthquake = data.scaleEarthquake;
+				result.scalePitch = data.scalePitch;
+				result.scaleYaw = data.scaleYaw;
+				result.scaleRoll = data.scaleRoll;
+				result.frequencyPitch = data.frequencyPitch;
+				result.frequencyYaw = data.frequencyYaw;
+				result.frequencyRoll = data.frequencyRoll;
+				result.allowMissingTag = data.allowMissingTag;
+				result.useRootOnMissingTag = data.useRootOnMissingTag;
+				break;
+			}
+			case Scriptable_EventType_PartDamage:
+			{
+				const auto& data = event.data.partDamage;
+				auto& result = converted.data.partDamage;
+				const auto* part = data.part;
+				if (!part && data.partReference.flatId < context.flat_parts.size())
+				{
+					part = context.flat_parts[data.partReference.flatId];
+				}
+
+				if (part)
+				{
+					result.partReference = (target::xhash(part->name).value & ~0xFFull) | (part->flatId & 0xFF);
+				}
+				result.amount = data.amount;
+				result.destroy = data.destroy;
+				result.amountDoT = data.amountDoT;
+				result.intervalDoT = data.intervalDoT;
+				result.eventStreamBufferOffsetServer = data.eventStreamBufferOffsetServer;
+				result.eventStreamBufferOffsetClient = data.eventStreamBufferOffsetClient;
 				break;
 			}
 			case Scriptable_EventType_ApplyForce:
@@ -521,6 +708,11 @@ namespace zonetool::iw8::converter::iw9::scriptable
 				ZONETOOL_WARNING("scriptable \"%s\": %u health state weapons are dropped", name, context.dropped_weapons);
 			}
 
+			if (context.dropped_explosion_weapons)
+			{
+				ZONETOOL_WARNING("scriptable \"%s\": %u explosion event weapons are dropped", name, context.dropped_explosion_weapons);
+			}
+
 			if (context.dropped_health_filters)
 			{
 				ZONETOOL_WARNING("scriptable \"%s\": %u health states lose their damage cause, attacker and team filters", name, context.dropped_health_filters);
@@ -536,6 +728,7 @@ namespace zonetool::iw8::converter::iw9::scriptable
 	target::ScriptableDef* convert(const ScriptableDef* asset, utils::memory::allocator& allocator)
 	{
 		convert_context context{.asset = asset, .allocator = allocator};
+		context.client_stream_size = asset->eventStreamSizeRequiredClient;
 
 		const auto converted = allocator.allocate<target::ScriptableDef>();
 		converted->name = target::xhash_named(asset->name);
@@ -553,7 +746,7 @@ namespace zonetool::iw8::converter::iw9::scriptable
 		converted->unknown49 = converted->serverControlledPartCount;
 		converted->maxNumDynEntPartsBase = asset->maxNumDynEntPartsBase;
 		converted->eventStreamSizeRequiredServer = asset->eventStreamSizeRequiredServer; // TODO: re-verify, stock doors 44 against 32
-		converted->eventStreamSizeRequiredClient = asset->eventStreamSizeRequiredClient;
+		converted->eventStreamSizeRequiredClient = context.client_stream_size;
 		converted->usablePartCount = static_cast<unsigned char>(asset->usablePartCount);
 		converted->ffMemCost = asset->ffMemCost; // TODO: re-verify
 		converted->animationTreeName = asset->animationTreeName;

@@ -4,6 +4,7 @@
 #include "mapents.hpp"
 #include "scriptable.hpp"
 #include "havok.hpp"
+#include "xmodel.hpp"
 
 #include <xsk/gsc/engine/iw8.hpp>
 
@@ -480,12 +481,12 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 
 			auto dropped_sounds = 0u;
-			effects.unknown0 = source.oneshotEffectCount;
-			effects.unknown8 = allocator.allocate_array<target::MapEntsEffectRecord40>(source.oneshotEffectCount);
+			effects.oneshotEffectCount = source.oneshotEffectCount;
+			effects.oneshotEffects = allocator.allocate_array<target::MapEntsEffectRecord40>(source.oneshotEffectCount);
 			for (auto i = 0u; i < source.oneshotEffectCount; i++)
 			{
 				const auto& oneshot = source.oneshotEffects[i];
-				auto& record = effects.unknown8[i];
+				auto& record = effects.oneshotEffects[i];
 				std::memcpy(record.origin, oneshot.origin, sizeof(vec3_t));
 				std::memcpy(record.angles, oneshot.angles, sizeof(vec3_t));
 				record.radius = oneshot.radius;
@@ -512,6 +513,12 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 		}
 
+		bool has_loaded_def(const ScriptableInstance& instance)
+		{
+			const auto* def = instance.initialDef;
+			return def && def->name && def->parts;
+		}
+
 		void convert_scriptables(const MapEnts* asset, target::MapEntsUnknown3C0& converted, utils::memory::allocator& allocator)
 		{
 			const auto& source = asset->scriptableMapEnts;
@@ -531,7 +538,7 @@ namespace zonetool::iw8::converter::iw9::mapents
 			{
 				const auto& instance = source.mapInstances[i];
 				const auto* def = instance.initialDef;
-				if (!def || !def->name || !def->parts)
+				if (!has_loaded_def(instance))
 				{
 					dropped++;
 					continue;
@@ -571,6 +578,248 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 		}
 
+		std::vector<unsigned int> converted_instance_indices(const MapEnts* asset)
+		{
+			const auto& source = asset->scriptableMapEnts;
+			std::vector<unsigned int> indices(source.mapInstances ? source.mapInstanceCount : 0, 0xFFFFFFFF);
+			auto next = 0u;
+			for (auto i = 0u; i < indices.size(); i++)
+			{
+				if (has_loaded_def(source.mapInstances[i]))
+				{
+					indices[i] = next++;
+				}
+			}
+
+			return indices;
+		}
+
+		unsigned short dyn_entity_list_id(const DynEntityList* list) // 0x2D27510
+		{
+			return static_cast<unsigned short>(list->index[0] | list->index[1] << 8);
+		}
+
+		std::vector<const DynEntityList*> find_dyn_entity_lists(const MapEnts* asset)
+		{
+			std::vector<const DynEntityList*> lists;
+			for (auto i = 0u; asset->dynEntListIds && i < asset->dynEntityListsCount; i++)
+			{
+				const DynEntityList* found = nullptr;
+				db_enum_assets(ASSET_TYPE_DYN_ENTITY_LIST, [&](void* header)
+				{
+					const auto list = static_cast<const DynEntityList*>(header);
+					if (!found && dyn_entity_list_id(list) == asset->dynEntListIds[i])
+					{
+						found = list;
+					}
+				});
+
+				if (!found)
+				{
+					ZONETOOL_WARNING("mapents \"%s\": dynent list %u is not loaded", asset->name, asset->dynEntListIds[i]);
+					continue;
+				}
+
+				lists.emplace_back(found);
+			}
+
+			return lists;
+		}
+
+		void convert_dyn_entity_header(const MapEnts* asset, target::MapEnts& converted, utils::memory::allocator& allocator)
+		{
+			std::memcpy(converted.dynEntCount, asset->dynEntCount, sizeof(converted.dynEntCount));
+			converted.dynEntCountTotal = asset->dynEntCountTotal;
+			std::memcpy(converted.dynEntPhysicsSetupHead, asset->dynEntPhysicsSetupHead, sizeof(converted.dynEntPhysicsSetupHead));
+			std::memcpy(converted.dynEntPhysicsSetupTail, asset->dynEntPhysicsSetupTail, sizeof(converted.dynEntPhysicsSetupTail));
+			std::memcpy(converted.dynEntNoSpatialCount, asset->dynEntNoSpatialCount, sizeof(converted.dynEntNoSpatialCount));
+			converted.dynEntMaxClientHistoryCount = asset->dynEntMaxClientHistoryCount;
+
+			if (asset->dynEntListIds && asset->dynEntityListsCount)
+			{
+				converted.dynEntityListsCount = asset->dynEntityListsCount;
+				converted.dynEntListIds = allocator.allocate_array<target::DynEntityListId>(asset->dynEntityListsCount);
+				for (auto i = 0u; i < asset->dynEntityListsCount; i++)
+				{
+					converted.dynEntListIds[i] = static_cast<target::DynEntityListId>(asset->dynEntListIds[i]);
+				}
+			}
+
+			for (const auto* list : find_dyn_entity_lists(asset))
+			{
+				for (auto basis = 0u; basis < std::size(list->dynEntDefList); basis++)
+				{
+					for (auto i = 0u; list->dynEntDefList[basis] && i < list->dynEntCount[basis]; i++)
+					{
+						const auto parts = static_cast<unsigned char>(list->dynEntDefList[basis][i].scriptableMaxPartCount);
+						if (parts)
+						{
+							converted.dynEntPosePartCounts[parts - 1]++; // stock 539 of 539
+						}
+					}
+				}
+			}
+		}
+
+		std::optional<target::DynEntityType> convert_dyn_entity_type(const DynEntityType type)
+		{
+			switch (type)
+			{
+			case DYNENT_TYPE_CLUTTER:
+				return target::DYNENT_TYPE_CLUTTER;
+			case DYNENT_TYPE_SCRIPTABLEINST:
+				return target::DYNENT_TYPE_SCRIPTABLEINST;
+			case DYNENT_TYPE_SCRIPTABLEPHYSICS:
+				return target::DYNENT_TYPE_SCRIPTABLEPHYSICS; // 0x4A4800F
+			default:
+				return {};
+			}
+		}
+
+		std::optional<unsigned char> convert_dyn_entity_priority(const unsigned char priority)
+		{
+			switch (priority)
+			{
+			case 0:
+			case 0xFF:
+				return priority;
+			case 3:
+				return 4; // TODO: re-verify, stock 181 of 181
+			case 4:
+				return 5; // 0x4A33C08
+			default:
+				return {};
+			}
+		}
+
+		template <typename T, typename S>
+		T* copy_array(const S* source, const unsigned int count, utils::memory::allocator& allocator)
+		{
+			static_assert(sizeof(T) == sizeof(S));
+			if (!source || !count)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate_array<T>(count);
+			std::memcpy(result, source, sizeof(T) * count);
+			return result;
+		}
+
+		target::SpatialPartition_TransientPopulation* convert_transient_population(const SpatialPartition_TransientPopulation* source,
+			utils::memory::allocator& allocator)
+		{
+			if (!source)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::SpatialPartition_TransientPopulation>();
+			result->partitionCount = source->partitionCount;
+			result->currentPopulation = source->currentPopulation;
+			result->buckets = copy_array<target::SpatialPartition_Population_Node>(source->buckets, source->partitionCount, allocator);
+			result->bucketTails = copy_array<target::SpatialPartition_Population_Node>(source->bucketTails, source->partitionCount, allocator);
+			result->partitionIds = copy_array<unsigned int>(source->partitionIds, source->partitionCount, allocator);
+			return result;
+		}
+
+		bool convert_dyn_entity_def(const DynEntityDef& source, target::DynEntityDef& result, const std::vector<unsigned int>& instance_indices,
+			utils::memory::allocator& allocator)
+		{
+			static_assert(sizeof(result.initialPose) == sizeof(source.initialPose));
+
+			result.baseModel = xmodel::reference(source.baseModel, allocator);
+			if (source.linkTo)
+			{
+				result.linkTo = allocator.allocate<target::ClientEntityLinkToDef>();
+				result.linkTo->anchorIndex = source.linkTo->anchorIndex;
+				std::memcpy(result.linkTo->originOffset, source.linkTo->originOffset, sizeof(vec3_t));
+				std::memcpy(result.linkTo->angleOffset, source.linkTo->angleOffset, sizeof(vec3_t));
+			}
+
+			std::memcpy(&result.initialPose, &source.initialPose, sizeof(result.initialPose));
+			result.spatialNode.spatialNodeNext = source.spatialNode.spatialNodeNext;
+			result.clientActiveMask = source.clientActiveMask;
+			result.basis = source.basis;
+
+			const auto type = convert_dyn_entity_type(source.type);
+			const auto priority = convert_dyn_entity_priority(source.priority);
+			result.type = type.value_or(target::DYNENT_TYPE_INVALID);
+			result.priority = priority.value_or(0);
+
+			result.spatialPartitionIndex = source.spatialPartitionIndex;
+			std::memcpy(result.clientId, source.clientId, sizeof(result.clientId));
+			result.scriptableMapIndex = source.scriptableMapIndex;
+			auto instance_found = true;
+			const auto scriptable = source.type == DYNENT_TYPE_SCRIPTABLEINST || source.type == DYNENT_TYPE_SCRIPTABLEPHYSICS;
+			if (scriptable && source.scriptableMapIndex < instance_indices.size())
+			{
+				const auto index = instance_indices[source.scriptableMapIndex];
+				instance_found = index != 0xFFFFFFFF;
+				result.scriptableMapIndex = instance_found ? index : source.scriptableMapIndex;
+			}
+
+			std::memcpy(result.dynEntityListId, source.dynEntityListId, sizeof(result.dynEntityListId));
+			result.brushModel = source.brushModel;
+			result.scriptableSubIndex = source.scriptableSubIndex;
+			result.transientIndexStored = source.transientIndexStored;
+			result.scriptableMaxPartCount = source.scriptableMaxPartCount;
+			result.spawnActive = source.spawnActive;
+			result.noPhysics = source.noPhysics;
+			result.distantShadows = source.distantShadows;
+			result.noSpotShadows = source.noSpotShadows;
+			result.collisionFlags = source.collisionFlags;
+			result.isTransient = source.isTransient;
+			result.transientZoneLoaded = source.transientZoneLoaded;
+			return type && priority && instance_found;
+		}
+
+		target::DynEntityList* convert_dyn_entity_list(const DynEntityList* list, const std::vector<unsigned int>& instance_indices,
+			utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate<target::DynEntityList>();
+			result->name = target::xhash_named(list->name);
+			std::memcpy(result->index, list->index, sizeof(result->index));
+			result->dynEntCountTotal = list->dynEntCountTotal;
+			result->dynEntNoSpatialList.spatialNodeNext = list->dynEntNoSpatialList.spatialNodeNext;
+			result->dynEntNoSpatialListTail.spatialNodeNext = list->dynEntNoSpatialListTail.spatialNodeNext;
+
+			auto lossy = 0u;
+			for (auto basis = 0u; basis < std::size(list->dynEntDefList); basis++)
+			{
+				result->dynEntSpatialPopulation[basis] = convert_transient_population(list->dynEntSpatialPopulation[basis], allocator);
+				if (!list->dynEntDefList[basis] || !list->dynEntCount[basis])
+				{
+					continue;
+				}
+
+				result->dynEntCount[basis] = list->dynEntCount[basis];
+				result->dynEntDefList[basis] = allocator.allocate_array<target::DynEntityDef>(list->dynEntCount[basis]);
+				for (auto i = 0u; i < list->dynEntCount[basis]; i++)
+				{
+					lossy += convert_dyn_entity_def(list->dynEntDefList[basis][i], result->dynEntDefList[basis][i], instance_indices, allocator) ? 0 : 1;
+				}
+			}
+
+			if (lossy)
+			{
+				ZONETOOL_WARNING("dynentitylist \"%s\": %u dynents have an unknown type, an unknown priority or a dropped scriptable instance", list->name, lossy);
+			}
+
+			return result;
+		}
+
+		void dump_dyn_entity_lists(const MapEnts* asset)
+		{
+			utils::memory::allocator allocator;
+			const auto instance_indices = converted_instance_indices(asset);
+			for (const auto* list : find_dyn_entity_lists(asset))
+			{
+				zonetool::iw9::dyn_entity_list::dump(convert_dyn_entity_list(list, instance_indices, allocator));
+				add_csv_row("dynentitylist", list->name);
+			}
+		}
+
 		void warn_dropped(const MapEnts* asset)
 		{
 			const auto& effects = asset->clientSideEffects;
@@ -589,11 +838,6 @@ namespace zonetool::iw8::converter::iw9::mapents
 			{
 				ZONETOOL_WARNING("mapents \"%s\": %u client models are dropped", asset->name, asset->numClientModels);
 			}
-
-			if (asset->dynEntityListsCount)
-			{
-				ZONETOOL_WARNING("mapents \"%s\": %u dynent lists are dropped", asset->name, asset->dynEntityListsCount);
-			}
 		}
 	}
 
@@ -611,10 +855,11 @@ namespace zonetool::iw8::converter::iw9::mapents
 		convert_cmodels(asset, *converted, allocator);
 		convert_edge_lists(asset, *converted, allocator);
 		convert_dynent_spatial(asset, *converted, allocator);
+		convert_dyn_entity_header(asset, *converted, allocator);
 		convert_havok_shapes(asset, *converted, allocator);
 		convert_oneshot_effects(asset, converted->effects, allocator);
 		convert_scriptables(asset, converted->unknown3C0, allocator);
-		converted->effectCount = converted->effects.unknown0; // client effects gate (0x298ec82)
+		converted->effectCount = converted->effects.oneshotEffectCount; // client effects gate (0x298ec82)
 		std::memset(converted->unknown388, 0xFF, 4);
 		warn_dropped(asset);
 		return converted;
@@ -626,5 +871,6 @@ namespace zonetool::iw8::converter::iw9::mapents
 		const auto converted = convert(asset, allocator);
 		zonetool::iw9::map_ents::dump(converted);
 		add_csv_row("map_ents", map_name(asset->name));
+		dump_dyn_entity_lists(asset);
 	}
 }

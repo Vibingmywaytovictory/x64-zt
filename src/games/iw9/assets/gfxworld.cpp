@@ -263,11 +263,11 @@ namespace zonetool::iw9
 		}
 
 		template <typename Walk>
-		void walk_unknown_2330(Walk& walk, GfxWorldUnknown2330& data)
+		void walk_light_tree(Walk& walk, GfxWorldLightTree& tree)
 		{
-			walk_bytes(walk, data.unknown20, 8 * data.unknown0, 3);
-			walk_bytes(walk, data.unknown28, 4 * data.unknown2, 63);
-			walk_bytes(walk, data.unknown30, 2 * data.unknown4, 1);
+			walk_bytes(walk, tree.nodes, 8 * tree.nodeCount, 3);
+			walk_bytes(walk, tree.leaves, 4 * tree.leafCount, 63);
+			walk_bytes(walk, tree.lightIndices, 2 * tree.lightIndexCount, 1);
 		}
 
 		template <typename Walk>
@@ -372,7 +372,7 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_IMAGE, data.unknown30.unknown20);
 			walk_bytes(walk, data.unknown60, 0x10 * data.unknown58, 3);
 			walk_bytes(walk, data.unknown68, 0x3C * data.unknown58, 3);
-			walk_unknown_2330(walk, data.unknown78);
+			walk_light_tree(walk, data.unknown78);
 		}
 
 		template <typename Walk>
@@ -448,8 +448,8 @@ namespace zonetool::iw9
 			walk_bytes(walk, asset.unknown1998, 0x40 * asset.unknown1990, 63);
 			walk_reflection_probes(walk, asset.reflectionProbes);
 
-			walk.asset(ASSET_TYPE_IMAGE, asset.unknown1A38.unknown0);
-			walk_bytes(walk, asset.unknown1A38.unknown18, 0x10 * asset.unknown1A38.unknown10, 3);
+			walk.asset(ASSET_TYPE_IMAGE, asset.iesProfiles.lookupImage);
+			walk_bytes(walk, asset.iesProfiles.profiles, 0x10 * asset.iesProfiles.profileCount, 3);
 
 			walk_unknown_1a60(walk, asset);
 			walk_dpvs(walk, asset.dpvs);
@@ -466,7 +466,7 @@ namespace zonetool::iw9
 				}
 			}
 
-			walk_unknown_2330(walk, asset.unknown2330);
+			walk_light_tree(walk, asset.lightTree);
 			walk_umbra(walk, asset.umbra);
 			walk_unknown_23a0(walk, asset.unknown23A0);
 			walk_unknown_2408(walk, asset.unknown2408);

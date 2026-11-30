@@ -18,20 +18,20 @@ namespace zonetool::iw9
 		}
 
 		template <typename Walk>
-		void walk_unknown70(Walk& walk, ComWorldUnknown70& data)
+		void walk_light_meshes(Walk& walk, ComLightMeshes& meshes)
 		{
-			walk.array(data.unknown10, data.count, 3);
-			walk.array(data.unknown18, data.count, 3);
-			walk.array(data.unknown20, data.count, 1);
-			walk.array(data.unknown28, data.count, 1);
-			walk.array(data.unknown30, data.count, 3);
-			walk.array(data.unknown38, data.count, 3);
-			walk.array(data.unknown40, data.count, 3);
-			walk.array(data.unknown48, data.count, 1);
-			walk.array(data.unknown50, data.count, 1);
-			walk.array(data.unknown58, data.count, 3);
-			walk.array(data.unknown60, data.unknown60Count, 1);
-			walk.array(data.unknown68, data.unknown68Count, 7);
+			walk.array(meshes.frustumIndexOffsets, meshes.lightCount, 3);
+			walk.array(meshes.frustumVertexOffsets, meshes.lightCount, 3);
+			walk.array(meshes.frustumIndexCounts, meshes.lightCount, 1);
+			walk.array(meshes.frustumVertexCounts, meshes.lightCount, 1);
+			walk.array(meshes.frustumBounds, meshes.lightCount, 3);
+			walk.array(meshes.volumeIndexOffsets, meshes.lightCount, 3);
+			walk.array(meshes.volumeVertexOffsets, meshes.lightCount, 3);
+			walk.array(meshes.volumeIndexCounts, meshes.lightCount, 1);
+			walk.array(meshes.volumeVertexCounts, meshes.lightCount, 1);
+			walk.array(meshes.volumeBounds, meshes.lightCount, 3);
+			walk.array(meshes.indices, meshes.indexCount, 1);
+			walk.array(meshes.vertices, meshes.vertexCount, 7);
 		}
 
 		template <typename Walk>
@@ -40,20 +40,20 @@ namespace zonetool::iw9
 			walk_snd_asset_data(walk, asset.unknown30);
 			walk_snd_stream_assets(walk, asset.unknown40);
 			walk_primary_lights(walk, asset.primaryLights, asset.primaryLightCount);
-			if (const auto unknown = walk.array(asset.unknown78, asset.primaryLightCount, 7))
+			if (const auto frustums = walk.array(asset.lightViewFrustums, asset.primaryLightCount, 7))
 			{
 				for (auto i = 0u; i < asset.primaryLightCount; i++)
 				{
-					walk.array(unknown[i].unknown8, unknown[i].unknown8Count, 3);
-					walk.array(unknown[i].unknown10, unknown[i].unknown10Count, 0);
-					walk.array(unknown[i].unknown18, unknown[i].unknown18Count, 3);
+					walk.array(frustums[i].planes, frustums[i].planeCount, 3);
+					walk.array(frustums[i].indices, frustums[i].indexCount, 0);
+					walk.array(frustums[i].vertices, frustums[i].vertexCount, 3);
 				}
 			}
 
-			walk_unknown70(walk, asset.unknown80);
+			walk_light_meshes(walk, asset.lightMeshes);
 			walk_primary_lights(walk, asset.unknownF0, asset.primaryLightCount);
-			walk.array(asset.unknownF8, asset.primaryLightCount, 1);
-			walk.array(asset.unknown110, (asset.unknown68BitCount + 31) >> 5, 3);
+			walk.array(asset.primaryLightIndices, asset.primaryLightCount, 1);
+			walk.array(asset.lightTreeBits, (asset.totalPrimaryLightCount + 31) >> 5, 3);
 			walk.array(asset.transientTable, asset.transientTableSize, 1);
 			walk.string(asset.changeListInfo.userName);
 			walk.string(asset.unknown148);

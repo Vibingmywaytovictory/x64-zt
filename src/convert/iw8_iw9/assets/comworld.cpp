@@ -26,27 +26,7 @@ namespace zonetool::iw8::converter::iw9::comworld
 			return last_sun;
 		}
 
-		std::vector<unsigned int> resident_lights(const ComWorld* asset, const unsigned int last_sun)
-		{
-			std::vector<unsigned int> lights;
-			for (auto i = 0u; i <= last_sun && i < asset->primaryLightCount; i++)
-			{
-				lights.emplace_back(i);
-			}
-
-			for (auto i = 0u; i < asset->scriptablePrimaryLightCount; i++)
-			{
-				const auto index = asset->firstScriptablePrimaryLight + i;
-				if (index > last_sun && index < asset->primaryLightCount)
-				{
-					lights.emplace_back(index);
-				}
-			}
-
-			return lights;
-		}
-
-		void convert_light(const ComPrimaryLight& source, target::ComPrimaryLight& light, unsigned int& lost_defs)
+		void convert_light(const ComPrimaryLight& source, target::ComPrimaryLight& light, target::GfxLightDef* def)
 		{
 			light.type = source.type;
 			light.canUseShadowMap = source.canUseShadowMap;
@@ -67,64 +47,150 @@ namespace zonetool::iw8::converter::iw9::comworld
 			light.cosHalfFovInner = source.cosHalfFovInner;
 			light.shadowNearPlaneBias = source.shadowNearPlaneBias;
 			light.cosHalfFovCollimation = source.cosHalfFovCollimation;
+			if (source.type == GFX_LIGHT_TYPE_SPOT || source.type == GFX_LIGHT_TYPE_OMNI)
+			{
+				light.unknown88 = 0.05f;
+				light.unknown8C = 0.2f;
+				light.unknown90 = 0.2f;
+				light.distanceFalloff = source.distanceFalloff;
+				light.fadeStartDistance = 50000.0f;
+				light.fadeLength = 50.0f;
+			}
+			else
+			{
+				light.distanceFalloff = 0.1f;
+			}
 			light.rotationLimit = source.rotationLimit;
 			light.translationLimit = source.translationLimit;
-			if (source.defName && *source.defName)
-			{
-				lost_defs++;
-			}
+			light.def = def;
+			light.filterStateIndex = 0xFF; // no state filter (0x1FEA6F0)
 		}
 
-		void convert_light_frustums(const GfxWorld* world, const std::vector<unsigned int>& lights, target::ComWorld& converted,
-			utils::memory::allocator& allocator)
+		void convert_light_frustums(const GfxWorld* world, target::ComWorld& converted, utils::memory::allocator& allocator)
 		{
-			static_assert(sizeof(target::ComEntry10) == sizeof(vec4_t));
-			static_assert(sizeof(target::ComEntryC) == sizeof(vec3_t));
-
-			converted.unknown78 = allocator.allocate_array<target::ComPrimaryLightUnknown20>(lights.size());
+			converted.lightViewFrustums = allocator.allocate_array<target::ComLightViewFrustum>(converted.primaryLightCount);
 			if (!world || !world->lightViewFrustums)
 			{
 				return;
 			}
 
-			for (auto i = 0u; i < lights.size(); i++)
+			for (auto i = 0u; i < converted.primaryLightCount && i < world->primaryLightCount; i++)
 			{
-				if (lights[i] >= world->primaryLightCount)
+				const auto& frustum = world->lightViewFrustums[i];
+				auto& result = converted.lightViewFrustums[i];
+				result.planeCount = frustum.planeCount;
+				result.indexCount = frustum.indexCount;
+				result.vertexCount = frustum.vertexCount;
+				result.planes = frustum.planes;
+				result.indices = frustum.indices;
+				result.vertices = frustum.vertices;
+			}
+		}
+
+		unsigned short quantize(const float value, const float mid, const float half)
+		{
+			if (half <= 0.0f)
+			{
+				return 0x7FFF;
+			}
+
+			const auto unit = std::clamp((value - mid) / half * 0.5f + 0.5f, 0.0f, 1.0f);
+			return static_cast<unsigned short>(std::lround(unit * 65535.0f));
+		}
+
+		void convert_light_meshes(const GfxWorld* world, target::ComWorld& converted, utils::memory::allocator& allocator)
+		{
+			const auto count = converted.primaryLightCount;
+			auto& meshes = converted.lightMeshes;
+			meshes.lightCount = count;
+			meshes.frustumIndexOffsets = allocator.allocate_array<unsigned int>(count);
+			meshes.frustumVertexOffsets = allocator.allocate_array<unsigned int>(count);
+			meshes.frustumIndexCounts = allocator.allocate_array<unsigned short>(count);
+			meshes.frustumVertexCounts = allocator.allocate_array<unsigned short>(count);
+			meshes.frustumBounds = allocator.allocate_array<target::Bounds>(count);
+			meshes.volumeIndexOffsets = allocator.allocate_array<unsigned int>(count);
+			meshes.volumeVertexOffsets = allocator.allocate_array<unsigned int>(count);
+			meshes.volumeIndexCounts = allocator.allocate_array<unsigned short>(count);
+			meshes.volumeVertexCounts = allocator.allocate_array<unsigned short>(count);
+			meshes.volumeBounds = allocator.allocate_array<target::Bounds>(count);
+
+			const auto* source = world ? &world->frustumLights : nullptr;
+			const auto source_count = source && source->indicesCounts && source->verticesCounts ? std::min(count, source->lightCount) : 0u;
+			meshes.indexCount = source_count ? source->totalIndicesCount : 0;
+			meshes.vertexCount = source_count ? source->totalVerticesCount : 0;
+			meshes.indices = allocator.allocate_array<unsigned short>(meshes.indexCount);
+			meshes.vertices = allocator.allocate_array<target::ComLightMeshVertex>(meshes.vertexCount);
+			if (meshes.indexCount)
+			{
+				std::memcpy(meshes.indices, source->indices, sizeof(unsigned short) * meshes.indexCount);
+			}
+
+			for (auto i = 0u; i < count; i++)
+			{
+				auto& bounds = meshes.frustumBounds[i];
+				bounds = light_mesh_bounds(world, i);
+				if (i >= source_count || !source->verticesCounts[i])
 				{
 					continue;
 				}
 
-				const auto& frustum = world->lightViewFrustums[lights[i]];
-				auto& result = converted.unknown78[i];
-				result.unknown8Count = frustum.planeCount;
-				result.unknown10Count = frustum.indexCount;
-				result.unknown18Count = frustum.vertexCount;
-				result.unknown8 = reinterpret_cast<target::ComEntry10*>(frustum.planes);
-				result.unknown10 = frustum.indices;
-				result.unknown18 = reinterpret_cast<target::ComEntryC*>(frustum.vertices);
+				meshes.frustumIndexOffsets[i] = source->indicesOffsets[i];
+				meshes.frustumVertexOffsets[i] = source->verticesOffsets[i];
+				meshes.frustumIndexCounts[i] = source->indicesCounts[i];
+				meshes.frustumVertexCounts[i] = source->verticesCounts[i];
+
+				const auto* vertices = reinterpret_cast<const vec4_t*>(source->vertices) + source->verticesOffsets[i];
+				for (auto j = 0u; j < source->verticesCounts[i]; j++)
+				{
+					auto& vertex = meshes.vertices[source->verticesOffsets[i] + j];
+					for (auto k = 0; k < 3; k++)
+					{
+						vertex.xyz[k] = quantize(vertices[j][k], bounds.midPoint[k], bounds.halfSize[k]);
+					}
+				}
 			}
+
+			std::copy_n(meshes.frustumIndexOffsets, count, meshes.volumeIndexOffsets);
+			std::copy_n(meshes.frustumVertexOffsets, count, meshes.volumeVertexOffsets);
+			std::copy_n(meshes.frustumIndexCounts, count, meshes.volumeIndexCounts);
+			std::copy_n(meshes.frustumVertexCounts, count, meshes.volumeVertexCounts);
+			std::copy_n(meshes.frustumBounds, count, meshes.volumeBounds);
 		}
 
-		void convert_light_meshes(const std::size_t count, target::ComWorldUnknown70& meshes, utils::memory::allocator& allocator)
+		target::GfxLightDef* convert_light_def(const GfxLightDef* asset, const int ies_index, utils::memory::allocator& allocator)
 		{
-			meshes.count = static_cast<unsigned int>(count);
-			meshes.unknown10 = allocator.allocate_array<unsigned int>(count);
-			meshes.unknown18 = allocator.allocate_array<unsigned int>(count);
-			meshes.unknown20 = allocator.allocate_array<unsigned short>(count);
-			meshes.unknown28 = allocator.allocate_array<unsigned short>(count);
-			meshes.unknown30 = allocator.allocate_array<target::ComEntry18>(count);
-			meshes.unknown38 = allocator.allocate_array<unsigned int>(count);
-			meshes.unknown40 = allocator.allocate_array<unsigned int>(count);
-			meshes.unknown48 = allocator.allocate_array<unsigned short>(count);
-			meshes.unknown50 = allocator.allocate_array<unsigned short>(count);
-			meshes.unknown58 = allocator.allocate_array<target::ComEntry18>(count);
+			const auto converted = allocator.allocate<target::GfxLightDef>();
+			converted->name = target::xhash_named(asset->name);
+			converted->iesProfile = ies_index >= 0 ? allocator.duplicate_string(utils::string::to_lower(asset->iesProfile)) : nullptr;
+			converted->iesIndex = ies_index;
+			return converted;
+		}
 
-			const float empty_bounds[6]{0.0f, 0.0f, 0.0f, -FLT_MAX, -FLT_MAX, -FLT_MAX};
-			for (auto i = 0u; i < count; i++)
+		std::unordered_map<std::string, target::GfxLightDef*> convert_light_defs(const ComWorld* asset, utils::memory::allocator& allocator)
+		{
+			std::unordered_map<std::string, target::GfxLightDef*> defs;
+			const auto ies_defs = ies_light_defs(asset);
+			for (auto i = 0u; i < asset->primaryLightCount; i++)
 			{
-				std::memcpy(&meshes.unknown30[i], empty_bounds, sizeof(empty_bounds));
-				std::memcpy(&meshes.unknown58[i], empty_bounds, sizeof(empty_bounds));
+				const auto* name = asset->primaryLights[i].defName;
+				if (!name || !*name || defs.contains(name))
+				{
+					continue;
+				}
+
+				const auto* def = static_cast<GfxLightDef*>(db_find_asset(ASSET_TYPE_LIGHT_DEF, name));
+				if (!def)
+				{
+					ZONETOOL_WARNING("comworld \"%s\": light def \"%s\" is not loaded", asset->name, name);
+					continue;
+				}
+
+				const auto ies = std::ranges::find(ies_defs, def);
+				const auto ies_index = ies == ies_defs.end() ? -1 : static_cast<int>(ies - ies_defs.begin());
+				defs[name] = convert_light_def(def, ies_index, allocator);
 			}
+
+			return defs;
 		}
 
 		void convert_umbra_gates(const ComWorld* asset, target::ComWorld& converted, utils::memory::allocator& allocator)
@@ -142,39 +208,106 @@ namespace zonetool::iw8::converter::iw9::comworld
 		}
 	}
 
+	std::vector<const GfxLightDef*> ies_light_defs(const ComWorld* asset)
+	{
+		std::vector<const GfxLightDef*> defs;
+		for (auto i = 0u; asset && i < asset->primaryLightCount; i++)
+		{
+			const auto* name = asset->primaryLights[i].defName;
+			const auto* def = name && *name ? static_cast<GfxLightDef*>(db_find_asset(ASSET_TYPE_LIGHT_DEF, name)) : nullptr;
+			if (def && def->iesProfile && *def->iesProfile && std::ranges::find(defs, def) == defs.end())
+			{
+				defs.emplace_back(def);
+			}
+		}
+
+		return defs;
+	}
+
+	zonetool::iw9::Bounds light_mesh_bounds(const GfxWorld* world, const unsigned int light)
+	{
+		zonetool::iw9::Bounds bounds{};
+		bounds.halfSize[0] = bounds.halfSize[1] = bounds.halfSize[2] = -FLT_MAX;
+
+		const auto* source = world ? &world->frustumLights : nullptr;
+		if (!source || !source->verticesCounts || light >= source->lightCount || !source->verticesCounts[light])
+		{
+			return bounds;
+		}
+
+		vec3_t mins{FLT_MAX, FLT_MAX, FLT_MAX};
+		vec3_t maxs{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+		const auto* vertices = reinterpret_cast<const vec4_t*>(source->vertices) + source->verticesOffsets[light];
+		for (auto i = 0u; i < source->verticesCounts[light]; i++)
+		{
+			for (auto j = 0; j < 3; j++)
+			{
+				mins[j] = std::min(mins[j], vertices[i][j]);
+				maxs[j] = std::max(maxs[j], vertices[i][j]);
+			}
+		}
+
+		for (auto j = 0; j < 3; j++)
+		{
+			bounds.midPoint[j] = (mins[j] + maxs[j]) * 0.5f;
+			bounds.halfSize[j] = (maxs[j] - mins[j]) * 0.5f;
+		}
+
+		return bounds;
+	}
+
+	std::vector<unsigned int> light_tree_lights(const ComWorld* asset, const GfxWorld* world)
+	{
+		std::vector<unsigned int> lights;
+		const auto last_sun = last_sun_light(asset, world);
+		for (auto i = last_sun + 1; i < asset->primaryLightCount; i++)
+		{
+			if (light_mesh_bounds(world, i).halfSize[0] >= 0.0f)
+			{
+				lights.emplace_back(i);
+			}
+		}
+
+		return lights;
+	}
+
 	zonetool::iw9::ComWorld* convert(ComWorld* asset, utils::memory::allocator& allocator)
 	{
 		static_assert(sizeof(target::ComWorld::unknown8) == offsetof(ComWorld, primaryLightCount) - offsetof(ComWorld, isInUse));
 
 		const auto* world = static_cast<GfxWorld*>(db_find_asset(ASSET_TYPE_GFXWORLD, asset->name));
-		const auto last_sun = last_sun_light(asset, world);
-		const auto lights = resident_lights(asset, last_sun);
+		const auto defs = convert_light_defs(asset, allocator);
 
 		const auto converted = allocator.allocate<target::ComWorld>();
 		converted->name = target::xhash_named(map_name(asset->name));
 		std::memcpy(converted->unknown8, &asset->isInUse, sizeof(converted->unknown8));
 
-		converted->unknown68BitCount = asset->primaryLightCount;
-		converted->primaryLightCount = static_cast<unsigned int>(lights.size());
-		converted->primaryLights = allocator.allocate_array<target::ComPrimaryLight>(lights.size());
-		converted->unknownF0 = allocator.allocate_array<target::ComPrimaryLight>(lights.size());
-		converted->unknownF8 = allocator.allocate_array<unsigned short>(lights.size());
-
-		auto lost_defs = 0u;
-		for (auto i = 0u; i < lights.size(); i++)
+		converted->totalPrimaryLightCount = asset->primaryLightCount;
+		converted->primaryLightCount = asset->primaryLightCount;
+		converted->primaryLights = allocator.allocate_array<target::ComPrimaryLight>(asset->primaryLightCount);
+		converted->unknownF0 = allocator.allocate_array<target::ComPrimaryLight>(asset->primaryLightCount);
+		converted->primaryLightIndices = allocator.allocate_array<unsigned short>(asset->primaryLightCount);
+		for (auto i = 0u; i < asset->primaryLightCount; i++)
 		{
-			convert_light(asset->primaryLights[lights[i]], converted->primaryLights[i], lost_defs);
+			const auto* def_name = asset->primaryLights[i].defName;
+			const auto def = def_name && defs.contains(def_name) ? defs.at(def_name) : nullptr;
+			convert_light(asset->primaryLights[i], converted->primaryLights[i], def);
 			converted->unknownF0[i] = converted->primaryLights[i];
-			converted->unknownF8[i] = static_cast<unsigned short>(lights[i]);
+			converted->primaryLightIndices[i] = static_cast<unsigned short>(i);
 		}
 
-		convert_light_frustums(world, lights, *converted, allocator);
-		convert_light_meshes(lights.size(), converted->unknown80, allocator);
+		convert_light_frustums(world, *converted, allocator);
+		convert_light_meshes(world, *converted, allocator);
 
 		converted->scriptablePrimaryLightCount = asset->scriptablePrimaryLightCount;
 		converted->firstScriptablePrimaryLight = asset->firstScriptablePrimaryLight;
-		converted->firstScriptableResidentLight = asset->scriptablePrimaryLightCount ? last_sun + 1 : 0xFFFFFFFF;
-		converted->unknown110 = allocator.allocate_array<unsigned int>((asset->primaryLightCount + 31) >> 5);
+		converted->firstScriptableResidentLight = asset->scriptablePrimaryLightCount ? asset->firstScriptablePrimaryLight : 0xFFFFFFFF;
+		converted->lightTreeBits = allocator.allocate_array<unsigned int>((asset->primaryLightCount + 31) >> 5);
+		const auto tree_lights = light_tree_lights(asset, world);
+		for (const auto light : tree_lights)
+		{
+			converted->lightTreeBits[light >> 5] |= 1u << (light & 31);
+		}
 
 		converted->transientTableSize = asset->transientTableSize;
 		converted->transientTable = asset->transientTable;
@@ -183,19 +316,8 @@ namespace zonetool::iw8::converter::iw9::comworld
 		converted->changeListInfo.userName = asset->changeListInfo.userName;
 		convert_umbra_gates(asset, *converted, allocator);
 
-		const auto dropped = asset->primaryLightCount - static_cast<unsigned int>(lights.size());
-		if (dropped)
-		{
-			ZONETOOL_WARNING("comworld \"%s\": %u of %u static primary lights are dropped, the light stream assets are not written", asset->name,
-				dropped, asset->primaryLightCount);
-		}
-
-		if (lost_defs)
-		{
-			ZONETOOL_WARNING("comworld \"%s\": %u resident light defs are dropped, there is no light def converter", asset->name, lost_defs);
-		}
-
-		ZONETOOL_WARNING("comworld \"%s\": the light volume meshes and the light stream assets are written empty", asset->name);
+		ZONETOOL_INFO("comworld \"%s\": %u resident primary lights, %zu in the light tree, %zu light defs", asset->name,
+			asset->primaryLightCount, tree_lights.size(), defs.size());
 		return converted;
 	}
 
@@ -205,5 +327,17 @@ namespace zonetool::iw8::converter::iw9::comworld
 		const auto converted = convert(asset, allocator);
 		zonetool::iw9::com_world::dump(converted);
 		add_csv_row("com_map", map_name(asset->name));
+
+		std::vector<target::GfxLightDef*> defs;
+		for (auto i = 0u; i < converted->primaryLightCount; i++)
+		{
+			const auto def = converted->primaryLights[i].def;
+			if (def && std::ranges::find(defs, def) == defs.end())
+			{
+				defs.emplace_back(def);
+				zonetool::iw9::light_def::dump(def);
+				add_csv_row("lightdef", target::xhash_name(def->name));
+			}
+		}
 	}
 }

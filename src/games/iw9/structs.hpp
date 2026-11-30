@@ -2873,7 +2873,8 @@ namespace zonetool::iw9
 	{
 		XHash name;
 		const char* iesProfile;
-		char unknown10[8];
+		int iesIndex; // GfxWorld::iesProfiles (0x4F06195)
+		char unknown14[4];
 	}; assert_sizeof(GfxLightDef, 0x18);
 
 	enum GfxHdrGradingClutInputColorimetry : std::uint8_t
@@ -4096,17 +4097,26 @@ namespace zonetool::iw9
 		float cosHalfFovInner;
 		char unknown6C[0x18];
 		float shadowNearPlaneBias;
-		char unknown88[0x10];
+		float unknown88;
+		float unknown8C;
+		float unknown90;
+		float distanceFalloff;
 		float cosHalfFovCollimation;
-		char unknown9C[0xC];
+		float fadeStartDistance;
+		float fadeLength;
+		float unknownA4;
 		float rotationLimit;
 		float translationLimit;
 		GfxLightDef* def;
-		char unknownB8[8];
+		unsigned char filterStateIndex;
+		unsigned char filterStateValue;
+		char unknownBA[6];
 	}; assert_sizeof(ComPrimaryLight, 0xC0);
 	assert_offsetof(ComPrimaryLight, intensity, 0x14);
 	assert_offsetof(ComPrimaryLight, cosHalfFovInner, 0x68);
 	assert_offsetof(ComPrimaryLight, shadowNearPlaneBias, 0x84);
+	assert_offsetof(ComPrimaryLight, distanceFalloff, 0x94);
+	assert_offsetof(ComPrimaryLight, fadeStartDistance, 0x9C);
 	assert_offsetof(ComPrimaryLight, rotationLimit, 0xA8);
 
 	struct ComEntry10
@@ -4114,46 +4124,42 @@ namespace zonetool::iw9
 		char unknown0[0x10];
 	};
 
-	struct ComEntryC
+	struct ComLightViewFrustum
 	{
-		char unknown0[0xC];
-	};
-
-	struct ComEntry18
-	{
-		char unknown0[0x18];
-	};
-
-	struct ComPrimaryLightUnknown20
-	{
-		unsigned char unknown8Count;
-		unsigned char unknown10Count;
-		unsigned char unknown18Count;
+		unsigned char planeCount;
+		unsigned char indexCount;
+		unsigned char vertexCount;
 		char unknown3[5];
-		ComEntry10* unknown8;
-		std::uint8_t* unknown10;
-		ComEntryC* unknown18;
-	}; assert_sizeof(ComPrimaryLightUnknown20, 0x20);
+		vec4_t* planes;
+		unsigned char* indices;
+		vec3_t* vertices;
+	}; assert_sizeof(ComLightViewFrustum, 0x20);
 
-	struct ComWorldUnknown70
+	struct ComLightMeshVertex
 	{
-		unsigned int count;
-		unsigned int unknown60Count;
-		unsigned int unknown68Count;
+		unsigned short xyz[3]; // unorm16 in the mesh bounds
+		unsigned short unknown6;
+	}; assert_sizeof(ComLightMeshVertex, 0x8);
+
+	struct ComLightMeshes
+	{
+		unsigned int lightCount;
+		unsigned int indexCount;
+		unsigned int vertexCount;
 		unsigned int unknownC;
-		unsigned int* unknown10;
-		unsigned int* unknown18;
-		unsigned short* unknown20;
-		unsigned short* unknown28;
-		ComEntry18* unknown30;
-		unsigned int* unknown38;
-		unsigned int* unknown40;
-		unsigned short* unknown48;
-		unsigned short* unknown50;
-		ComEntry18* unknown58;
-		unsigned short* unknown60;
-		std::uint64_t* unknown68;
-	}; assert_sizeof(ComWorldUnknown70, 0x70);
+		unsigned int* frustumIndexOffsets;
+		unsigned int* frustumVertexOffsets;
+		unsigned short* frustumIndexCounts;
+		unsigned short* frustumVertexCounts;
+		Bounds* frustumBounds; // light tree cull (0x4DC70D9)
+		unsigned int* volumeIndexOffsets;
+		unsigned int* volumeVertexOffsets;
+		unsigned short* volumeIndexCounts;
+		unsigned short* volumeVertexCounts;
+		Bounds* volumeBounds;
+		unsigned short* indices;
+		ComLightMeshVertex* vertices;
+	}; assert_sizeof(ComLightMeshes, 0x70);
 
 	struct ComWorldUnknown18
 	{
@@ -4169,18 +4175,18 @@ namespace zonetool::iw9
 		char unknown8[0x28];
 		SndAssetData unknown30;
 		SndStreamAssets unknown40;
-		unsigned int unknown68BitCount;
+		unsigned int totalPrimaryLightCount;
 		unsigned int primaryLightCount;
 		ComPrimaryLight* primaryLights;
-		ComPrimaryLightUnknown20* unknown78;
-		ComWorldUnknown70 unknown80;
+		ComLightViewFrustum* lightViewFrustums;
+		ComLightMeshes lightMeshes;
 		ComPrimaryLight* unknownF0;
-		unsigned short* unknownF8;
+		unsigned short* primaryLightIndices;
 		unsigned int scriptablePrimaryLightCount;
 		unsigned int firstScriptablePrimaryLight;
 		unsigned int firstScriptableResidentLight;
 		unsigned int unknown10C;
-		unsigned int* unknown110;
+		unsigned int* lightTreeBits;
 		char unknown118[0x10];
 		unsigned int transientTableSize;
 		unsigned int unknown12C;
@@ -4193,7 +4199,7 @@ namespace zonetool::iw9
 		const char** umbraGateNames;
 		unsigned int umbraGateInitialStates[12];
 	}; assert_sizeof(ComWorld, 0x1A8);
-	assert_offsetof(ComWorld, unknown80, 0x80);
+	assert_offsetof(ComWorld, lightMeshes, 0x80);
 	assert_offsetof(ComWorld, transientTableSize, 0x128);
 	assert_offsetof(ComWorld, numUmbraGates, 0x168);
 
@@ -4999,13 +5005,14 @@ namespace zonetool::iw9
 		MATERIAL_CONSTANT_SPRITE_BLEND_TINT = 0x12,
 		MATERIAL_CONSTANT_FROST = 27,
 		MATERIAL_CONSTANT_LAYER_COUNT = 28,
+		MATERIAL_CONSTANT_FLAG_PARMS = 31,
+		MATERIAL_CONSTANT_FLAG_WAVE_0 = 32,
+		MATERIAL_CONSTANT_FLAG_WAVE_1 = 33,
+		MATERIAL_CONSTANT_FLAG_WAVE_2 = 34,
+		MATERIAL_CONSTANT_FLAG_UNKNOWN35 = 35,
 		MATERIAL_CONSTANT_EFFECT_COLOR_TINT = 36,
 		MATERIAL_CONSTANT_UV_ANIM = 0x3F,
-		MATERIAL_CONSTANT_FLAG_PARMS = 0x4F,
 		MATERIAL_CONSTANT_SKY = 0x4F,
-		MATERIAL_CONSTANT_FLAG_WAVE_0 = 0x50,
-		MATERIAL_CONSTANT_FLAG_WAVE_1 = 0x51,
-		MATERIAL_CONSTANT_FLAG_WAVE_2 = 0x52,
 		MATERIAL_CONSTANT_ATLAS_SIZE = 0x5E,
 		MATERIAL_CONSTANT_ATLAS_INDEXING = 0x5F,
 		MATERIAL_CONSTANT_MODEL_EFFECT_PARMS = 0x72,
@@ -5067,6 +5074,13 @@ namespace zonetool::iw9
 
 	enum MaterialLayerFlags : std::uint32_t
 	{
+		MATERIAL_LAYER_COLOR_BLEND_MULTIPLY = 0x1,
+		MATERIAL_LAYER_COLOR_BLEND_OVERLAY = 0x2,
+		MATERIAL_LAYER_COLOR_BLEND_NONE = 0x3,
+		MATERIAL_LAYER_NORMAL_BLEND_ADD_COMBINE_GLOSS = 0x4,
+		MATERIAL_LAYER_NORMAL_BLEND_ADD = 0x8,
+		MATERIAL_LAYER_NORMAL_BLEND_NONE = 0xC,
+		MATERIAL_LAYER_BLEND_MODES = 0xF,
 		MATERIAL_LAYER_HAS_COLOR = 0x10,
 		MATERIAL_LAYER_HAS_NORMAL = 0x20,
 		MATERIAL_LAYER_HAS_EMISSIVE = 0x40,
@@ -5074,7 +5088,10 @@ namespace zonetool::iw9
 		MATERIAL_LAYER_HAS_HEIGHT = 0x100,
 		MATERIAL_LAYER_HAS_TINT_MASK = 0x200,
 		MATERIAL_LAYER_HAS_ALPHA = 0x400,
-		MATERIAL_LAYER_ACTIVE = 0x00F00800,
+		MATERIAL_LAYER_ACTIVE = 0x00100800,
+		MATERIAL_LAYER_BLEND_NORMAL = 0x200000,
+		MATERIAL_LAYER_BLEND_OCCLUSION = 0x400000,
+		MATERIAL_LAYER_BLEND_GLOSS = 0x800000,
 		MATERIAL_LAYER_HAS_UNKNOWN38 = 0x2000,
 		MATERIAL_LAYER_ALPHA_TEST = 0x80000,
 	};
@@ -5104,7 +5121,8 @@ namespace zonetool::iw9
 	{
 		unsigned char tint[3];
 		unsigned char unknown3;
-		unsigned int unknown4[2];
+		unsigned int color; // R11G11B10F
+		unsigned int unknown8;
 		unsigned int unknownC;
 	}; assert_sizeof(MaterialLayerEmissiveConstant, 0x10);
 
@@ -7322,8 +7340,15 @@ namespace zonetool::iw9
 		SCRIPTABLE_EVENT_SCRIPT = 0x5,
 		SCRIPTABLE_EVENT_MODEL = 0x6,
 		SCRIPTABLE_EVENT_COLLISION = 0x7,
+		SCRIPTABLE_EVENT_ANIMATION = 0xA,
+		SCRIPTABLE_EVENT_HIDE_SHOW_BONE = 0xB,
+		SCRIPTABLE_EVENT_SPAWN_DYNENT = 0xE,
 		SCRIPTABLE_EVENT_PFX = 0xF,
 		SCRIPTABLE_EVENT_SOUND = 0x10,
+		SCRIPTABLE_EVENT_EXPLOSION = 0x11,
+		SCRIPTABLE_EVENT_LIGHT = 0x12,
+		SCRIPTABLE_EVENT_SCREENSHAKE = 0x15,
+		SCRIPTABLE_EVENT_PART_DAMAGE = 0x16,
 		SCRIPTABLE_EVENT_APPLY_FORCE = 0x1E,
 		SCRIPTABLE_EVENT_APPLY_ANGULAR_FORCE = 0x1F,
 		SCRIPTABLE_EVENT_MOVE = 0x25,
@@ -7504,14 +7529,21 @@ namespace zonetool::iw9
 		char unknown23[0x5];
 	}; assert_sizeof(ScriptableEventModelDef, 0x28);
 
-	struct ScriptableEventData07
+	struct ScriptableEventCollisionDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x8];
-		const char* unknown10;
-		char unknown18[0x8];
-		XModel* unknown20;
-	}; assert_sizeof(ScriptableEventData07, 0x28);
+		bool aiObstacle;
+		bool unknown9;
+		bool neverMoves;
+		bool canPush;
+		bool canTouch;
+		bool destroyOnExit;
+		char unknownE[0x2];
+		const char* collmapName;
+		int clipmapCModelIndex;
+		char unknown1C[0x4];
+		XModel* model;
+	}; assert_sizeof(ScriptableEventCollisionDef, 0x28);
 
 	struct ScriptableEventData08
 	{
@@ -7528,26 +7560,43 @@ namespace zonetool::iw9
 		XModel* unknown10;
 	}; assert_sizeof(ScriptableEventData09, 0x18);
 
-	struct ScriptableEventData0A
+	struct ScriptableEventAnimationDef
 	{
 		ScriptableEventBaseDef* base;
-		XAnimParts* unknown8;
-		char unknown10[0x1C];
-		unsigned int numUnknown30;
-		ScriptableEventDef* unknown30;
-		char unknown38[0x18];
-	}; assert_sizeof(ScriptableEventData0A, 0x50);
+		XAnimParts* animation;
+		bool stateful;
+		bool overrideAnimation;
+		bool pauseOnExit;
+		bool clientOnlyInMP;
+		float startTimeMin;
+		float startTimeMax;
+		bool startTimeNormalized;
+		float playbackRateMin;
+		float playbackRateMax;
+		float blendTime;
+		unsigned int eventAtEndCount;
+		ScriptableEventDef* eventsAtEnd;
+		unsigned short eventStreamBufferOffsetClient;
+		unsigned short eventStreamBufferOffsetServer;
+		char unknown3C[0x14];
+	}; assert_sizeof(ScriptableEventAnimationDef, 0x50);
+	assert_offsetof(ScriptableEventAnimationDef, eventAtEndCount, 0x2C);
 
-	struct ScriptableEventData0B
+	struct ScriptableEventHideShowBoneDef
 	{
 		ScriptableEventBaseDef* base;
-		const char* unknown8;
-		scr_string_t unknown10;
+		const char* tagName;
+		scr_string_t scrTagName;
 		char unknown14[0x4];
 		const char* unknown18;
 		scr_string_t unknown20;
-		char unknown24[0xC];
-	}; assert_sizeof(ScriptableEventData0B, 0x30);
+		bool hide;
+		bool allowMissingTag;
+		bool hideShowChildren;
+		char unknown27;
+		float unknown28;
+		char unknown2C[0x4];
+	}; assert_sizeof(ScriptableEventHideShowBoneDef, 0x30);
 
 	struct ScriptableEventData0C
 	{
@@ -7564,21 +7613,37 @@ namespace zonetool::iw9
 		ScriptableEventEntry0D* unknown10;
 	}; assert_sizeof(ScriptableEventData0D, 0x18);
 
-	struct ScriptableEventData0E
+	struct ScriptableEventSpawnDynentDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x8];
-		XModel* unknown10;
-		char unknown18[0x8];
-		const char* unknown20;
-		scr_string_t unknown28;
+		bool stateful;
+		bool unknown9;
+		char unknownA[0x6];
+		XModel* model;
+		std::uint64_t unknown18;
+		const char* tagName;
+		scr_string_t scrTagName;
 		char unknown2C[0x4];
 		const char* unknown30;
 		scr_string_t unknown38;
-		char unknown3C[0x3C];
-		const char* unknown78;
-		FxCombinedDef unknown80;
-	}; assert_sizeof(ScriptableEventData0E, 0x88);
+		bool allowCauseVelocity;
+		bool allowNearestVehicleVelocity;
+		bool worldSpaceLinVel;
+		bool worldSpaceAngVel;
+		bool randomRangeLinVel;
+		bool randomRangeAngVel;
+		char unknown42[0x2];
+		vec3_t launchLinVel;
+		vec3_t launchAngVel;
+		vec3_t launchLinVel2;
+		vec3_t launchAngVel2;
+		unsigned short eventStreamBufferOffsetClient;
+		bool allowMissingTag;
+		bool useRootOnMissingTag;
+		const char* effectAlias;
+		FxCombinedDef effectDef;
+	}; assert_sizeof(ScriptableEventSpawnDynentDef, 0x88);
+	assert_offsetof(ScriptableEventSpawnDynentDef, eventStreamBufferOffsetClient, 0x74);
 
 	struct ScriptableEventPFXDef
 	{
@@ -7634,29 +7699,51 @@ namespace zonetool::iw9
 		char unknown30[0x18];
 	}; assert_sizeof(ScriptableEventSoundDef, 0x48);
 
-	struct ScriptableEventData11
+	struct ScriptableEventExplosionDef
 	{
 		ScriptableEventBaseDef* base;
-		const char* unknown8;
-		scr_string_t unknown10;
-		char unknown14[0x4];
-		WeaponCompleteDef* unknown18;
-		char unknown20[0x20];
-	}; assert_sizeof(ScriptableEventData11, 0x40);
+		const char* tagName;
+		scr_string_t scrTagName;
+		WeaponCompleteDef* weapon;
+		float radius;
+		float unknown24;
+		float dmgOuter;
+		float unknown2C;
+		float dmgInner;
+		float unknown34;
+		bool unknown38;
+		bool unknown39;
+		bool unknown3A;
+		bool unknown3B;
+		bool allowMissingTag;
+		bool useRootOnMissingTag;
+	}; assert_sizeof(ScriptableEventExplosionDef, 0x40);
+	assert_offsetof(ScriptableEventExplosionDef, allowMissingTag, 0x3C);
 
-	struct ScriptableEventData12
+	struct ScriptableEventLightDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x8];
-		Curve* unknown10;
-		char unknown18[0x10];
-		Curve* unknown28;
-		char unknown30[0x18];
-		Curve* unknown48;
-		char unknown50[0x10];
-		Curve* unknown60;
-		char unknown68[0x8];
-	}; assert_sizeof(ScriptableEventData12, 0x70);
+		float intensityScaleMin;
+		float intensityScaleMax;
+		Curve* intensityCurve;
+		unsigned short intensityCurveStreamOffset;
+		float radiusMin;
+		float radiusMax;
+		Curve* radiusCurve;
+		unsigned short radiusCurveStreamOffset;
+		bool useColor;
+		vec4_t colorLinearSrgb;
+		Curve* colorCurve;
+		unsigned short colorCurveStreamOffset;
+		bool useStateTransitionTime;
+		float transitionMin;
+		float transitionMax;
+		Curve* transitionCurve;
+		unsigned short transitionCurveStreamOffset;
+		unsigned short eventStreamBufferOffsetClient;
+	}; assert_sizeof(ScriptableEventLightDef, 0x70);
+	assert_offsetof(ScriptableEventLightDef, colorLinearSrgb, 0x34);
+	assert_offsetof(ScriptableEventLightDef, eventStreamBufferOffsetClient, 0x6A);
 
 	struct ScriptableEventData13
 	{
@@ -7682,14 +7769,43 @@ namespace zonetool::iw9
 		char unknown30[0x8];
 	}; assert_sizeof(ScriptableEventData14, 0x38);
 
-	struct ScriptableEventData15
+	struct ScriptableEventScreenshakeDef
 	{
 		ScriptableEventBaseDef* base;
-		char unknown8[0x8];
-		const char* unknown10;
-		scr_string_t unknown18;
-		char unknown1C[0x34];
-	}; assert_sizeof(ScriptableEventData15, 0x50);
+		bool stateful;
+		bool isEarthquake;
+		bool isScreenShake;
+		const char* tagName;
+		scr_string_t scrTagName;
+		float duration;
+		float durationFadeUp;
+		float durationFadeDown;
+		int radius;
+		float scaleEarthquake;
+		int scalePitch;
+		int scaleYaw;
+		int scaleRoll;
+		int frequencyPitch;
+		int frequencyYaw;
+		int frequencyRoll;
+		bool allowMissingTag;
+		bool useRootOnMissingTag;
+	}; assert_sizeof(ScriptableEventScreenshakeDef, 0x50);
+	assert_offsetof(ScriptableEventScreenshakeDef, allowMissingTag, 0x48);
+
+	struct ScriptableEventPartDamageDef
+	{
+		ScriptableEventBaseDef* base;
+		std::uint64_t partReference;
+		float amount;
+		bool destroy;
+		float amountDoT;
+		float intervalDoT;
+		unsigned short eventStreamBufferOffsetServer;
+		unsigned short eventStreamBufferOffsetClient;
+		ScriptablePartDef* part;
+	}; assert_sizeof(ScriptableEventPartDamageDef, 0x30);
+	assert_offsetof(ScriptableEventPartDamageDef, eventStreamBufferOffsetServer, 0x20);
 
 	struct ScriptableEventData17
 	{
@@ -7833,21 +7949,22 @@ namespace zonetool::iw9
 		ScriptableEventRandomDef random;
 		ScriptableEventScriptDef script;
 		ScriptableEventModelDef model;
-		ScriptableEventData07 type07;
+		ScriptableEventCollisionDef collision;
 		ScriptableEventData08 type08;
 		ScriptableEventData09 type09;
-		ScriptableEventData0A type0A;
-		ScriptableEventData0B type0B;
+		ScriptableEventAnimationDef animation;
+		ScriptableEventHideShowBoneDef hideShowBone;
 		ScriptableEventData0C type0C;
 		ScriptableEventData0D type0D;
-		ScriptableEventData0E type0E;
+		ScriptableEventSpawnDynentDef spawnDynent;
 		ScriptableEventPFXDef particleFX;
 		ScriptableEventSoundDef sound;
-		ScriptableEventData11 type11;
-		ScriptableEventData12 type12;
+		ScriptableEventExplosionDef explosion;
+		ScriptableEventLightDef light;
 		ScriptableEventData13 type13;
 		ScriptableEventData14 type14;
-		ScriptableEventData15 type15;
+		ScriptableEventScreenshakeDef screenshake;
+		ScriptableEventPartDamageDef partDamage;
 		ScriptableEventData17 type17;
 		ScriptableEventData1B type1B;
 		ScriptableEventData1C type1C;
@@ -11157,7 +11274,7 @@ namespace zonetool::iw9
 		vec3_t feather;
 		vec3_t expandProjectionNeg;
 		vec3_t expandProjectionPos;
-		float unknown98;
+		float radianceScale;
 	}; assert_sizeof(GfxWorldReflectionProbeInstance, 0x9C);
 
 	struct GfxWorldReflectionProbes
@@ -11191,14 +11308,22 @@ namespace zonetool::iw9
 		char unknown90[0x8];
 	}; assert_sizeof(GfxWorldReflectionProbes, 0x98);
 
-	struct GfxWorldUnknown1A38
+	struct GfxIesProfile
 	{
-		GfxImage* unknown0;
+		unsigned int firstPixel;
+		unsigned int unknown4;
+		float coordOffset;
+		float coordScale;
+	}; assert_sizeof(GfxIesProfile, 0x10);
+
+	struct GfxWorldIesProfiles
+	{
+		GfxImage* lookupImage;
 		char unknown8[0x8];
-		unsigned int unknown10;
+		unsigned int profileCount;
 		char unknown14[0x4];
-		unsigned char* unknown18;
-	}; assert_sizeof(GfxWorldUnknown1A38, 0x20);
+		GfxIesProfile* profiles;
+	}; assert_sizeof(GfxWorldIesProfiles, 0x20);
 
 	struct GfxWorldUnknown1A60
 	{
@@ -11287,18 +11412,6 @@ namespace zonetool::iw9
 		unsigned char* unknown10;
 	}; assert_sizeof(GfxWorldUnknown2328, 0x18);
 
-	struct GfxWorldUnknown2330
-	{
-		unsigned short unknown0;
-		unsigned short unknown2;
-		unsigned int unknown4;
-		char unknown8[0x18];
-		unsigned char* unknown20;
-		unsigned char* unknown28;
-		unsigned char* unknown30;
-		char unknown38[0x10];
-	}; assert_sizeof(GfxWorldUnknown2330, 0x48);
-
 	struct GfxWorldLightTreeNode
 	{
 		unsigned int split : 20; // biased by 0x80000 (0x4DC71A9)
@@ -11306,6 +11419,24 @@ namespace zonetool::iw9
 		unsigned int axis : 2;
 		unsigned short children[2];
 	}; assert_sizeof(GfxWorldLightTreeNode, 0x8);
+
+	struct GfxWorldLightTreeLeaf
+	{
+		unsigned int firstLight : 22;
+		unsigned int lightCount : 10;
+	}; assert_sizeof(GfxWorldLightTreeLeaf, 0x4);
+
+	struct GfxWorldLightTree
+	{
+		unsigned short nodeCount;
+		unsigned short leafCount;
+		unsigned int lightIndexCount;
+		Bounds bounds;
+		GfxWorldLightTreeNode* nodes;
+		GfxWorldLightTreeLeaf* leaves;
+		unsigned short* lightIndices;
+		char unknown38[0x10];
+	}; assert_sizeof(GfxWorldLightTree, 0x48);
 
 	struct GfxWorldUnknown2398Sub
 	{
@@ -11501,7 +11632,7 @@ namespace zonetool::iw9
 		unsigned char* unknown60;
 		unsigned char* unknown68;
 		char unknown70[0x8];
-		GfxWorldUnknown2330 unknown78;
+		GfxWorldLightTree unknown78;
 	}; assert_sizeof(GfxWorldUnknown55D0, 0xC0);
 
 	struct GfxWorldUnknown5690
@@ -11614,7 +11745,7 @@ namespace zonetool::iw9
 		char unknown1994[0x4];
 		unsigned char* unknown1998;
 		GfxWorldReflectionProbes reflectionProbes;
-		GfxWorldUnknown1A38 unknown1A38;
+		GfxWorldIesProfiles iesProfiles;
 		unsigned int unknown1A58;
 		char unknown1A5C[0x4];
 		GfxWorldUnknown1A60* unknown1A60;
@@ -11630,7 +11761,7 @@ namespace zonetool::iw9
 		unsigned char* unknown2318;
 		char unknown2320[0x8];
 		GfxWorldUnknown2328* unknown2328;
-		GfxWorldUnknown2330 unknown2330;
+		GfxWorldLightTree lightTree;
 		GfxWorldUmbra umbra;
 		GfxWorldUnknown23A0 unknown23A0;
 		GfxWorldUnknown2408 unknown2408;
@@ -11686,17 +11817,43 @@ namespace zonetool::iw9
 		DYNENT_TYPE_CLUTTER = 0x1,
 		DYNENT_TYPE_CLUTTER_NOSHADOW = 0x2,
 		DYNENT_TYPE_SCRIPTABLEINST = 0x3,
-		DYNENT_TYPE_SCRIPTABLEPHYSICS = 0x4,
-		DYNENT_TYPE_LINKED = 0x5,
-		DYNENT_TYPE_LINKED_NOSHADOW = 0x6,
+		DYNENT_TYPE_SCRIPTABLEPHYSICS = 0x5,
 	};
 
 	struct DynEntityDef
 	{
 		XModel* baseModel;
 		ClientEntityLinkToDef* linkTo;
-		char unknown10[0x48];
+		GfxPlacement initialPose;
+		SpatialPartition_Population_Node spatialNode;
+		char clientActiveMask;
+		unsigned char basis;
+		DynEntityType type;
+		unsigned char priority;
+		unsigned int spatialPartitionIndex;
+		unsigned short clientId[2];
+		unsigned int scriptableMapIndex;
+		unsigned char dynEntityListId[2];
+		unsigned short brushModel;
+		unsigned short scriptableSubIndex;
+		unsigned short transientIndexStored;
+		union
+		{
+			char scriptableMaxPartCount;
+			char physicsAssetRigidBodiesCount;
+		};
+		bool spawnActive;
+		bool noPhysics;
+		bool distantShadows;
+		bool noSpotShadows;
+		char collisionFlags;
+		bool isTransient;
+		bool transientZoneLoaded;
+		char unknown50; // detail gate (0x4A3758E)
+		unsigned char unknown51;
+		char unknown52[0x6];
 	}; assert_sizeof(DynEntityDef, 0x58);
+	assert_offsetof(DynEntityDef, scriptableMapIndex, 0x3C);
 
 	struct DynEntityList
 	{
@@ -12316,75 +12473,6 @@ namespace zonetool::iw9
 		SpawnGroupZone* zones;
 	}; assert_sizeof(SpawnGroup, 0x30);
 
-	struct ClientOneshotEffectDef
-	{
-		vec3_t origin;
-		vec3_t angles;
-		float radius;
-		int delayMsec;
-		FxCombinedDef effect;
-		SndAliasLookup effectSound;
-		SndAliasList* aliasList;
-	}; assert_sizeof(ClientOneshotEffectDef, 0x38);
-
-	struct ClientExploderDef
-	{
-		vec3_t origin;
-		vec3_t angles;
-		int delayMsec;
-		FxCombinedDef effect;
-		SndAliasLookup effectSound;
-		SndAliasList* aliasList;
-		scr_string_t name;
-	}; assert_sizeof(ClientExploderDef, 0x40);
-
-	struct ClientIntervalSoundDef
-	{
-		vec3_t origin;
-		vec3_t angles;
-		SndAliasLookup effectSound;
-		SndAliasList* aliasList;
-		int delayMinMsec;
-		int delayMaxMsec;
-	}; assert_sizeof(ClientIntervalSoundDef, 0x30);
-
-	struct ClientLoopSoundDef
-	{
-		vec3_t origin;
-		vec3_t angles;
-		SndAliasLookup effectSound;
-		SndAliasList* aliasList;
-	}; assert_sizeof(ClientLoopSoundDef, 0x28);
-
-	struct ClientReactiveEntDef
-	{
-		vec3_t origin;
-		vec3_t angles;
-		FxCombinedDef effect;
-		SndAliasLookup effectSound;
-		SndAliasList* aliasList;
-		float radius;
-	}; assert_sizeof(ClientReactiveEntDef, 0x38);
-
-	struct ClientSideEffects
-	{
-		unsigned int oneshotEffectCount;
-		ClientOneshotEffectDef* oneshotEffects;
-		SpatialPartition_Tree* oneshotEffectsTree;
-		unsigned int oneshotSoundCount;
-		unsigned int* oneshotSoundIndices;
-		unsigned int exploderCount;
-		ClientExploderDef* exploders;
-		unsigned int intervalSoundCount;
-		ClientIntervalSoundDef* intervalSounds;
-		unsigned int loopSoundCount;
-		ClientLoopSoundDef* loopSounds;
-		SpatialPartition_Tree* soundsSpatialTree;
-		unsigned int reactiveEntCount;
-		ClientReactiveEntDef* reactiveEnts;
-		SpatialPartition_Tree* reactiveSpatialTree;
-	}; assert_sizeof(ClientSideEffects, 0x78);
-
 	struct CreateFxPaletteDef
 	{
 		scr_string_t aliasName;
@@ -12871,9 +12959,9 @@ namespace zonetool::iw9
 
 	struct MapEntsEffects
 	{
-		unsigned int unknown0;
-		MapEntsEffectRecord40* unknown8;
-		SpatialPartition_Tree* unknown10;
+		unsigned int oneshotEffectCount;
+		MapEntsEffectRecord40* oneshotEffects;
+		SpatialPartition_Tree* oneshotEffectsTree;
 		unsigned int unknown18;
 		unsigned int* unknown20;
 		unsigned int unknown28;
@@ -13121,10 +13209,16 @@ namespace zonetool::iw9
 		SpatialPartition_Tree* edgeListSpatialTree;
 		unsigned int numClientModels;
 		CM_ClientModel* clientModels;
-		char unknown138[0xC];
+		unsigned int dynEntCount[2];
+		unsigned int dynEntCountTotal;
 		unsigned short dynEntityListsCount;
 		DynEntityListId* dynEntListIds;
-		char unknown150[0x218];
+		unsigned short dynEntPhysicsSetupHead[2][2];
+		unsigned short dynEntPhysicsSetupTail[2][2];
+		unsigned short dynEntNoSpatialCount[2];
+		unsigned short dynEntMaxClientHistoryCount;
+		unsigned short unknown166;
+		unsigned short dynEntPosePartCounts[256]; // 0x4A38000
 		MapEntsUnknown38* unknown368[2];
 		MapEntsWordLists* unknown378[2];
 		char unknown388[0x8];

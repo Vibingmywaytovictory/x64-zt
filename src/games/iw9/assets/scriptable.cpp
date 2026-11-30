@@ -103,11 +103,11 @@ namespace zonetool::iw9
 					walk.asset(ASSET_TYPE_HUDOUTLINE, data.hudOutline);
 					break;
 				}
-				case 0x07:
+				case SCRIPTABLE_EVENT_COLLISION:
 				{
-					auto& data = event.data.type07;
-					walk.string(data.unknown10);
-					walk.asset(ASSET_TYPE_XMODEL, data.unknown20);
+					auto& data = event.data.collision;
+					walk.string(data.collmapName);
+					walk.asset(ASSET_TYPE_XMODEL, data.model);
 					break;
 				}
 				case 0x08:
@@ -124,16 +124,16 @@ namespace zonetool::iw9
 				}
 				case 0x0A:
 				{
-					auto& data = event.data.type0A;
-					walk.asset(ASSET_TYPE_XANIMPARTS, data.unknown8);
-					walk_events(walk, data.unknown30, data.numUnknown30);
+					auto& data = event.data.animation;
+					walk.asset(ASSET_TYPE_XANIMPARTS, data.animation);
+					walk_events(walk, data.eventsAtEnd, data.eventAtEndCount);
 					break;
 				}
-				case 0x0B:
+				case SCRIPTABLE_EVENT_HIDE_SHOW_BONE:
 				{
-					auto& data = event.data.type0B;
-					walk.string(data.unknown8);
-					walk.script_string(data.unknown10);
+					auto& data = event.data.hideShowBone;
+					walk.string(data.tagName);
+					walk.script_string(data.scrTagName);
 					walk.string(data.unknown18);
 					walk.script_string(data.unknown20);
 					break;
@@ -150,16 +150,16 @@ namespace zonetool::iw9
 					walk_entries_0d(walk, data.unknown10, data.numUnknown10);
 					break;
 				}
-				case 0x0E:
+				case SCRIPTABLE_EVENT_SPAWN_DYNENT:
 				{
-					auto& data = event.data.type0E;
-					walk.asset(ASSET_TYPE_XMODEL, data.unknown10);
-					walk.string(data.unknown20);
-					walk.script_string(data.unknown28);
+					auto& data = event.data.spawnDynent;
+					walk.asset(ASSET_TYPE_XMODEL, data.model);
+					walk.string(data.tagName);
+					walk.script_string(data.scrTagName);
 					walk.string(data.unknown30);
 					walk.script_string(data.unknown38);
-					walk.string(data.unknown78);
-					walk.asset(ASSET_TYPE_VFX, data.unknown80.particleSystemDef);
+					walk.string(data.effectAlias);
+					walk.asset(ASSET_TYPE_VFX, data.effectDef.particleSystemDef);
 					break;
 				}
 				case 0x0F:
@@ -180,21 +180,21 @@ namespace zonetool::iw9
 					walk.script_string(data.unknown24);
 					break;
 				}
-				case 0x11:
+				case SCRIPTABLE_EVENT_EXPLOSION:
 				{
-					auto& data = event.data.type11;
-					walk.string(data.unknown8);
-					walk.script_string(data.unknown10);
-					walk.asset(ASSET_TYPE_WEAPON, data.unknown18);
+					auto& data = event.data.explosion;
+					walk.string(data.tagName);
+					walk.script_string(data.scrTagName);
+					walk.asset(ASSET_TYPE_WEAPON, data.weapon);
 					break;
 				}
-				case 0x12:
+				case SCRIPTABLE_EVENT_LIGHT:
 				{
-					auto& data = event.data.type12;
-					walk.asset(ASSET_TYPE_CURVE, data.unknown10);
-					walk.asset(ASSET_TYPE_CURVE, data.unknown28);
-					walk.asset(ASSET_TYPE_CURVE, data.unknown48);
-					walk.asset(ASSET_TYPE_CURVE, data.unknown60);
+					auto& data = event.data.light;
+					walk.asset(ASSET_TYPE_CURVE, data.intensityCurve);
+					walk.asset(ASSET_TYPE_CURVE, data.radiusCurve);
+					walk.asset(ASSET_TYPE_CURVE, data.colorCurve);
+					walk.asset(ASSET_TYPE_CURVE, data.transitionCurve);
 					break;
 				}
 				case 0x13:
@@ -214,11 +214,11 @@ namespace zonetool::iw9
 					walk.asset(ASSET_TYPE_RUMBLE, data.unknown28);
 					break;
 				}
-				case 0x15:
+				case SCRIPTABLE_EVENT_SCREENSHAKE:
 				{
-					auto& data = event.data.type15;
-					walk.string(data.unknown10);
-					walk.script_string(data.unknown18);
+					auto& data = event.data.screenshake;
+					walk.string(data.tagName);
+					walk.script_string(data.scrTagName);
 					break;
 				}
 				case 0x17:

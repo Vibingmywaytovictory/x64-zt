@@ -76,10 +76,68 @@ namespace zonetool::convert::iw8_iw9
 {
 	namespace
 	{
+		std::unordered_set<zonetool::iw8::XModel*> dumped_models;
+		std::unordered_set<zonetool::iw8::XModelSurfs*> dumped_model_surfs;
+		std::unordered_set<zonetool::iw8::XModelDetailCollision*> dumped_detail_collisions;
+		std::vector<zonetool::iw8::XModel*> used_models;
+		std::vector<zonetool::iw8::XModel*> dumped_model_list;
+
 		template <typename S>
 		S* header_as(void* header)
 		{
 			return static_cast<S*>(header);
+		}
+
+		void add_used_models(const zonetool::iw8::ScriptableDef* def)
+		{
+			for (auto i = 0u; def->models && i < def->numXModels; i++)
+			{
+				if (def->models[i])
+				{
+					used_models.emplace_back(def->models[i]);
+				}
+			}
+		}
+
+		void dump_used_model_assets(zonetool::iw8::XModel* model)
+		{
+			for (auto i = 0; i < model->numLods; i++)
+			{
+				const auto surfs = model->lodInfo[i].modelSurfsStaging;
+				if (surfs && surfs->surfs && surfs->numsurfs && dumped_model_surfs.insert(surfs).second)
+				{
+					zonetool::iw8::converter::iw9::xsurface::dump(surfs);
+				}
+			}
+
+			const auto collision = model->detailCollision;
+			if (collision && collision->physicsLODData && dumped_detail_collisions.insert(collision).second)
+			{
+				zonetool::iw8::converter::iw9::xmodeldetailcollision::dump(collision);
+			}
+		}
+
+		void dump_used_assets()
+		{
+			for (const auto model : used_models)
+			{
+				if (model->numLods && model->lodInfo[0].modelSurfsStaging && dumped_models.insert(model).second)
+				{
+					zonetool::iw8::converter::iw9::xmodel::dump(model);
+					dumped_model_list.emplace_back(model);
+				}
+			}
+
+			for (const auto model : dumped_model_list)
+			{
+				dump_used_model_assets(model);
+			}
+
+			dumped_models.clear();
+			dumped_model_surfs.clear();
+			dumped_detail_collisions.clear();
+			used_models.clear();
+			dumped_model_list.clear();
 		}
 
 		void dump_asset(const std::int32_t type, void* header)
@@ -136,6 +194,7 @@ namespace zonetool::convert::iw8_iw9
 				break;
 			case source::ASSET_TYPE_SCRIPTABLE:
 				target::scriptable::dump(header_as<source::ScriptableDef>(header));
+				add_used_models(header_as<source::ScriptableDef>(header));
 				break;
 			case source::ASSET_TYPE_MAP_ENTS:
 				target::mapents::dump(header_as<source::MapEnts>(header));
@@ -145,12 +204,16 @@ namespace zonetool::convert::iw8_iw9
 				break;
 			case source::ASSET_TYPE_XMODEL_DETAIL_COLLISION:
 				target::xmodeldetailcollision::dump(header_as<source::XModelDetailCollision>(header));
+				dumped_detail_collisions.insert(header_as<source::XModelDetailCollision>(header));
 				break;
 			case source::ASSET_TYPE_XMODEL_SURFS:
 				target::xsurface::dump(header_as<source::XModelSurfs>(header));
+				dumped_model_surfs.insert(header_as<source::XModelSurfs>(header));
 				break;
 			case source::ASSET_TYPE_XMODEL:
 				target::xmodel::dump(header_as<source::XModel>(header));
+				dumped_models.insert(header_as<source::XModel>(header));
+				dumped_model_list.emplace_back(header_as<source::XModel>(header));
 				break;
 			case source::ASSET_TYPE_XANIMPARTS:
 				target::xanim::dump(header_as<source::XAnimParts>(header));
@@ -179,6 +242,7 @@ namespace zonetool::convert::iw8_iw9
 
 		void finish(const std::string& zone_name)
 		{
+			dump_used_assets();
 			zonetool::iw8::converter::iw9::material::dump_donor_techsets();
 			zonetool::iw8::converter::iw9::netconststrings::dump_level_strings();
 			zonetool::iw8::converter::iw9::scriptfile::dump_generated_map_script();

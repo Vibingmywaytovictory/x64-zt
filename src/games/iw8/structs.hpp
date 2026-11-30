@@ -4253,6 +4253,7 @@ namespace zonetool::iw8
 		MATERIAL_CONSTANT_SPRITE_BLEND_TINT = 0x12,
 		MATERIAL_CONSTANT_FROST = 27,
 		MATERIAL_CONSTANT_EFFECT_COLOR_TINT = 36,
+		MATERIAL_CONSTANT_LAYER_EMISSIVE = 36,
 		MATERIAL_CONSTANT_LAYER_RANGES = 54,
 		MATERIAL_CONSTANT_UV_ANIM = 0x3F,
 		MATERIAL_CONSTANT_FLAG_PARMS = 0x4F,
@@ -4326,9 +4327,30 @@ namespace zonetool::iw8
 		MATERIAL_TEXTURE_PROXY_UNKNOWN164 = 164,
 	};
 
+	enum MaterialLayerBlendMode : std::uint32_t
+	{
+		MATERIAL_LAYER_BLEND_LERP = 0,
+		MATERIAL_LAYER_BLEND_MULTIPLY = 1,
+		MATERIAL_LAYER_BLEND_OVERLAY = 2,
+		MATERIAL_LAYER_BLEND_NONE = 3,
+	};
+
+	enum MaterialLayerNormalBlendMode : std::uint32_t
+	{
+		MATERIAL_LAYER_NORMAL_BLEND_LERP = 0,
+		MATERIAL_LAYER_NORMAL_BLEND_ADD = 1,
+		MATERIAL_LAYER_NORMAL_BLEND_NONE = 2,
+	};
+
 	struct MaterialLayerFlagsConstant
 	{
-		unsigned int flags;
+		std::uint32_t blendNormal : 1;
+		std::uint32_t blendOcclusion : 1;
+		std::uint32_t blendGloss : 1;
+		std::uint32_t unknown3 : 4;
+		MaterialLayerBlendMode colorBlendMode : 2;
+		MaterialLayerNormalBlendMode normalBlendMode : 2;
+		std::uint32_t unknown11 : 21;
 		unsigned short unknown4[2];
 		unsigned short uvScale[2];
 		unsigned int unknownC;
