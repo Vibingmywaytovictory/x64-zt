@@ -31,7 +31,7 @@ The `v2` branch is a standalone rewrite of x64-zt with the assistance of AI to h
 | `iw6` | Ghosts | `docs/IW6_SUPPORT.md` |
 | `iw7` | Infinite Warfare | `docs/IW7_IW8_MAP_PORT.md` |
 | `iw8` | Modern Warfare 2019 1.20 | `docs/IW8_SUPPORT.md`, `docs/IW8_IN_IW7_FOCUS.md` |
-| `iw9` | Modern Warfare II 1.25 S6 | `docs/JUP_SUPPORT.md`, `docs/HANDOFF_IW9_MAP_REBUILD.md` |
+| `iw9` | Modern Warfare II 1.25 S6 (partial: cannot build every asset) | `docs/JUP_SUPPORT.md`, `docs/HANDOFF_IW9_MAP_REBUILD.md` |
 | `s1` | Advanced Warfare | `docs/S1_SUPPORT.md` |
 | `s2` | WWII | `docs/S2_SUPPORT.md`, `docs/IMPROVE_H1_S2.md` |
 | `s4` | Vanguard 1.14 | `docs/S4_SUPPORT.md`, `docs/S4_TO_IW8_LOCKIN.md` |
