@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 
 #include "../include.hpp"
+#include "scriptfile.hpp"
 #include "sound.hpp"
 
 #include <iw8/xpak.hpp>
@@ -419,12 +420,38 @@ namespace zonetool::iw8::converter::iw9::sound
 			return true;
 		}
 
+		unsigned char convert_volmod(const int iw8_index)
+		{
+			if (iw8_index < 0 || static_cast<std::size_t>(iw8_index) >= std::size(volmod_names))
+			{
+				return 0xFF;
+			}
+
+			const auto name = volmod_names[iw8_index];
+			for (std::size_t i = 0; i < std::size(target::volmod_names); i++)
+			{
+				if (target::volmod_names[i] == name)
+				{
+					return static_cast<unsigned char>(i);
+				}
+			}
+
+			return 0xFF;
+		}
+
 		void fill_modifiers(target::SndAliasModifiers& mod, const SndAlias& src, const bool looping, const unsigned int frame_count)
 		{
 			std::memset(&mod, 0, sizeof(mod));
 			mod.modifier = nullptr;
 
-			if (looping)
+			const unsigned char vmod = convert_volmod(src.volModIndex);
+
+			if (vmod == 9)
+			{
+				constexpr unsigned char element_flags[8] = {0x1E, 0x1C, 0x1B, 0x1D, 0x1D, 0xE1, 0x00, 0x00};
+				std::memcpy(mod.flagsBytes, element_flags, sizeof(element_flags));
+			}
+			else if (looping || vmod == 7 || vmod == 10)
 			{
 				constexpr unsigned char loop_flags[8] = {0x22, 0x1C, 0x1B, 0x1D, 0x1D, 0xE1, 0x00, 0x00};
 				std::memcpy(mod.flagsBytes, loop_flags, sizeof(loop_flags));
@@ -437,7 +464,7 @@ namespace zonetool::iw8::converter::iw9::sound
 
 			const float dist_min = src.distMin > 0.0f ? src.distMin : 64.0f;
 			const float dist_max = src.distMax > dist_min ? src.distMax : std::max(dist_min * 4.0f, 1000.0f);
-			const float vol_min = std::clamp(src.volMin > 0.0f ? src.volMin : 0.5f, 0.01f, 1.0f);
+			const float vol_min = std::clamp(src.volMin > 0.0f ? src.volMin : 0.0001f, 0.0001f, 1.0f);
 			const float vol_max = std::clamp(src.volMax >= vol_min ? src.volMax : vol_min, vol_min, 1.0f);
 			const float pitch_min = std::clamp(src.pitchMin > 0.0f ? src.pitchMin : 1.0f, 0.25f, 4.0f);
 			const float pitch_max = std::clamp(src.pitchMax >= pitch_min ? src.pitchMax : pitch_min, pitch_min, 4.0f);
@@ -473,25 +500,45 @@ namespace zonetool::iw8::converter::iw9::sound
 				mod.maxDurationDsec = static_cast<unsigned short>(std::min<unsigned int>(dsec, 0xFFFF));
 			}
 
-			if (looping)
+			if (vmod == 7)
 			{
-				constexpr unsigned char loop_tail[0x20] = {
-					0xE6, 0xE6, 0x00, 0x2D, 0x00, 0x00, 0x00, 0x2E,
-					0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-					0xFF, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+				constexpr unsigned char amb_tail[0x20] = {
+					0x62, 0x62, 0x00, 0x1E, 0x00, 0x00, 0x00, 0x2E,
+					0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
+					0x07, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
 					0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 				};
-				std::memcpy(mod.tailBytes, loop_tail, sizeof(loop_tail));
+				std::memcpy(mod.tailBytes, amb_tail, sizeof(amb_tail));
+			}
+			else if (vmod == 9)
+			{
+				constexpr unsigned char elem_tail[0x20] = {
+					0x6A, 0x6A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2F,
+					0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
+					0x09, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+					0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+				};
+				std::memcpy(mod.tailBytes, elem_tail, sizeof(elem_tail));
+			}
+			else if (vmod == 11)
+			{
+				constexpr unsigned char phys_tail[0x20] = {
+					0xCE, 0xCE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2E,
+					0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+					0x0B, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+					0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+				};
+				std::memcpy(mod.tailBytes, phys_tail, sizeof(phys_tail));
 			}
 			else
 			{
-				constexpr unsigned char oneshot_tail[0x20] = {
-					0xE6, 0xE6, 0x00, 0x00, 0x00, 0x00, 0x00, 0x29,
+				unsigned char emt_tail[0x20] = {
+					0xC1, 0xC1, 0x00, static_cast<unsigned char>(looping ? 0x2D : 0x00), 0x00, 0x00, 0x00, 0x2E,
 					0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-					0xFF, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+					vmod, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
 					0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 				};
-				std::memcpy(mod.tailBytes, oneshot_tail, sizeof(oneshot_tail));
+				std::memcpy(mod.tailBytes, emt_tail, sizeof(emt_tail));
 			}
 		}
 
@@ -579,9 +626,35 @@ namespace zonetool::iw8::converter::iw9::sound
 
 	void dump(SndBankResident* asset)
 	{
-		if (asset && asset->bank.aliasCount)
+		if (!asset || !asset->bank.aliasCount)
 		{
-			map_banks.push_back(&asset->bank);
+			return;
+		}
+
+		map_banks.push_back(&asset->bank);
+
+		const auto zone = asset->bank.zone ? utils::string::to_lower(asset->bank.zone) : std::string{};
+		const auto amb_lr = zone.empty() ? std::string{} : "amb_" + zone + "_lr";
+		const auto birds_alias = zone.empty() ? std::string{} : "emt_" + zone + "_birds_flyaway";
+		for (auto i = 0u; asset->bank.alias && i < asset->bank.aliasCount; i++)
+		{
+			if (!asset->bank.alias[i].aliasName || !*asset->bank.alias[i].aliasName)
+			{
+				continue;
+			}
+
+			const auto lower = utils::string::to_lower(asset->bank.alias[i].aliasName);
+			if (!amb_lr.empty() && lower == amb_lr)
+			{
+				constexpr vec3_t center{0.0f, 0.0f, 128.0f};
+				require_alias(lower);
+				scriptfile::add_loop_sound(center, lower);
+			}
+			else if (lower.starts_with("elm_") || (!birds_alias.empty() && lower == birds_alias))
+			{
+				require_alias(lower);
+				scriptfile::add_ambient_element(lower);
+			}
 		}
 	}
 
@@ -886,6 +959,7 @@ namespace zonetool::iw8::converter::iw9::sound
 			std::vector<target::SndAlias> aliases;
 			float list_dist_min = 0.0f;
 			float list_dist_max = 0.0f;
+			bool list_looping = false;
 
 			for (int j = 0; j < src.list->count; j++)
 			{
@@ -902,6 +976,7 @@ namespace zonetool::iw8::converter::iw9::sound
 				const auto& job = jobs[it->second];
 				auto* mod = allocator.allocate<target::SndAliasModifiers>();
 				fill_modifiers(*mod, sa, job.looping, job.frame_count);
+				list_looping |= job.looping;
 
 				auto* asset_ref = allocator.allocate<target::SndAsset>();
 				asset_ref->name = target::xhash_named(job.iw9_name);
@@ -910,7 +985,7 @@ namespace zonetool::iw8::converter::iw9::sound
 				out_alias.modifiers = mod;
 				out_alias.aliasHash = h;
 				out_alias.asset = asset_ref;
-				out_alias.unknown38 = job.looping ? 0x1FFFFFFFull : 0x3FFFFFFFull;
+				out_alias.unknown38 = 0x1FFFFFFFull;
 
 				if (aliases.empty())
 				{
@@ -941,6 +1016,7 @@ namespace zonetool::iw8::converter::iw9::sound
 			list.distMax = list_dist_max;
 			list.count = static_cast<unsigned short>(aliases.size());
 			list.sequence = 0xFFFF;
+			list.looping = list_looping ? 1 : 0;
 			out_lists.push_back(list);
 		}
 

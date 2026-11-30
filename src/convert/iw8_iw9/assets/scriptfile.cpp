@@ -274,6 +274,7 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 		std::set<std::string> converted_scripts;
 		std::vector<loop_sound_emitter> map_loop_sounds;
 		std::vector<interval_sound_emitter> map_interval_sounds;
+		std::vector<std::string> map_ambient_elements;
 		bool map_script_missing = false;
 
 		std::string make_sound_script()
@@ -299,6 +300,10 @@ _init_map_sounds()
 				body += std::format("    _spawn_interval_sound( ( {:.2f}, {:.2f}, {:.2f} ), \"{}\", {:.2f}, {:.2f} );\n",
 					s.origin[0], s.origin[1], s.origin[2], s.alias, min_s, max_s);
 			}
+			for (const auto& alias : map_ambient_elements)
+			{
+				body += std::format("    level thread _run_ambient_element( \"{}\" );\n", alias);
+			}
 
 			body += R"(}
 
@@ -320,6 +325,17 @@ _run_interval_sound( alias, min_delay, max_delay )
     {
         wait( randomfloatrange( min_delay, max_delay ) );
         self playsound( alias );
+    }
+}
+
+_run_ambient_element( alias )
+{
+    ent = spawn( "script_origin", ( 0, 0, 300 ) );
+    for ( ;; )
+    {
+        wait( randomfloatrange( 16.0, 38.0 ) );
+        ent.origin = ( randomfloatrange( -1200.0, 1200.0 ), randomfloatrange( -1200.0, 1200.0 ), randomfloatrange( 180.0, 520.0 ) );
+        ent playsound( alias );
     }
 }
 )";
@@ -418,6 +434,14 @@ _run_interval_sound( alias, min_delay, max_delay )
 		}
 	}
 
+	void add_ambient_element(const std::string_view alias)
+	{
+		if (!alias.empty() && std::ranges::find(map_ambient_elements, alias) == map_ambient_elements.end())
+		{
+			map_ambient_elements.emplace_back(alias);
+		}
+	}
+
 	void dump(ScriptFile* asset)
 	{
 		const std::string source_name = asset->name;
@@ -437,15 +461,15 @@ _run_interval_sound( alias, min_delay, max_delay )
 	void dump_generated_map_script()
 	{
 		const auto& map = filesystem::get_fastfile();
-		if (!map_loop_sounds.empty() || !map_interval_sounds.empty())
+		if (!map_loop_sounds.empty() || !map_interval_sounds.empty() || !map_ambient_elements.empty())
 		{
 			const auto sound_script = std::format("scripts/mp/maps/{0}/gen/{0}_sound.gsc", map);
 			const auto source = make_sound_script();
 			write_source(sound_script, source);
 			compile(sound_script, source);
 			converted_scripts.insert(sound_script);
-			ZONETOOL_INFO("Generated \"%s\" with %zu loop sounds and %zu interval sounds",
-				sound_script.data(), map_loop_sounds.size(), map_interval_sounds.size());
+			ZONETOOL_INFO("Generated \"%s\" with %zu loop sounds, %zu interval sounds and %zu ambient elements",
+				sound_script.data(), map_loop_sounds.size(), map_interval_sounds.size(), map_ambient_elements.size());
 		}
 
 		if (map_script_missing)
@@ -460,6 +484,7 @@ _run_interval_sound( alias, min_delay, max_delay )
 		converted_scripts.clear();
 		map_loop_sounds.clear();
 		map_interval_sounds.clear();
+		map_ambient_elements.clear();
 		map_script_missing = false;
 	}
 }

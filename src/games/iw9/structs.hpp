@@ -3944,11 +3944,14 @@ namespace zonetool::iw9
 		float distMax;
 		unsigned short count;
 		unsigned short sequence;
-		char unknown1C[0x14];
+		char unknown1C[3];
+		unsigned char looping;
+		char unknown20[0x10];
 	}; assert_sizeof(SndAliasList, 0x30);
 	assert_offsetof(SndAliasList, aliasHash, 0x08);
 	assert_offsetof(SndAliasList, distMin, 0x10);
 	assert_offsetof(SndAliasList, count, 0x18);
+	assert_offsetof(SndAliasList, looping, 0x1F);
 
 	struct SndBankEntry10
 	{

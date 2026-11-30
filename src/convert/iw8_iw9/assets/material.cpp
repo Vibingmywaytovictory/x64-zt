@@ -519,6 +519,32 @@ namespace zonetool::iw8::converter::iw9::material
 					std::abs(s.used_layer_count - layers), std::abs(s.layer_count - layers));
 			};
 
+			if ((type & 0xFFFF0004) == 0x00090004)
+			{
+				for (const auto same_alpha_test : {true, false})
+				{
+					for (const auto same_sort_class : {true, false})
+					{
+						const stock_material* best{};
+						for (const auto& stock : stock_materials())
+						{
+							if (stock.sky == sky && (stock.material_type & 0xFFFF0004) == 0x00090004 && stock.camera_region == region
+								&& (!same_alpha_test || stock.alpha_test == alpha_test)
+								&& (!same_sort_class || get_sort_class(stock.sort_key) == sort_class)
+								&& (!best || score(stock) < score(*best)))
+							{
+								best = &stock;
+							}
+						}
+
+						if (best)
+						{
+							return best;
+						}
+					}
+				}
+			}
+
 			for (const auto same_alpha_test : {true, false})
 			{
 				for (const auto same_sort_class : {true, false})
@@ -936,8 +962,22 @@ namespace zonetool::iw8::converter::iw9::material
 			return result;
 		}
 
+		bool uses_vertex_color_blend(const Material* asset)
+		{
+			if (!asset || !asset->name)
+			{
+				return false;
+			}
+
+			const std::string_view name(asset->name);
+			const auto slash = name.find('/');
+			return slash != std::string_view::npos && name.substr(0, slash).find('c') != std::string_view::npos;
+		}
+
 		void convert_layer_constants(const Material* asset, const target::Material* material, const std::map<int, const GfxImage*>& textures)
 		{
+			const auto alpha_test = asset->techniqueSet && asset->techniqueSet->name
+				&& std::string_view(asset->techniqueSet->name).find("_alt_") != std::string_view::npos;
 			auto layer_count = 0u;
 			for (auto layer = 0; layer < 4; layer++)
 			{
@@ -961,10 +1001,14 @@ namespace zonetool::iw8::converter::iw9::material
 				}
 
 				const auto blend_channels = target::MATERIAL_LAYER_BLEND_NORMAL | target::MATERIAL_LAYER_BLEND_OCCLUSION | target::MATERIAL_LAYER_BLEND_GLOSS;
-				const auto unknown_flags = flags->flags & ~(target::MATERIAL_LAYER_BLEND_MODES | blend_channels | target::MATERIAL_LAYER_HAS_COLOR
+				auto unknown_flags = flags->flags & ~(target::MATERIAL_LAYER_BLEND_MODES | blend_channels | target::MATERIAL_LAYER_HAS_COLOR
 					| target::MATERIAL_LAYER_HAS_NORMAL | target::MATERIAL_LAYER_HAS_EMISSIVE | target::MATERIAL_LAYER_HAS_MASK
 					| target::MATERIAL_LAYER_HAS_HEIGHT | target::MATERIAL_LAYER_HAS_TINT_MASK | target::MATERIAL_LAYER_HAS_ALPHA
 					| target::MATERIAL_LAYER_HAS_UNKNOWN38 | target::MATERIAL_LAYER_USE_SECONDARY_UV);
+				if (!alpha_test && (material->unknown10 & 0xFFFF0004) == 0x00090004)
+				{
+					unknown_flags &= ~target::MATERIAL_LAYER_ALPHA_TEST;
+				}
 				flags->flags = unknown_flags | target::MATERIAL_LAYER_ACTIVE | texture_flags;
 				const auto source = find_constant<MaterialLayerFlagsConstant>(asset, MATERIAL_CONSTANT_LAYER_FLAGS + layer);
 				if (layer && is_micro_detail_layer(asset, layer))
@@ -994,7 +1038,7 @@ namespace zonetool::iw8::converter::iw9::material
 			if (const auto count = find_constant<target::MaterialLayerCountConstant>(material, target::MATERIAL_CONSTANT_LAYER_COUNT); count && layer_count)
 			{
 				count->layerCount = layer_count;
-				if (!textures.contains(target::MATERIAL_TEXTURE_UNKNOWN50))
+				if (!textures.contains(target::MATERIAL_TEXTURE_UNKNOWN50) && uses_vertex_color_blend(asset))
 				{
 					count->flags &= ~target::MATERIAL_LAYER_COUNT_USE_BLEND_MAP;
 				}
