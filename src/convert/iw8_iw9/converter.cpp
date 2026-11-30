@@ -230,6 +230,9 @@ namespace zonetool::convert::iw8_iw9
 			case source::ASSET_TYPE_SCRIPTFILE:
 				target::scriptfile::dump(header_as<source::ScriptFile>(header));
 				break;
+			case source::ASSET_TYPE_SOUND_BANK:
+				target::sound::dump(header_as<source::SndBankResident>(header));
+				break;
 			default:
 				break;
 			}
@@ -246,6 +249,7 @@ namespace zonetool::convert::iw8_iw9
 			zonetool::iw8::converter::iw9::material::dump_donor_techsets();
 			zonetool::iw8::converter::iw9::netconststrings::dump_level_strings();
 			zonetool::iw8::converter::iw9::scriptfile::dump_generated_map_script();
+			zonetool::iw8::converter::iw9::sound::finish(zone_name);
 			zonetool::iw8::converter::iw9::write_csv(zone_name);
 		}
 

@@ -3,6 +3,8 @@
 #include "../include.hpp"
 #include "mapents.hpp"
 #include "scriptable.hpp"
+#include "scriptfile.hpp"
+#include "sound.hpp"
 #include "havok.hpp"
 #include "xmodel.hpp"
 
@@ -820,13 +822,37 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 		}
 
+		void collect_map_sounds(const MapEnts* asset)
+		{
+			const auto& effects = asset->clientSideEffects;
+			for (auto i = 0u; effects.loopSounds && i < effects.loopSoundCount; i++)
+			{
+				const auto& entry = effects.loopSounds[i];
+				if (entry.effectSound.name && *entry.effectSound.name)
+				{
+					sound::require_alias(entry.effectSound.name);
+					scriptfile::add_loop_sound(entry.origin, entry.effectSound.name);
+				}
+			}
+
+			for (auto i = 0u; effects.intervalSounds && i < effects.intervalSoundCount; i++)
+			{
+				const auto& entry = effects.intervalSounds[i];
+				if (entry.effectSound.name && *entry.effectSound.name)
+				{
+					sound::require_alias(entry.effectSound.name);
+					scriptfile::add_interval_sound(entry.origin, entry.effectSound.name, entry.delayMinMsec, entry.delayMaxMsec);
+				}
+			}
+		}
+
 		void warn_dropped(const MapEnts* asset)
 		{
 			const auto& effects = asset->clientSideEffects;
-			if (effects.exploderCount || effects.intervalSoundCount || effects.loopSoundCount || effects.reactiveEntCount)
+			if (effects.exploderCount || effects.reactiveEntCount)
 			{
-				ZONETOOL_WARNING("mapents \"%s\": %u exploders, %u interval sounds, %u loop sounds and %u reactive ents are dropped", asset->name,
-					effects.exploderCount, effects.intervalSoundCount, effects.loopSoundCount, effects.reactiveEntCount);
+				ZONETOOL_WARNING("mapents \"%s\": %u exploders and %u reactive ents are dropped", asset->name,
+					effects.exploderCount, effects.reactiveEntCount);
 			}
 
 			if (asset->clientTrigger.trigger.count)
@@ -861,6 +887,7 @@ namespace zonetool::iw8::converter::iw9::mapents
 		convert_scriptables(asset, converted->unknown3C0, allocator);
 		converted->effectCount = converted->effects.oneshotEffectCount; // client effects gate (0x298ec82)
 		std::memset(converted->unknown388, 0xFF, 4);
+		collect_map_sounds(asset);
 		warn_dropped(asset);
 		return converted;
 	}

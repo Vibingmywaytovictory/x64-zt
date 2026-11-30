@@ -2,6 +2,7 @@
 
 #include "../include.hpp"
 #include "scriptfile.hpp"
+#include "sound.hpp"
 
 #include <iw9/assets/scriptfile.hpp>
 
@@ -65,6 +66,51 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 		bool is_unnamed(const std::string_view name)
 		{
 			return name.starts_with("_id_") || name.starts_with("_func_") || name.starts_with("_meth_");
+		}
+
+		bool is_sound_builtin(const std::string_view name)
+		{
+			const auto lower = utils::string::to_lower(std::string(name));
+			return lower == "playsound" || lower == "playloopsound" || lower == "playsoundatpos"
+				|| lower == "playsoundatviewheight" || lower == "playsoundonmovingent"
+				|| lower == "playsoundtoplayer" || lower == "playsoundtoteam";
+		}
+
+		void collect_sound_call_aliases(const std::string_view source, std::size_t open_paren)
+		{
+			int depth = 0;
+			for (std::size_t i = open_paren; i < source.size(); i++)
+			{
+				const char ch = source[i];
+				if (ch == '(')
+				{
+					depth++;
+				}
+				else if (ch == ')')
+				{
+					if (--depth <= 0)
+					{
+						break;
+					}
+				}
+				else if (ch == '"')
+				{
+					const auto start = i + 1;
+					i++;
+					while (i < source.size() && source[i] != '"')
+					{
+						i += source[i] == '\\' ? 2 : 1;
+					}
+					if (i <= source.size() && i > start)
+					{
+						const auto lit = source.substr(start, i - start);
+						if (!lit.empty() && lit.find(' ') == std::string_view::npos)
+						{
+							sound::require_alias(lit);
+						}
+					}
+				}
+			}
 		}
 
 		std::string translate(const std::string_view source, script_names& names)
@@ -146,6 +192,11 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 
 				if (call && !far_call && (iw8.func_exists(word) || iw8.meth_exists(word)))
 				{
+					if (is_sound_builtin(word))
+					{
+						collect_sound_call_aliases(source, next);
+					}
+
 					if (utils::string::to_lower(word).contains("dvar"))
 					{
 						names.dvar_builtins.insert(word);
@@ -206,8 +257,74 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 			return std::format("scripts/mp/maps/{}/{}.gsc", map, map);
 		}
 
+		struct loop_sound_emitter
+		{
+			vec3_t origin;
+			std::string alias;
+		};
+
+		struct interval_sound_emitter
+		{
+			vec3_t origin;
+			std::string alias;
+			int delay_min_msec;
+			int delay_max_msec;
+		};
+
 		std::set<std::string> converted_scripts;
+		std::vector<loop_sound_emitter> map_loop_sounds;
+		std::vector<interval_sound_emitter> map_interval_sounds;
 		bool map_script_missing = false;
+
+		std::string make_sound_script()
+		{
+			std::string body = R"(main()
+{
+    level thread _init_map_sounds();
+}
+
+_init_map_sounds()
+{
+    wait( 0.5 );
+)";
+			for (const auto& s : map_loop_sounds)
+			{
+				body += std::format("    _spawn_loop_sound( ( {:.2f}, {:.2f}, {:.2f} ), \"{}\" );\n",
+					s.origin[0], s.origin[1], s.origin[2], s.alias);
+			}
+			for (const auto& s : map_interval_sounds)
+			{
+				const float min_s = std::max(0.1f, static_cast<float>(s.delay_min_msec) * 0.001f);
+				const float max_s = std::max(min_s + 0.1f, static_cast<float>(s.delay_max_msec) * 0.001f);
+				body += std::format("    _spawn_interval_sound( ( {:.2f}, {:.2f}, {:.2f} ), \"{}\", {:.2f}, {:.2f} );\n",
+					s.origin[0], s.origin[1], s.origin[2], s.alias, min_s, max_s);
+			}
+
+			body += R"(}
+
+_spawn_loop_sound( origin, alias )
+{
+    ent = spawn( "script_origin", origin );
+    ent playloopsound( alias );
+}
+
+_spawn_interval_sound( origin, alias, min_delay, max_delay )
+{
+    ent = spawn( "script_origin", origin );
+    ent thread _run_interval_sound( alias, min_delay, max_delay );
+}
+
+_run_interval_sound( alias, min_delay, max_delay )
+{
+    for ( ;; )
+    {
+        wait( randomfloatrange( min_delay, max_delay ) );
+        self playsound( alias );
+    }
+}
+)";
+			return body;
+		}
 
 		std::string make_map_script(const std::string& map)
 		{
@@ -285,6 +402,22 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 		}
 	}
 
+	void add_loop_sound(const vec3_t& origin, const std::string_view alias)
+	{
+		if (!alias.empty())
+		{
+			map_loop_sounds.push_back({{origin[0], origin[1], origin[2]}, std::string(alias)});
+		}
+	}
+
+	void add_interval_sound(const vec3_t& origin, const std::string_view alias, const int delay_min_msec, const int delay_max_msec)
+	{
+		if (!alias.empty())
+		{
+			map_interval_sounds.push_back({{origin[0], origin[1], origin[2]}, std::string(alias), delay_min_msec, delay_max_msec});
+		}
+	}
+
 	void dump(ScriptFile* asset)
 	{
 		const std::string source_name = asset->name;
@@ -303,15 +436,30 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 
 	void dump_generated_map_script()
 	{
+		const auto& map = filesystem::get_fastfile();
+		if (!map_loop_sounds.empty() || !map_interval_sounds.empty())
+		{
+			const auto sound_script = std::format("scripts/mp/maps/{0}/gen/{0}_sound.gsc", map);
+			const auto source = make_sound_script();
+			write_source(sound_script, source);
+			compile(sound_script, source);
+			converted_scripts.insert(sound_script);
+			ZONETOOL_INFO("Generated \"%s\" with %zu loop sounds and %zu interval sounds",
+				sound_script.data(), map_loop_sounds.size(), map_interval_sounds.size());
+		}
+
 		if (map_script_missing)
 		{
-			const auto& map = filesystem::get_fastfile();
 			const auto name = map_script_name(map);
 			ZONETOOL_WARNING("scriptfile \"%s\" is replaced with a generated map script", name.data());
-			compile(name, make_map_script(map));
+			const auto source = make_map_script(map);
+			write_source(name, source);
+			compile(name, source);
 		}
 
 		converted_scripts.clear();
+		map_loop_sounds.clear();
+		map_interval_sounds.clear();
 		map_script_missing = false;
 	}
 }

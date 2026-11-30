@@ -272,7 +272,35 @@ namespace zonetool::iw8::converter::iw9::xsurface
 			if ((surface.flags & SURF_FLAG_VERTCOL) && colors)
 			{
 				result->flags |= target::SURF_FLAG_VERTCOL;
-				result->sharedColorDataOffset = append(data, colors, surface.vertCount);
+				auto rgb_white = true;
+				auto alpha_varies = false;
+				const auto first_alpha = colors[0] >> 24;
+				for (auto i = 0; i < surface.vertCount; i++)
+				{
+					if ((colors[i] & 0x00FFFFFFu) != 0x00FFFFFFu)
+					{
+						rgb_white = false;
+						break;
+					}
+					if ((colors[i] >> 24) != first_alpha)
+					{
+						alpha_varies = true;
+					}
+				}
+
+				if (rgb_white && (alpha_varies || first_alpha != 0xFFu))
+				{
+					std::vector<std::uint32_t> converted_colors(surface.vertCount);
+					for (auto i = 0; i < surface.vertCount; i++)
+					{
+						converted_colors[i] = (colors[i] & 0xFFFFFF00u) | (colors[i] >> 24);
+					}
+					result->sharedColorDataOffset = append(data, converted_colors.data(), converted_colors.size());
+				}
+				else
+				{
+					result->sharedColorDataOffset = append(data, colors, surface.vertCount);
+				}
 			}
 
 			if ((surface.flags & SURF_FLAG_LIGHTMAP_COORDS) && surface.lmapCoords)

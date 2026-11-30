@@ -3,6 +3,7 @@
 #include "../include.hpp"
 #include "material.hpp"
 #include "scriptable.hpp"
+#include "sound.hpp"
 #include "xmodel.hpp"
 
 namespace zonetool::iw8::converter::iw9::scriptable
@@ -27,23 +28,6 @@ namespace zonetool::iw8::converter::iw9::scriptable
 		target::XHash hash_name(const char* name)
 		{
 			return name ? target::xhash_named(name) : target::XHash{};
-		}
-
-		std::uint64_t sound_alias_hash(const char* alias)
-		{
-			if (!alias)
-			{
-				return 0;
-			}
-
-			auto hash = 0xCBF29CE484222325ull;
-			for (const auto* c = alias; *c; c++)
-			{
-				hash ^= static_cast<std::uint8_t>(std::tolower(static_cast<unsigned char>(*c)));
-				hash *= 0x100000001B3ull;
-			}
-
-			return hash;
 		}
 
 		target::XAnimParts* xanim_reference(const XAnimParts* asset, utils::memory::allocator& allocator)
@@ -330,7 +314,11 @@ namespace zonetool::iw8::converter::iw9::scriptable
 				result.useRootOnMissingTag = data.useRootOnMissingTag;
 				result.groundTraceLength = data.groundTraceLength;
 				result.scrTagName = data.scrTagName;
-				result.soundAliasHash = sound_alias_hash(data.soundAlias);
+				if (data.soundAlias && *data.soundAlias)
+				{
+					sound::require_alias(data.soundAlias);
+				}
+				result.soundAliasHash = sound::alias_hash(data.soundAlias ? data.soundAlias : "");
 				break;
 			}
 			case Scriptable_EventType_Explosion:

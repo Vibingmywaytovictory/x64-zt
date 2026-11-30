@@ -19,6 +19,7 @@
 #include "assets/rumble.hpp"
 #include "assets/scriptable.hpp"
 #include "assets/scriptfile.hpp"
+#include "assets/sound.hpp"
 #include "assets/streaminginfo.hpp"
 #include "assets/xmodeldetailcollision.hpp"
 #include "assets/xmodel.hpp"

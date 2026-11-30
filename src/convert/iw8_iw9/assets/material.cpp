@@ -994,6 +994,10 @@ namespace zonetool::iw8::converter::iw9::material
 			if (const auto count = find_constant<target::MaterialLayerCountConstant>(material, target::MATERIAL_CONSTANT_LAYER_COUNT); count && layer_count)
 			{
 				count->layerCount = layer_count;
+				if (!textures.contains(target::MATERIAL_TEXTURE_UNKNOWN50))
+				{
+					count->flags &= ~target::MATERIAL_LAYER_COUNT_USE_BLEND_MAP;
+				}
 			}
 		}
 

@@ -35,6 +35,16 @@ namespace zonetool::iw8::converter::iw9::comworld
 			light.isVolumetric = source.isVolumetric; // TODO: re-verify
 			light.unknown7 = 1;
 			light.intensity = source.intensity;
+			if (source.type == GFX_LIGHT_TYPE_SPOT || source.type == GFX_LIGHT_TYPE_OMNI)
+			{
+				const auto bulb_len = std::sqrt(source.bulbLength[0] * source.bulbLength[0]
+					+ source.bulbLength[1] * source.bulbLength[1]
+					+ source.bulbLength[2] * source.bulbLength[2]);
+				if (bulb_len > 0.0f)
+				{
+					light.intensity /= 1.0f + bulb_len / std::max(source.bulbRadius, 1.0f);
+				}
+			}
 			std::memcpy(light.colorLinearSrgb, source.colorLinearSrgb, sizeof(vec3_t));
 			std::memcpy(light.dir, source.dir, sizeof(vec3_t));
 			std::memcpy(light.up, source.up, sizeof(vec3_t));

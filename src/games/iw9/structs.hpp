@@ -3054,6 +3054,15 @@ namespace zonetool::iw9
 		HwConfiguratorInfoEntry* entries;
 	}; assert_sizeof(HwConfiguratorInfo, 0x18);
 
+	struct SndAssetResidentHeader
+	{
+		std::uint64_t lock;
+		std::uint64_t dataPtr;
+		unsigned int dataSize;
+		unsigned int unknown14;
+		std::uint64_t unknown18;
+	}; assert_sizeof(SndAssetResidentHeader, 0x20);
+
 	struct SndAssetData
 	{
 		std::uint8_t* data;
@@ -3068,8 +3077,25 @@ namespace zonetool::iw9
 		char unknown18[0x10];
 		std::uint8_t* unknown28;
 		unsigned int unknown28Size;
-		char unknown34[0x24];
+		unsigned int hybridPcmSize;
+		unsigned int seekTableSize;
+		unsigned int opusDataSize;
+		unsigned int frameCount;
+		unsigned int frameRate;
+		unsigned short preSkip;
+		unsigned short endPad;
+		unsigned char loadType;
+		unsigned char format;
+		unsigned char looping;
+		unsigned char channelCount;
+		unsigned char envelopeLoudness[4];
+		unsigned int unknown54;
 	}; assert_sizeof(SndAsset, 0x58);
+	assert_offsetof(SndAsset, hybridPcmSize, 0x34);
+	assert_offsetof(SndAsset, seekTableSize, 0x38);
+	assert_offsetof(SndAsset, frameRate, 0x44);
+	assert_offsetof(SndAsset, loadType, 0x4C);
+	assert_offsetof(SndAsset, channelCount, 0x4F);
 
 	struct SettingContext
 	{
@@ -3857,29 +3883,72 @@ namespace zonetool::iw9
 		std::uint64_t unknown38;
 	}; assert_sizeof(SndModifier, 0x40);
 
+	struct SndIndexEntry
+	{
+		unsigned short value;
+		unsigned short next;
+	}; assert_sizeof(SndIndexEntry, 0x4);
+
 	struct SndAliasModifiers
 	{
 		char unknown0[0x10];
 		SndModifier* modifier;
-		char unknown18[0xC0];
+		unsigned char flagsBytes[8];
+		float distMin;
+		float distMax;
+		float volMin;
+		float volMax;
+		float pitchMin;
+		float pitchMax;
+		float donutFadeEnd;
+		float unknown3C;
+		float unknown40[2];
+		char unknown48[0x14];
+		float unknown5C[2];
+		char unknown64[0x8];
+		float unknown6C[3];
+		char unknown78[0x18];
+		float unknown90;
+		char unknown94[0xC];
+		float unknownA0;
+		float unknownA4;
+		unsigned int unknownA8;
+		unsigned int unknownAC;
+		unsigned int unknownB0;
+		unsigned short loopFadeMsec;
+		unsigned short maxDurationDsec;
+		unsigned char tailBytes[0x20];
 	}; assert_sizeof(SndAliasModifiers, 0xD8);
+	assert_offsetof(SndAliasModifiers, distMin, 0x20);
+	assert_offsetof(SndAliasModifiers, loopFadeMsec, 0xB4);
+	assert_offsetof(SndAliasModifiers, maxDurationDsec, 0xB6);
+	assert_offsetof(SndAliasModifiers, tailBytes, 0xB8);
 
 	struct SndAlias
 	{
 		std::uint64_t unknown0;
 		SndAliasModifiers* modifiers;
-		char unknown10[0x20];
+		char unknown10[0x10];
+		std::uint64_t aliasHash;
+		std::uint64_t unknown28;
 		SndAsset* asset;
 		std::uint64_t unknown38;
 	}; assert_sizeof(SndAlias, 0x40);
+	assert_offsetof(SndAlias, aliasHash, 0x20);
 
 	struct SndAliasList
 	{
 		SndAlias* head;
-		char unknown8[0x10];
+		std::uint64_t aliasHash;
+		float distMin;
+		float distMax;
 		unsigned short count;
-		char unknown1A[0x16];
+		unsigned short sequence;
+		char unknown1C[0x14];
 	}; assert_sizeof(SndAliasList, 0x30);
+	assert_offsetof(SndAliasList, aliasHash, 0x08);
+	assert_offsetof(SndAliasList, distMin, 0x10);
+	assert_offsetof(SndAliasList, count, 0x18);
 
 	struct SndBankEntry10
 	{
@@ -5148,10 +5217,16 @@ namespace zonetool::iw9
 		unsigned short unknownC[2];
 	}; assert_sizeof(MaterialLayerGlossConstant, 0x10);
 
+	enum MaterialLayerCountFlags : unsigned int
+	{
+		MATERIAL_LAYER_COUNT_USE_BLEND_MAP = 0x2,
+	};
+
 	struct MaterialLayerCountConstant
 	{
 		unsigned int layerCount;
-		unsigned int unknown4[3];
+		unsigned int flags;
+		unsigned int unknown8[2];
 	}; assert_sizeof(MaterialLayerCountConstant, 0x10);
 
 	enum MaterialUnknown10 : std::uint32_t
