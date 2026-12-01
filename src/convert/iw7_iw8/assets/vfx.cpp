@@ -94,7 +94,7 @@ namespace zonetool::iw7::converter::iw8::vfx
 				.beamParms = {0.00200000009f, 1.0f},
 				.eyeOffsetParms = {0.0f, 0.0f, 0.0f, 0.0f},
 				.alphaDissolveParms = {1.0f, 2.0f, 1.0f, 0.0f},
-				.featherParms0 = {0.0250000004f, 40.0f, 40.0f, 0.0250000004f},
+				.featherParms0 = {0.0250000004f, 40.0f, 40.0f, 1.0f},
 				.featherParms1 = {0.400000006f, 0.0f, 0.400000006f, 0.400000006f},
 				.regionHighlightParms = {0.0f, 0.0f, 0.0f, 0.0f},
 				.depthScanColor = {1.0f, 1.0f, 1.0f, 1.0f},
@@ -340,7 +340,14 @@ namespace zonetool::iw7::converter::iw8::vfx
 					result.initMaterial.m_linkedAssetList, allocator);
 				for (auto i = 0; data.initMaterial.m_linkedAssetList.assetList && i < data.initMaterial.m_linkedAssetList.numAssets; i++)
 				{
-					material::dump_sprite(data.initMaterial.m_linkedAssetList.assetList[i].material, lit);
+					const auto mat = data.initMaterial.m_linkedAssetList.assetList[i].material;
+					material::dump_sprite(mat, lit);
+					if (const auto feather = material::get_zfeather_parms(mat))
+					{
+						result.initMaterial.m_materialData.featureEnabledFlags |= 0x10;
+						std::memcpy(result.initMaterial.m_materialData.featherParms0, feather->data(),
+							sizeof(result.initMaterial.m_materialData.featherParms0));
+					}
 				}
 				return target::PARTICLE_MODULE_INIT_MATERIAL;
 			}
