@@ -108,25 +108,7 @@ namespace zonetool::iw8::converter::iw9
 			}
 
 			const auto stride = std::max(1u, (source.layerCount + 3u) / 4u) * 4ull;
-			if (source.layerCount > 1)
-			{
-				return append_indexed_stream(data, verts, source.colorOffset, stride, 4, unique_verts);
-			}
-
-			const auto max_vert = *std::ranges::max_element(unique_verts);
-			if (source.colorOffset + stride * (max_vert + 1ull) > verts.auxDataSize)
-			{
-				return 0;
-			}
-
-			const auto result = static_cast<unsigned int>(data.size());
-			data.reserve(data.size() + 4ull * unique_verts.size());
-			for (const auto index : unique_verts)
-			{
-				append(data, read_at<std::uint32_t>(verts.auxData, source.colorOffset + stride * index) >> 24); // TODO: s4_iw8 convert_vertex_color inverse
-			}
-
-			return result;
+			return append_indexed_stream(data, verts, source.colorOffset, stride, 4, unique_verts);
 		}
 
 		float to_block_units(const std::array<float, 3>& position, const gfxworld::zone_vertex_block& block, const int axis)
@@ -734,9 +716,9 @@ namespace zonetool::iw8::converter::iw9
 				return 1.0f;
 			}
 
-			const auto red = source.reflectionProbeSH[probe_index].coeffs[0];
-			const auto green = source.reflectionProbeSH[count + probe_index].coeffs[0];
-			const auto blue = source.reflectionProbeSH[2 * count + probe_index].coeffs[0];
+			const auto red = source.reflectionProbeSH[count + probe_index].coeffs[0];
+			const auto green = source.reflectionProbeSH[2 * count + probe_index].coeffs[0];
+			const auto blue = source.reflectionProbeSH[3 * count + probe_index].coeffs[0];
 			return 0.282095f * (0.2126f * red + 0.7152f * green + 0.0722f * blue);
 		}
 
@@ -824,6 +806,10 @@ namespace zonetool::iw8::converter::iw9
 				std::memcpy(out.expandProjectionNeg, in.expandProjectionNeg, sizeof(out.expandProjectionNeg));
 				std::memcpy(out.expandProjectionPos, in.expandProjectionPos, sizeof(out.expandProjectionPos));
 				out.radianceScale = probe_radiance_scale(source, in.probeImageIndex);
+				if (probe_count <= 4 || std::max(out.volumeObb.halfSize[0], out.volumeObb.halfSize[1]) >= 2000.0f)
+				{
+					out.flags |= target::REFLECTION_PROBE_INSTANCE_NO_PARALLAX;
+				}
 				if (out.radianceScale <= 0.0f)
 				{
 					out.flags |= target::REFLECTION_PROBE_INSTANCE_NO_PARALLAX;

@@ -28,6 +28,9 @@ namespace zonetool::iw8::converter::iw9::material
 		bool two_sided;
 		bool no_cull;
 		bool sky;
+		bool atlas;
+		bool has_fade;
+		bool has_glass_parms;
 		std::vector<stock_texture> textures;
 		std::vector<zonetool::iw9::MaterialConstantDef> constants;
 	};

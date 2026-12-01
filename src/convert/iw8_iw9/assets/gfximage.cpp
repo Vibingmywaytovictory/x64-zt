@@ -505,6 +505,10 @@ namespace zonetool::iw8::converter::iw9::gfximage
 			result->format = *format;
 			result->unknown2B = static_cast<char>((asset->semantic & 0xF) | (asset->category << 4));
 			result->levelCount = static_cast<unsigned char>(std::max<std::uint32_t>(1, asset->levelCount) - first_level);
+			if (result->levelCount <= 1)
+			{
+				result->flags = static_cast<zonetool::iw9::GfxImageFlags>(result->flags | zonetool::iw9::IMG_FLAG_NOMIPMAPS);
+			}
 			result->unknown2D = static_cast<char>(asset->unknown);
 
 			if (asset->flags & IMG_DISK_FLAG_PACKED_ATLAS)
@@ -633,5 +637,349 @@ namespace zonetool::iw8::converter::iw9::gfximage
 			zonetool::iw9::gfx_image::dump(converted);
 			add_csv_row("image", zonetool::iw9::xhash_name(converted->name));
 		}
+	}
+
+	zonetool::iw9::GfxImage* dump_multiply_alpha(const GfxImage* asset, utils::memory::allocator& allocator)
+	{
+		if (!asset || !asset->name)
+		{
+			return nullptr;
+		}
+
+		const auto out_name = std::string(asset->name) + "_mul_alpha";
+		const auto result = allocator.allocate<zonetool::iw9::GfxImage>();
+		result->name = zonetool::iw9::xhash_named(out_name);
+		if (!dumped_images.emplace(out_name).second)
+		{
+			return result;
+		}
+
+		const auto* loaded = static_cast<const GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, asset->name));
+		const auto* source = loaded ? loaded : asset;
+		const auto pixels = get_image_pixels(source);
+		const auto src_format = get_dxgi_format(source->format);
+		if (!pixels || !source->width || !source->height || src_format == DXGI_FORMAT_UNKNOWN)
+		{
+			ZONETOOL_WARNING("Cannot convert multiply decal image \"%s\"", asset->name);
+			return nullptr;
+		}
+
+		std::size_t row_pitch{};
+		std::size_t slice_pitch{};
+		if (FAILED(DirectX::ComputePitch(src_format, source->width, source->height, row_pitch, slice_pitch))
+			|| slice_pitch > pixels->size())
+		{
+			return nullptr;
+		}
+
+		const DirectX::Image mip0{
+			source->width,
+			source->height,
+			src_format,
+			row_pitch,
+			slice_pitch,
+			reinterpret_cast<std::uint8_t*>(const_cast<char*>(pixels->data())),
+		};
+
+		const auto srgb = DirectX::IsSRGB(src_format);
+		const auto decode_format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+		DirectX::ScratchImage decoded;
+		if (src_format != decode_format)
+		{
+			const auto hr = DirectX::IsCompressed(src_format)
+				? DirectX::Decompress(mip0, decode_format, decoded)
+				: DirectX::Convert(mip0, decode_format, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, decoded);
+			if (FAILED(hr))
+			{
+				return nullptr;
+			}
+		}
+
+		DirectX::ScratchImage alpha_img;
+		if (FAILED(alpha_img.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, source->width, source->height, 1, 1)))
+		{
+			return nullptr;
+		}
+
+		const auto* src_img = decoded.GetImageCount() ? decoded.GetImage(0, 0, 0) : &mip0;
+		const auto* dst_img = alpha_img.GetImage(0, 0, 0);
+		const auto to_linear = [srgb](const std::uint8_t v)
+		{
+			const auto c = v / 255.0f;
+			return !srgb ? c : (c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f));
+		};
+
+		for (std::size_t row = 0; row < source->height; row++)
+		{
+			for (std::size_t col = 0; col < source->width; col++)
+			{
+				const auto* s = src_img->pixels + row * src_img->rowPitch + col * 4;
+				const auto lum = 0.2126f * to_linear(s[0]) + 0.7152f * to_linear(s[1]) + 0.0722f * to_linear(s[2]);
+				const auto a = std::sqrt(std::clamp(1.0f - lum, 0.0f, 1.0f) * (s[3] / 255.0f));
+				const auto byte_a = static_cast<std::uint8_t>(std::lround(a * 255.0f));
+				std::memset(dst_img->pixels + row * dst_img->rowPitch + col * 4, byte_a, 4);
+			}
+		}
+
+		DirectX::ScratchImage mip_chain;
+		const DirectX::ScratchImage* to_compress = &alpha_img;
+		if (source->levelCount > 1 && SUCCEEDED(DirectX::GenerateMipMaps(*dst_img, DirectX::TEX_FILTER_BOX | DirectX::TEX_FILTER_FORCE_NON_WIC, 0, mip_chain)))
+		{
+			to_compress = &mip_chain;
+		}
+
+		const auto compressed = image_compress::compress(*to_compress, DXGI_FORMAT_BC7_UNORM, DirectX::TEX_COMPRESS_DEFAULT);
+		if (!compressed)
+		{
+			return nullptr;
+		}
+
+		std::string compressed_bytes;
+		const auto level_count = static_cast<unsigned char>(compressed->GetMetadata().mipLevels);
+		for (std::size_t level = 0; level < level_count; level++)
+		{
+			const auto* out = compressed->GetImage(level, 0, 0);
+			if (!out)
+			{
+				return nullptr;
+			}
+
+			compressed_bytes.append(reinterpret_cast<const char*>(out->pixels), out->slicePitch);
+			const auto padded = (out->slicePitch + 15) & ~static_cast<std::size_t>(15);
+			compressed_bytes.append(padded - out->slicePitch, '\0');
+		}
+
+		utils::memory::allocator dump_alloc;
+		zonetool::iw9::GfxImage* dump_img = dump_alloc.allocate<zonetool::iw9::GfxImage>();
+		dump_img->name = result->name;
+		dump_img->flags = level_count <= 1
+			? static_cast<zonetool::iw9::GfxImageFlags>(zonetool::iw9::IMG_FLAG_MAPTYPE_2D | zonetool::iw9::IMG_FLAG_NOMIPMAPS)
+			: zonetool::iw9::IMG_FLAG_MAPTYPE_2D;
+		dump_img->totalSize = static_cast<unsigned int>(compressed_bytes.size());
+		dump_img->width = source->width;
+		dump_img->height = source->height;
+		dump_img->depth = 1;
+		dump_img->numElements = 1;
+		dump_img->format = zonetool::iw9::GFX_PF_BC7;
+		dump_img->unknown2B = static_cast<char>((zonetool::iw9::TS_2D & 0xF) | (zonetool::iw9::IMG_CATEGORY_LOAD_FROM_FILE << 4));
+		dump_img->levelCount = level_count;
+		dump_img->pixels.residentData = dump_alloc.allocate_array<char>(compressed_bytes.size());
+		std::memcpy(dump_img->pixels.residentData, compressed_bytes.data(), compressed_bytes.size());
+
+		zonetool::iw9::gfx_image::dump(dump_img);
+		add_csv_row("image", zonetool::iw9::xhash_name(dump_img->name));
+		return result;
+	}
+
+	std::pair<zonetool::iw9::GfxImage*, zonetool::iw9::GfxImage*> dump_additive_emissive_mask(const GfxImage* asset,
+		utils::memory::allocator& allocator)
+	{
+		if (!asset || !asset->name)
+		{
+			return {};
+		}
+
+		const auto emissive_name = std::string(asset->name) + "_add_emissive";
+		const auto mask_name = std::string(asset->name) + "_add_mask";
+		const auto emissive_res = allocator.allocate<zonetool::iw9::GfxImage>();
+		emissive_res->name = zonetool::iw9::xhash_named(emissive_name);
+		const auto mask_res = allocator.allocate<zonetool::iw9::GfxImage>();
+		mask_res->name = zonetool::iw9::xhash_named(mask_name);
+
+		const auto need_emissive = dumped_images.emplace(emissive_name).second;
+		const auto need_mask = dumped_images.emplace(mask_name).second;
+		if (!need_emissive && !need_mask)
+		{
+			return {emissive_res, mask_res};
+		}
+
+		const auto* loaded = static_cast<const GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, asset->name));
+		const auto* source = loaded ? loaded : asset;
+		const auto pixels = get_image_pixels(source);
+		const auto src_format = get_dxgi_format(source->format);
+		if (!pixels || !source->width || !source->height || src_format == DXGI_FORMAT_UNKNOWN)
+		{
+			ZONETOOL_WARNING("Cannot convert additive light image \"%s\"", asset->name);
+			return {};
+		}
+
+		std::size_t row_pitch{};
+		std::size_t slice_pitch{};
+		if (FAILED(DirectX::ComputePitch(src_format, source->width, source->height, row_pitch, slice_pitch))
+			|| slice_pitch > pixels->size())
+		{
+			return {};
+		}
+
+		const DirectX::Image mip0{
+			source->width,
+			source->height,
+			src_format,
+			row_pitch,
+			slice_pitch,
+			reinterpret_cast<std::uint8_t*>(const_cast<char*>(pixels->data())),
+		};
+
+		const auto srgb = DirectX::IsSRGB(src_format);
+		const auto decode_format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+		DirectX::ScratchImage decoded;
+		if (src_format != decode_format)
+		{
+			const auto hr = DirectX::IsCompressed(src_format)
+				? DirectX::Decompress(mip0, decode_format, decoded)
+				: DirectX::Convert(mip0, decode_format, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, decoded);
+			if (FAILED(hr))
+			{
+				return {};
+			}
+		}
+
+		const auto* src_img = decoded.GetImageCount() ? decoded.GetImage(0, 0, 0) : &mip0;
+		const auto to_linear = [srgb](const std::uint8_t v)
+		{
+			const auto c = v / 255.0f;
+			return !srgb ? c : (c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f));
+		};
+		const auto linear_to_srgb_byte = [](const float v)
+		{
+			const auto c = std::clamp(v, 0.0f, 1.0f);
+			const auto s = c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+			return static_cast<std::uint8_t>(std::lround(std::clamp(s, 0.0f, 1.0f) * 255.0f));
+		};
+
+		double sum_rgb[3]{};
+		for (std::size_t row = 0; row < source->height; row++)
+		{
+			for (std::size_t col = 0; col < source->width; col++)
+			{
+				const auto* s = src_img->pixels + row * src_img->rowPitch + col * 4;
+				const auto r = to_linear(s[0]);
+				const auto g = to_linear(s[1]);
+				const auto b = to_linear(s[2]);
+				if (std::max({r, g, b}) > 1e-4f)
+				{
+					sum_rgb[0] += r;
+					sum_rgb[1] += g;
+					sum_rgb[2] += b;
+				}
+			}
+		}
+
+		const auto max_sum = std::max({sum_rgb[0], sum_rgb[1], sum_rgb[2]});
+		const std::array<float, 3> fallback_rgb = max_sum > 0.0
+			? std::array<float, 3>{static_cast<float>(sum_rgb[0] / max_sum), static_cast<float>(sum_rgb[1] / max_sum), static_cast<float>(sum_rgb[2] / max_sum)}
+			: std::array<float, 3>{1.0f, 1.0f, 1.0f};
+
+		DirectX::ScratchImage emissive_img;
+		DirectX::ScratchImage mask_img;
+		if (FAILED(emissive_img.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, source->width, source->height, 1, 1))
+			|| FAILED(mask_img.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, source->width, source->height, 1, 1)))
+		{
+			return {};
+		}
+
+		const auto* dst_emissive = emissive_img.GetImage(0, 0, 0);
+		const auto* dst_mask = mask_img.GetImage(0, 0, 0);
+		for (std::size_t row = 0; row < source->height; row++)
+		{
+			for (std::size_t col = 0; col < source->width; col++)
+			{
+				const auto* s = src_img->pixels + row * src_img->rowPitch + col * 4;
+				const auto r = to_linear(s[0]);
+				const auto g = to_linear(s[1]);
+				const auto b = to_linear(s[2]);
+				const auto m = std::clamp(std::max({r, g, b}), 0.0f, 1.0f);
+				const auto byte_m = static_cast<std::uint8_t>(std::lround(m * 255.0f));
+				std::memset(dst_mask->pixels + row * dst_mask->rowPitch + col * 4, byte_m, 4);
+
+				auto* e = dst_emissive->pixels + row * dst_emissive->rowPitch + col * 4;
+				if (m > 1e-4f)
+				{
+					e[0] = linear_to_srgb_byte(r / m);
+					e[1] = linear_to_srgb_byte(g / m);
+					e[2] = linear_to_srgb_byte(b / m);
+				}
+				else
+				{
+					e[0] = linear_to_srgb_byte(fallback_rgb[0]);
+					e[1] = linear_to_srgb_byte(fallback_rgb[1]);
+					e[2] = linear_to_srgb_byte(fallback_rgb[2]);
+				}
+				e[3] = 255;
+			}
+		}
+
+		const auto dump_derived = [&](DirectX::ScratchImage& img, const DXGI_FORMAT bc_format, const zonetool::iw9::GfxPixelFormat iw9_format,
+			const zonetool::iw9::XHash out_hash, const bool is_srgb)
+		{
+			DirectX::ScratchImage mip_chain;
+			const DirectX::ScratchImage* to_compress = &img;
+			if (source->levelCount > 1 && (source->width > 1 || source->height > 1)
+				&& SUCCEEDED(DirectX::GenerateMipMaps(*img.GetImage(0, 0, 0), DirectX::TEX_FILTER_BOX | DirectX::TEX_FILTER_FORCE_NON_WIC, 0, mip_chain)))
+			{
+				to_compress = &mip_chain;
+			}
+
+			const auto compressed = image_compress::compress(*to_compress, bc_format, DirectX::TEX_COMPRESS_DEFAULT);
+			if (!compressed)
+			{
+				return false;
+			}
+
+			std::string compressed_bytes;
+			const auto level_count = static_cast<unsigned char>(compressed->GetMetadata().mipLevels);
+			for (std::size_t level = 0; level < level_count; level++)
+			{
+				const auto* out = compressed->GetImage(level, 0, 0);
+				if (!out)
+				{
+					return false;
+				}
+
+				compressed_bytes.append(reinterpret_cast<const char*>(out->pixels), out->slicePitch);
+				const auto padded = (out->slicePitch + 15) & ~static_cast<std::size_t>(15);
+				compressed_bytes.append(padded - out->slicePitch, '\0');
+			}
+
+			utils::memory::allocator dump_alloc;
+			const auto dump_img = dump_alloc.allocate<zonetool::iw9::GfxImage>();
+			dump_img->name = out_hash;
+			auto flags = static_cast<unsigned int>(zonetool::iw9::IMG_FLAG_MAPTYPE_2D);
+			if (level_count <= 1)
+			{
+				flags |= zonetool::iw9::IMG_FLAG_NOMIPMAPS;
+			}
+			if (is_srgb)
+			{
+				flags |= zonetool::iw9::IMG_FLAG_GAMMA_SRGB;
+			}
+			dump_img->flags = static_cast<zonetool::iw9::GfxImageFlags>(flags);
+			dump_img->totalSize = static_cast<unsigned int>(compressed_bytes.size());
+			dump_img->width = source->width;
+			dump_img->height = source->height;
+			dump_img->depth = 1;
+			dump_img->numElements = 1;
+			dump_img->format = static_cast<unsigned char>(iw9_format);
+			dump_img->unknown2B = static_cast<char>((zonetool::iw9::TS_2D & 0xF) | (zonetool::iw9::IMG_CATEGORY_LOAD_FROM_FILE << 4));
+			dump_img->levelCount = level_count;
+			dump_img->pixels.residentData = dump_alloc.allocate_array<char>(compressed_bytes.size());
+			std::memcpy(dump_img->pixels.residentData, compressed_bytes.data(), compressed_bytes.size());
+
+			zonetool::iw9::gfx_image::dump(dump_img);
+			add_csv_row("image", zonetool::iw9::xhash_name(dump_img->name));
+			return true;
+		};
+
+		if (need_emissive && !dump_derived(emissive_img, DXGI_FORMAT_BC7_UNORM_SRGB, zonetool::iw9::GFX_PF_BC7_SRGB, emissive_res->name, true))
+		{
+			return {};
+		}
+
+		if (need_mask && !dump_derived(mask_img, DXGI_FORMAT_BC7_UNORM, zonetool::iw9::GFX_PF_BC7, mask_res->name, false))
+		{
+			return {};
+		}
+
+		return {emissive_res, mask_res};
 	}
 }
