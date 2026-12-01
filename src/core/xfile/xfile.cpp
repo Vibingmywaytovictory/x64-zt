@@ -490,6 +490,10 @@ namespace zonetool::xfile
 			{
 				return iw9_xfile_version;
 			}
+			else if constexpr (std::is_same_v<Header, jup_file_header>)
+			{
+				return 1;
+			}
 			else
 			{
 				return iw8_expected_xfile_version(transient_file_type);
@@ -638,12 +642,34 @@ namespace zonetool::xfile
 			return decompress_iw8_iwc(result);
 		}
 
+		std::string_view read_jup_sections(const std::string_view data)
+		{
+			byte_reader reader(data);
+			if (reader.read_view(4) != "TAFF")
+			{
+				throw std::runtime_error("zone has no TAFF sections");
+			}
+
+			const auto count = reader.read<std::uint32_t>();
+			for (auto i = 0u; i < count; i++)
+			{
+				reader.skip(sizeof(std::uint32_t));
+				reader.skip(reader.read<std::uint32_t>());
+			}
+
+			return data.substr(0, data.size() - reader.remaining());
+		}
+
 		template <typename Header>
 		std::string read_resident_data(const std::string_view data, const format& format, const bool is_signed)
 		{
 			if constexpr (std::is_same_v<Header, iw9_file_header>)
 			{
 				return read_iw9_resident_data(data, format, is_signed);
+			}
+			else if constexpr (std::is_same_v<Header, jup_file_header>)
+			{
+				return read_iw9_resident_data(data.substr(read_jup_sections(data).size()), format, is_signed);
 			}
 			else
 			{
@@ -700,13 +726,19 @@ namespace zonetool::xfile
 			}
 
 			auto header = reader.read<Header>();
-			auto zone = read_resident_data<Header>(reader.rest(), format, file.is_signed);
+			const auto resident = reader.rest();
+			if constexpr (std::is_same_v<Header, jup_file_header>)
+			{
+				file.jup_sections = read_jup_sections(resident);
+			}
+
+			auto zone = read_resident_data<Header>(resident, format, file.is_signed);
 			if (const auto patch = read_iw8_patch(path, format, header, zone))
 			{
 				header = patch->target;
 			}
 
-			if constexpr (!std::is_same_v<Header, iw9_file_header>) // iw9 checks header_version only (sub_31F0BB0)
+			if constexpr (!std::is_same_v<Header, iw9_file_header> && !std::is_same_v<Header, jup_file_header>) // header_version only (iw9 sub_31F0BB0, jup sub_3BB1760)
 			{
 				const auto expected_version = expected_xfile_version<Header>(header.transient_file_type);
 				if (header.xfile_version != expected_version)
@@ -1017,6 +1049,9 @@ namespace zonetool::xfile
 		case container::iw9:
 			file.iw9_header = read_iw8<iw9_file_header>(path, reader, format, file);
 			break;
+		case container::jup:
+			file.jup_header = read_iw8<jup_file_header>(path, reader, format, file);
+			break;
 		case container::iw3:
 			read_iw3(reader, format, file);
 			break;
@@ -1287,6 +1322,19 @@ namespace zonetool::xfile
 
 			std::string output;
 			append(output, header);
+			if constexpr (std::is_same_v<Header, jup_file_header>)
+			{
+				if (file.jup_sections.empty())
+				{
+					append(output, jup_file_sections{{'T', 'A', 'F', 'F'}, 2, 0xFD3D473D, 0x18, {1, 0x02DD4B0B, 0xDA341555, 0x6A886171, 0xB2C0F15D, 0x018108A4},
+						0xC95C6B9C, 0x10, {1, 0, 0x3C29CF2C, 0x32B99E28}}); // stock 14468 of 14964 zones
+				}
+				else
+				{
+					output.append(file.jup_sections);
+				}
+			}
+
 			output.append(resident);
 
 			std::filesystem::create_directories(path.parent_path());
@@ -1310,8 +1358,11 @@ namespace zonetool::xfile
 		case container::iw9:
 			write_iw8_header(path, format, file, file.iw9_header, payload);
 			break;
+		case container::jup:
+			write_iw8_header(path, format, file, file.jup_header, payload);
+			break;
 		default:
-			throw std::runtime_error("write_iw8 needs the iw8, s4 or iw9 container");
+			throw std::runtime_error("write_iw8 needs the iw8, s4, iw9 or jup container");
 		}
 	}
 

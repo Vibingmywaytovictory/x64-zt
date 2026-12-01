@@ -693,10 +693,24 @@ Proven causes from past ports. Check these first when you see the symptom:
 | Lightmap too bright | The lightmap was not converted to linear |
 | Blocky sun shadows | The baked sun channel was used where the target uses a screen-space sun shadow mask |
 | Reflections too strong | A shader constant suppressed F0 and metalness in the source, and the target constant had a different meaning |
+| Chrome or metallic multi-layer props | A donor blend-map flag multiplied layer 1+ weights by `$black`, or vertex color channels routed blend weights to a different component (`COLOR.a` vs `COLOR.g`) |
+| Flat or overwritten patterns on rugs and cloth | A micro-detail layer was converted as `LERP` instead of `OVERLAY`, overwriting the base albedo |
+| Backface-culled tarps or clipped static flags | Two-sided or wind flags were not matched when choosing the donor techset, dropping wind constants or alpha-testing wind-pinning vertex alpha |
+| Bright interior corners next to sunlit walls | An opaque lightmapped static model fell back to a lightgrid donor techset because alpha-test matching rejected the lightmapped donor |
+| All spot and omni lights missing | The Umbra tome omitted `UMBRA_USER_ID_PRIMARY_LIGHT`, or a light header byte (`shadowPriority`) skipped shadow cache allocation and zeroed the light RGB |
+| Tube or fluorescent lights blinding | Source stores total capsule flux while the target divides only by `max(bulbRadius, 1)^2` |
+| One side or leaf of a thin door pitch black | `XModel` LGV thin-object flags or packed `lgvData` were stripped, collapsing a 2-voxel camera-side LGV into a 1-voxel sample stuck in the wall plane |
+| Looping scriptable sounds silent while oneshots work | A per-list looping flag (such as `SndAliasList::looping`) was left 0 and failed the scriptable sound event check |
 | Static models invisible | The converted model surfaces were empty |
 | Static models black | The target techset needs probe or light grid data that the map does not have |
 | Model looks like loose shards | A per-model position scale field of the source was ignored |
 | Fatal error in `Create2DTexture` | The target has no mip size case for the converted DXGI format |
+
+Fast isolation checks for render bugs:
+
+- Check the geometry of the artifact before chasing lighting data. A razor-sharp brightness split along a rotated mesh seam across a full wall height is per-object (model flags, per-instance LGV, material, normals), not a per-pixel grid boundary.
+- Find a second instance of the same model at the same orientation elsewhere on the map. If one renders cleanly and the other is broken, the mesh, winding, material and techset are ruled out; compare only world position, instance fields and per-object lighting setup.
+- Before tuning lights or lightgrids, inspect the vertex and pixel shader input/output signatures to prove which lighting path the surface actually uses (`LMAP_COORDS` lightmap, `SH_RED/GREEN/BLUE` static probes, or `AMBIENT_COLOR` dynamic `LightGridVolume`).
 
 ## Materials and techsets
 
@@ -717,9 +731,13 @@ Study a material:
 
 Shaders:
 
-- IW7 and IW8 1.20 shaders are DXBC (shader model 5). Disassemble them with `fxc /dumpbin`. `dxc` cannot read them.
-- T9 shaders can be DXIL. Disassemble them with `dxc -dumpbin`. `src/core/formats/dxil.cpp` reads the constant buffer reflection.
-- The IW7 shader files are in `dump/assets/techsets/ps/<hash>.cso`. Shaders that a map techset references can be in a common zone. Dump them from that zone, for example `dumpasset pixelshader <hash> code_post_gfx`.
+- IW7 and IW8 1.20 shaders are DXBC (SM 5 / 5.1). Disassemble them with `fxc /dumpbin`. `dxc` cannot read them.
+- T9, S4 and IW9 shaders are DXIL (SM 6.x). Extract the raw container starting at the `DXBC` magic inside `.pixelshaderb` or `.vertexshaderb` and disassemble with the Windows SDK `dxc -dumpbin`. `src/core/formats/dxil.cpp` reads the constant buffer reflection.
+- In DXIL disassembly, read four things first: the input/output signatures (`ISG1`/`OSG1`, e.g. `LMAP_COORDS` vs `SH_RED/GREEN/BLUE` vs `AMBIENT_COLOR`), the `Resource Bindings` table, the bit tests on material constant flags, and the LLVM `!noalias` metadata at the bottom (which often retains mangled HLSL helper names such as `LGV_GetTransformAndPackingParams`).
+- Disassemble both the vertex shader and the pixel shader when debugging vertex colors, UVs or lighting. A vertex shader can swizzle `COLOR` bytes (for example routing byte 3 to wind and byte 0 to layer-1 weight) before the pixel shader sees them.
+- When borrowing a stock donor material, check every flag bit that the target pixel shader tests (secondary UV, blend map, alpha-test) and strip donor-only bits that do not match the source data.
+- `dumpasset material` does not load images, so fields computed from images (such as `averageColor` and `averageGloss`) stay at donor defaults. Merge materials from a full `dumpzone` when image-derived fields matter.
+- The IW7 shader files are in `dump/assets/techsets/ps/<hash>.cso`. Shaders that a map techset references can be in a common zone. Dump them from that zone, for example `dumpasset pixelshader <hash> code_post_gfx` or `techsets_global`.
 - Search disassembly output with `grep -a`, because the files can hold binary bytes.
 
 ## RenderDoc
@@ -767,12 +785,14 @@ Check these for each game and each converter:
 Use these methods in this order:
 
 1. Dump the converted asset and the stock asset of the same kind. Compare them field by field with a scratch script.
-2. Survey the source data. Count the assets that have the value that you change.
-3. Decode the converted data with a scratch script, and compare it with the source decode. Example: decode the packed vertex positions of a converted surface and compare their bounds with the source bounds.
-4. Build a control: a package with one changed value. The user tests it.
-5. Bisect: build packages that each leave out one half of the suspects, for example half of the materials.
-6. Run the converter on one asset with `dumpasset ... --target <game>`. It is faster than a full map dump.
-7. Compare with the last good output before each report.
+2. When source and target games reuse stock assets by name (for example shared props or doors across IW8 and IW9), diff every shared asset between a source zone and a target stock zone. An exact match across dozens of shared assets proves flag bits and packed bitfields without guesswork.
+3. Survey the source data. Count the assets that have the value that you change.
+4. Decode the converted data with a scratch script, and compare it with the source decode. Example: decode the packed vertex positions of a converted surface and compare their bounds with the source bounds, or simulate a voxel-tree and tetrahedron walk against the dumped light grid.
+5. Check the runtime consumer in the exact target binary, not only the `Load_*` loader. Many bugs pass `verifyzone` and load cleanly, then hit a silent runtime gate (a skipped shadow cache, a culled Umbra type, or a mismatched looping flag). When `re_reference/` is a different changelist than the client binary, disassemble the exact binary image with Python `capstone` and read RIP-relative float constants directly from `.rdata`.
+6. Build a control: a package with one changed value. The user tests it.
+7. Bisect: build packages that each leave out one half of the suspects, for example half of the materials.
+8. Run the converter on one asset with `dumpasset ... --target <game>`. It is faster than a full map dump.
+9. Compare with the last good output before each report. When diffing binary asset dumps, mask out raw heap pointer fields in struct headers so only real data changes show up.
 
 The fault can be in the build, not in the converter. Check the dumped files first. If the dump is correct, the bug is in `parse()`, in a CSV row or in the `zonetool_paths` merge.
 
@@ -880,7 +900,7 @@ Write a comment only for one of these cases:
 - a short label for one line whose effect the code cannot show, for example a value that only an engine check uses;
 - a deviation from the asm or from v1 that a reader would "fix" back;
 - a hack or workaround that can break later;
-- a TODO;
+- a TODO. Also add a row to `docs/IMPORTANT_TODO.md`, and remove the row when you fix the item;
 - an address or a name that the code cannot show, for example an unnamed builtin.
 
 A label is 2 to 5 words, with the address when there is one.
@@ -1056,7 +1076,8 @@ A visual feature works only after a game screenshot or a report from the user sh
 - A claim from truncated output. `head -20` of a long list made an agent report zones as missing. Read the full count before you report a missing item.
 - A copy command with a placeholder path such as `<IW8>`. The copy fails, and the user tests an old package.
 - A `sed -i` on a CRLF file. It can remove the CR characters. Check the line endings after each edit.
-- A Python heredoc with backslashes in a shell. Write the script with a file tool and run the file.
+- A Python heredoc with backslashes in a shell, or inline `python -c` with quotes in PowerShell (which strips embedded double quotes). Write the script with a file tool and run the file.
+- Running IW9 `buildzone` without `-use_usermaps` against the game folder. Creating an empty `zone\` directory in an IW9 install makes the client fail at startup with `No language available.`.
 - An edit to a `src/core/` header during single-game debugging. It forces a 15 to 20 minute rebuild of every enabled game and converter.
 - A TEMP read without `keep_temp`. It aliases pointers in `assetmanager`, causes `write_shared_array` to omit inline bytes, passes `verifyzone`, and causes stream drift in the game.
 - Trust in `verifyzone` alone without checking header block sizes, preload walk size and per-type byte totals against a stock control zone.

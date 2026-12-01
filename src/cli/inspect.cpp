@@ -108,6 +108,10 @@ namespace zonetool::cli
 			{
 				print_iw8_header(file.iw9_header);
 			}
+			else if (summary.container == xfile::container::jup)
+			{
+				print_iw8_header(file.jup_header);
+			}
 		}
 
 		void inspect_all(const settings& settings)

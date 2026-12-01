@@ -71,6 +71,21 @@ namespace zonetool
 		this->unread_stream_ = stream;
 	}
 
+	void zone_buffer::track_preload_walk()
+	{
+		this->preload_walk_position_ = 0;
+	}
+
+	std::size_t zone_buffer::preload_walk_position() const
+	{
+		return this->preload_walk_position_.value_or(0);
+	}
+
+	bool zone_buffer::in_preload_walk_stream() const
+	{
+		return this->preload_walk_position_ && (this->temp_stream_ == this->stream_ || this->pop_aligned_stream_ == this->stream_);
+	}
+
 	bool zone_buffer::writes_file_bytes() const
 	{
 		return this->stream_ != this->zone_stream_runtime && this->stream_ != this->unread_stream_;
@@ -123,6 +138,11 @@ namespace zonetool
 
 	void zone_buffer::write_stream(const void* data, const std::size_t size, const std::size_t count)
 	{
+		if (this->in_preload_walk_stream())
+		{
+			*this->preload_walk_position_ += size * count;
+		}
+
 		if (!this->writes_file_bytes())
 		{
 			if (this->stream_count_ > 0)
@@ -148,7 +168,7 @@ namespace zonetool
 
 	char* zone_buffer::write_str(const char* str)
 	{
-		if (this->mode == game::iw8 || this->mode == game::s4 || this->mode == game::iw9)
+		if (this->mode == game::iw8 || this->mode == game::s4 || this->mode == game::iw9 || this->mode == game::jup)
 		{
 			return this->write_shared_str(str);
 		}
@@ -161,7 +181,7 @@ namespace zonetool
 
 	char* zone_buffer::write_str(const std::string& str)
 	{
-		if (this->mode == game::iw8 || this->mode == game::s4 || this->mode == game::iw9)
+		if (this->mode == game::iw8 || this->mode == game::s4 || this->mode == game::iw9 || this->mode == game::jup)
 		{
 			return this->write_shared_str(str);
 		}
@@ -232,6 +252,7 @@ namespace zonetool
 		this->unread_stream_.reset();
 		this->temp_peak_ = 0;
 		this->temp_saved_positions_.clear();
+		this->preload_walk_position_.reset();
 
 		this->buffer_.clear();
 		this->buffer_.shrink_to_fit();
@@ -243,10 +264,20 @@ namespace zonetool
 		{
 			this->zone_streams_[this->stream_] = (~alignment & (alignment + this->zone_streams_[this->stream_]));
 		}
+
+		if (alignment && this->in_preload_walk_stream())
+		{
+			*this->preload_walk_position_ = (~alignment & (alignment + *this->preload_walk_position_));
+		}
 	}
 
 	void zone_buffer::inc_stream(const std::uint8_t stream, const std::size_t size)
 	{
+		if (this->preload_walk_position_ && (this->temp_stream_ == stream || this->pop_aligned_stream_ == stream))
+		{
+			*this->preload_walk_position_ += size;
+		}
+
 		this->zone_streams_[stream] += size;
 	}
 
@@ -263,6 +294,11 @@ namespace zonetool
 
 	void zone_buffer::pop_stream()
 	{
+		if (this->in_preload_walk_stream())
+		{
+			*this->preload_walk_position_ = (~this->pop_alignment_ & (this->pop_alignment_ + *this->preload_walk_position_));
+		}
+
 		if (this->temp_stream_ && this->stream_ == *this->temp_stream_)
 		{
 			auto& position = this->zone_streams_[this->stream_];
@@ -306,7 +342,7 @@ namespace zonetool
 
 	std::uint32_t zone_buffer::write_scriptstring(const char* str)
 	{
-		if ((this->mode == game::iw8 || this->mode == game::s4 || this->mode == game::iw9) && this->script_strings_.empty())
+		if ((this->mode == game::iw8 || this->mode == game::s4 || this->mode == game::iw9 || this->mode == game::jup) && this->script_strings_.empty())
 		{
 			this->script_strings_.push_back(nullptr);
 		}

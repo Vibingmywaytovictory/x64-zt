@@ -1,5 +1,5 @@
 games = {
-	known = {"h1", "h2", "iw3", "iw5", "iw6", "iw7", "iw8", "s1", "s2", "s4", "t9", "iw9"},
+	known = {"h1", "h2", "iw3", "iw5", "iw6", "iw7", "iw8", "s1", "s2", "s4", "t9", "iw9", "jup"},
 	enabled = {},
 	dependencies = {
 		h1 = function()
@@ -42,6 +42,9 @@ games = {
 			dependencies.use(directxtex)
 		end,
 		iw9 = function()
+			dependencies.use(directxtex)
+		end,
+		jup = function()
 			dependencies.use(directxtex)
 		end,
 	},
