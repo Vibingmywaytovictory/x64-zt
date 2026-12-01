@@ -15,6 +15,8 @@ DUMPS = {
 	"iw7": "iw7/ship",
 	"iw8": "iw8/ship",
 	"iw9": "iw9/ship",
+	"iw9_jup": "iw9-jup",
+	"jup_s6": "jup/s6",
 	"s1": "s1/ship",
 	"s2": "s2/ship",
 	"s4": "s4/ship",
