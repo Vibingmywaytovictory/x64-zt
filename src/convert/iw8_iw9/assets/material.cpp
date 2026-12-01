@@ -151,7 +151,8 @@ namespace zonetool::iw8::converter::iw9::material
 				stock.sky |= texture.index == target::MATERIAL_TEXTURE_SKY;
 			}
 
-			stock.two_sided = two_sided_techsets.contains(stock.techset);
+			stock.no_cull = (material->surfaceFlags & 0x10000u) != 0;
+			stock.two_sided = stock.no_cull || two_sided_techsets.contains(stock.techset);
 			for (auto i = 0; material->constantTable && i < material->constantCount; i++)
 			{
 				const auto& constant = material->constantTable[i];
@@ -507,12 +508,20 @@ namespace zonetool::iw8::converter::iw9::material
 			using filter = std::function<bool(const stock_material&)>;
 			const filter filters[] =
 			{
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!wind || s.wind) && s.two_sided == two_sided && s.alpha == alpha; },
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!wind || s.wind) && s.two_sided == two_sided; },
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && s.two_sided == two_sided && s.alpha == alpha; },
+				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && s.two_sided == two_sided; },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided) && s.alpha == alpha; },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided); },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!two_sided || s.two_sided) && s.alpha == alpha; },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && (!two_sided || s.two_sided); },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region && s.alpha == alpha; },
 				[&](const stock_material& s) { return s.material_type == type && s.camera_region == region; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!wind || s.wind) && s.two_sided == two_sided && s.alpha == alpha; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!wind || s.wind) && s.two_sided == two_sided; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && s.two_sided == two_sided && s.alpha == alpha; },
+				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && s.two_sided == two_sided; },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided) && s.alpha == alpha; },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!wind || s.wind) && (!two_sided || s.two_sided); },
 				[&](const stock_material& s) { return (s.material_type & 0xFFFF0000) == (type & 0xFFFF0000) && s.camera_region == region && (!two_sided || s.two_sided) && s.alpha == alpha; },
@@ -1218,7 +1227,7 @@ namespace zonetool::iw8::converter::iw9::material
 			const auto result = allocator.allocate<target::Material>();
 			result->name = name(asset->name);
 			result->contents = convert_contents(asset);
-			result->surfaceFlags = asset->surfaceFlags;
+			result->surfaceFlags = stock.no_cull ? (asset->surfaceFlags | 0x10000u) : (asset->surfaceFlags & ~0x10000u);
 			result->unknown10 = static_cast<target::MaterialUnknown10>(stock.material_type);
 			result->cameraRegion = stock.camera_region;
 			result->sortKey = asset->techniqueSet ? asset->sortKey : stock.sort_key;

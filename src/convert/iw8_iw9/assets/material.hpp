@@ -26,6 +26,7 @@ namespace zonetool::iw8::converter::iw9::material
 		bool alpha_test;
 		bool wind;
 		bool two_sided;
+		bool no_cull;
 		bool sky;
 		std::vector<stock_texture> textures;
 		std::vector<zonetool::iw9::MaterialConstantDef> constants;
