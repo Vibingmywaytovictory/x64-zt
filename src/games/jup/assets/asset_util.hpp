@@ -183,19 +183,28 @@ namespace zonetool::jup
 		}
 	}
 
+	inline bool trace_walk{};
+
 	struct read_walk
 	{
 		zone_reader& reader;
 
+		void trace(const char* kind, const std::size_t count) const
+		{
+			if (trace_walk) std::printf("W %s 0x%zX 0x%zX\n", kind, count, this->reader.remaining());
+		}
+
 		template <typename T>
 		T* array(T*& field, const std::size_t count, const std::uint32_t alignment)
 		{
+			this->trace("a", count * sizeof(T));
 			return this->reader.read_array(field, alignment, count);
 		}
 
 		template <typename T, typename Size>
 		T* sized(T*& field, const std::size_t header_size, Size size, const std::uint32_t alignment)
 		{
+			this->trace("s", header_size);
 			if (this->reader.read_stream(field, alignment, header_size))
 			{
 				this->reader.read_bytes(size(field) - header_size);
@@ -207,12 +216,14 @@ namespace zonetool::jup
 		template <typename T>
 		T* aliased_array(T*& field, const std::size_t count, const std::uint32_t alignment)
 		{
+			this->trace("l", count * sizeof(T));
 			return this->reader.read_aliased_array(field, alignment, count);
 		}
 
 		template <typename T>
 		T* inline_array(T*& field, const std::size_t count, const std::uint32_t alignment)
 		{
+			this->trace("i", count * sizeof(T));
 			return this->reader.read_array(field, alignment, count);
 		}
 
@@ -357,6 +368,21 @@ namespace zonetool::jup
 		void pop_stream()
 		{
 			this->buf->pop_stream();
+		}
+	};
+
+	struct inline_write_walk : write_walk
+	{
+		template <typename T>
+		T* array(T*& field, const std::size_t count, const std::uint32_t alignment)
+		{
+			return write_array(this->buf, field, count, alignment);
+		}
+
+		template <typename T>
+		T* aliased_array(T*& field, const std::size_t count, const std::uint32_t alignment)
+		{
+			return write_array(this->buf, field, count, alignment);
 		}
 	};
 
