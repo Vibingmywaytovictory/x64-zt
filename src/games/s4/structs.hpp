@@ -9491,7 +9491,7 @@ namespace zonetool::s4
 		unsigned int unknown6;
 		unsigned int unknown7;
 		int lightmapCount;
-		unsigned int unknown8;
+		float bakedLightScale;
 		char unknown9[8];
 		GfxWorldTransientZone* transientZones[1536];
 		unsigned int* lightmapTransientIndex;
@@ -9527,6 +9527,7 @@ namespace zonetool::s4
 	assert_offsetof(GfxWorld, iesLookupTexture, 0x4910);
 	assert_offsetof(GfxWorld, decalVolumes, 0x4918);
 	assert_offsetof(GfxWorld, lightmapCount, 0x4998);
+	assert_offsetof(GfxWorld, bakedLightScale, 0x499C);
 	assert_offsetof(GfxWorld, transientZones, 0x49A8);
 	assert_offsetof(GfxWorld, lightmapTransientIndex, 0x79A8);
 	assert_offsetof(GfxWorld, volumetrics, 0x79B0);

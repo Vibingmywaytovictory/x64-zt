@@ -18,6 +18,7 @@ namespace zonetool::s4::converter::iw8::material
 
 	struct stock_material
 	{
+		std::string name;
 		std::string techset;
 		bool techset_available;
 		bool wind;
@@ -34,6 +35,7 @@ namespace zonetool::s4::converter::iw8::material
 
 	zonetool::iw8::Material* reference(const Material* asset, utils::memory::allocator& allocator);
 	int layer_count(const Material* asset);
+	unsigned char sort_key(const Material* asset);
 	bool uses_vertex_layer_mask(const Material* asset);
 	bool dump(Material* asset);
 	void dump_donor_techsets();

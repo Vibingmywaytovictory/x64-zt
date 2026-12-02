@@ -20,6 +20,7 @@
 #include "assets/xsurface.hpp"
 
 #include <game.hpp>
+#include <s4/zone/loader.hpp>
 
 namespace zonetool::s4::converter::iw8
 {
@@ -171,6 +172,23 @@ namespace zonetool::convert::s4_iw8
 
 			dump(converted);
 			zonetool::s4::converter::iw8::add_csv_row(zonetool::iw8::type_to_string(type), converted->name);
+		}
+
+		void dump_localize(const zonetool::s4::LocalizeEntry* asset)
+		{
+			namespace target = zonetool::iw8;
+
+			utils::memory::allocator allocator;
+			const auto converted = allocator.allocate<target::LocalizeEntry>();
+			converted->name = asset->name;
+			if (asset->value)
+			{
+				const auto decrypted = zonetool::s4::decrypt_script_string(asset->value);
+				converted->value = allocator.duplicate_string(decrypted);
+			}
+
+			target::localize::dump(converted);
+			zonetool::s4::converter::iw8::add_csv_row(target::type_to_string(target::ASSET_TYPE_LOCALIZE_ENTRY), asset->name);
 		}
 
 		void add_scriptable_dynents(zonetool::iw8::DynEntityList& list, utils::memory::allocator& allocator)
@@ -437,7 +455,7 @@ namespace zonetool::convert::s4_iw8
 				dump_identical<target::KeyValuePairs, source::KeyValuePairs>(header, target::ASSET_TYPE_KEY_VALUE_PAIRS, target::key_value_pairs::dump);
 				break;
 			case source::ASSET_TYPE_LOCALIZE_ENTRY:
-				dump_identical<target::LocalizeEntry, source::LocalizeEntry>(header, target::ASSET_TYPE_LOCALIZE_ENTRY, target::localize::dump);
+				dump_localize(static_cast<source::LocalizeEntry*>(header));
 				break;
 			case source::ASSET_TYPE_RETICLE:
 				dump_identical<target::ReticleDef, source::ReticleDef>(header, target::ASSET_TYPE_RETICLE, target::reticle_def::dump);

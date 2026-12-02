@@ -22,6 +22,7 @@ namespace zonetool::s4::converter::iw8::material
 		const char* const common_zones[] = {"techsets_common", "techsets_common_mp", "techsets_common_core_mp", "techsets_common_base_mp", "techsets_global_core_mp", "techsets_global_mp", "techsets_global_stream_mp"};
 
 		std::unordered_set<std::string> donor_techsets;
+		std::unordered_set<std::string> donor_images;
 		std::unordered_map<std::string, const stock_material*> dumped_materials;
 
 		const char* get_name(const Material* asset, utils::memory::allocator& allocator)
@@ -199,6 +200,7 @@ namespace zonetool::s4::converter::iw8::material
 					}
 
 					stock_material stock{};
+					stock.name = material->name ? material->name : "";
 					stock.techset = material->techniqueSet->name;
 					stock.wind = get_techset_features(stock.techset) & target::TECHSET_FEATURE_WIND;
 					stock.layer_count = material->layerCount;
@@ -384,7 +386,7 @@ namespace zonetool::s4::converter::iw8::material
 			{
 				const auto& texture = asset->textureTable[i];
 				const auto index = convert_texture_index(texture.index);
-				if (index < 0 || texture.index == 87 && !transmission)
+				if (index < 0 || is_default_image(texture.image) || texture.index == 87 && !transmission)
 				{
 					continue;
 				}
@@ -417,7 +419,7 @@ namespace zonetool::s4::converter::iw8::material
 		const GfxImage* find_loaded_image(const std::map<int, const GfxImage*>& textures, const int index)
 		{
 			const auto found = textures.find(index);
-			return found == textures.end() ? nullptr : static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, found->second->name));
+			return found == textures.end() ? nullptr : gfximage::find_loaded(found->second->name);
 		}
 
 		target::GfxImage* dump_layer_mask(const Material* asset, const int index, utils::memory::allocator& allocator)
@@ -642,8 +644,38 @@ namespace zonetool::s4::converter::iw8::material
 			return nullptr;
 		}
 
+		bool is_water_system(const Material* asset)
+		{
+			return asset->techniqueSet && asset->techniqueSet->name
+				&& (get_techset_features(asset->techniqueSet->name) & 0x1800000) == 0x1800000;
+		}
+
+		const stock_material* find_water_donor()
+		{
+			for (const auto& [key, list] : stock_materials())
+			{
+				for (const auto& stock : list)
+				{
+					if (stock.name == "tw/uk_periph_water_01_optimized")
+					{
+						return &stock;
+					}
+				}
+			}
+
+			return nullptr;
+		}
+
 		const stock_material* find_stock_material(const Material* asset, const std::map<int, const GfxImage*>& textures)
 		{
+			if (is_water_system(asset))
+			{
+				if (const auto* water = find_water_donor())
+				{
+					return water;
+				}
+			}
+
 			const auto keys = get_candidate_keys(asset);
 			const auto state = get_source_state(asset);
 			const auto* any_state = find_stock_material(keys, asset, textures, state, has_any_state, 0, {});
@@ -716,12 +748,29 @@ namespace zonetool::s4::converter::iw8::material
 				result->decalVolumeMaterial->name = allocator.duplicate_string(asset->decalVolumeMaterial->name);
 			}
 
+			const auto water = is_water_system(asset) && stock.name == "tw/uk_periph_water_01_optimized";
 			result->textureCount = static_cast<unsigned char>(stock.textures.size());
 			result->textureTable = stock.textures.empty() ? nullptr : allocator.allocate_array<target::MaterialTextureDef>(stock.textures.size());
 			for (auto i = 0u; i < stock.textures.size(); i++)
 			{
 				const auto& texture = stock.textures[i];
 				result->textureTable[i].index = texture.index;
+
+				if (water)
+				{
+					if (texture.image.starts_with('$'))
+					{
+						result->textureTable[i].image = make_builtin_image_reference(texture.image, allocator);
+					}
+					else
+					{
+						const auto image = allocator.allocate<target::GfxImage>();
+						image->name = allocator.duplicate_string(texture.image);
+						result->textureTable[i].image = image;
+						donor_images.emplace(texture.image);
+					}
+					continue;
+				}
 
 				if (const auto mask = dump_layer_mask(asset, texture.index, allocator))
 				{
@@ -740,6 +789,10 @@ namespace zonetool::s4::converter::iw8::material
 			for (auto i = 0u; i < stock.constants.size(); i++)
 			{
 				result->constantTable[i] = stock.constants[i];
+				if (water)
+				{
+					continue;
+				}
 				for (auto j = 0; asset->constantTable && j < asset->constantCount; j++)
 				{
 					const auto& constant = asset->constantTable[j];
@@ -840,6 +893,42 @@ namespace zonetool::s4::converter::iw8::material
 			}
 		}
 
+		void dump_zone_donor_images(const char* zone_name)
+		{
+			const auto path = game_files::find_zone(zone_name);
+			if (!path)
+			{
+				return;
+			}
+
+			const auto database = db_create();
+			db_scope scope(*database);
+			const auto zone = target::load_zone(*path);
+			for (const auto& asset : zone->assets)
+			{
+				auto* image = static_cast<target::GfxImage*>(asset.header);
+				if (asset.referenced || asset.type != target::ASSET_TYPE_IMAGE || !donor_images.contains(image->name))
+				{
+					continue;
+				}
+
+				const auto pixels = target::get_image_pixels(image);
+				if (!pixels)
+				{
+					ZONETOOL_WARNING("Cannot read IW8 donor image \"%s\"", image->name);
+					continue;
+				}
+
+				target::GfxImage copy = *image;
+				copy.flags = static_cast<target::GfxImageFlags>(image->flags & ~target::IMG_DISK_FLAG_STREAMED);
+				copy.totalSize = static_cast<unsigned int>(pixels->size());
+				copy.pixels.residentData = const_cast<char*>(pixels->data());
+				target::gfx_image::dump(&copy);
+				add_csv_row(target::type_to_string(target::ASSET_TYPE_IMAGE), image->name);
+				donor_images.erase(image->name);
+			}
+		}
+
 		void reference_common_techsets(const char* zone_name)
 		{
 			const auto path = game_files::find_zone(zone_name);
@@ -898,6 +987,12 @@ namespace zonetool::s4::converter::iw8::material
 		return 1;
 	}
 
+	unsigned char sort_key(const Material* asset)
+	{
+		const auto found = asset ? dumped_materials.find(asset->name) : dumped_materials.end();
+		return found != dumped_materials.end() && found->second ? found->second->sort_key : 0;
+	}
+
 	bool uses_vertex_layer_mask(const Material* asset)
 	{
 		const auto found = asset ? dumped_materials.find(asset->name) : dumped_materials.end();
@@ -938,7 +1033,7 @@ namespace zonetool::s4::converter::iw8::material
 
 	void dump_donor_techsets()
 	{
-		if (donor_techsets.empty())
+		if (donor_techsets.empty() && donor_images.empty())
 		{
 			return;
 		}
@@ -963,12 +1058,24 @@ namespace zonetool::s4::converter::iw8::material
 			}
 		}
 
+		if (!donor_images.empty())
+		{
+			dump_zone_donor_images("mp_aniyah_tac");
+		}
+
 		for (const auto& name : donor_techsets)
 		{
 			ZONETOOL_WARNING("IW8 donor techset \"%s\" is not in the stock zones, the build needs a zone that holds it", name.data());
 			add_csv_row(target::type_to_string(target::ASSET_TYPE_TECHNIQUE_SET), ","s + name);
 		}
 
+		for (const auto& name : donor_images)
+		{
+			ZONETOOL_WARNING("IW8 donor image \"%s\" is not in the stock zones", name.data());
+			add_csv_row(target::type_to_string(target::ASSET_TYPE_IMAGE), ","s + name);
+		}
+
 		donor_techsets.clear();
+		donor_images.clear();
 	}
 }

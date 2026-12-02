@@ -3,6 +3,8 @@
 #include "../include.hpp"
 #include "gfximage.hpp"
 
+#include <s4/zone/loader.hpp>
+#include <io/game_files.hpp>
 #include <utils/flags.hpp>
 
 #include <formats/image_compress.hpp>
@@ -19,6 +21,86 @@ namespace zonetool::s4::converter::iw8::gfximage
 		{
 			static const auto size = std::stoull(utils::flags::get_flag("max_image_size").value_or("0"));
 			return size;
+		}
+
+		std::string_view image_base_name(const std::string_view name)
+		{
+			const auto tilde = name.find('~');
+			return tilde == std::string_view::npos ? name : name.substr(0, tilde);
+		}
+
+		struct fallback_image_cache
+		{
+			decltype(db_create()) database;
+			std::vector<std::unique_ptr<s4::loaded_zone>> zones;
+			std::unordered_map<std::string, const GfxImage*> by_name;
+			std::unordered_map<std::string, const GfxImage*> by_base_name;
+
+			fallback_image_cache() : database(db_create())
+			{
+				db_scope scope(*database);
+				for (const auto* zone_name : {"cp_zod", "mp_shipment_s4"})
+				{
+					const auto path = game_files::find_zone(zone_name);
+					if (!path)
+					{
+						continue;
+					}
+
+					auto zone = s4::load_zone(*path);
+					for (const auto& asset : zone->assets)
+					{
+						const auto* image = static_cast<const GfxImage*>(asset.header);
+						if (asset.referenced || asset.type != ASSET_TYPE_IMAGE || !image || !image->name || !image->format)
+						{
+							continue;
+						}
+
+						by_name.try_emplace(image->name, image);
+						by_base_name.try_emplace(std::string(image_base_name(image->name)), image);
+					}
+					zones.emplace_back(std::move(zone));
+				}
+			}
+		};
+
+		const GfxImage* find_fallback_image(const std::string_view name)
+		{
+			static const fallback_image_cache cache;
+			if (const auto found = cache.by_name.find(std::string(name)); found != cache.by_name.end())
+			{
+				return found->second;
+			}
+
+			auto base = std::string(image_base_name(name));
+			if (base.find("_xmas_") != std::string::npos)
+			{
+				std::string mapped;
+				if (base == "suv_gamma503_xmas_glass_c&defaultspec")
+				{
+					mapped = "suv_gamma503_glass_c&suv_gamma503_glass_s";
+				}
+				else if (base == "identitynormalmap&suv_gamma503_xmas_glass_g")
+				{
+					mapped = "suv_gamma503_glass_n&suv_gamma503_glass_g";
+				}
+				else
+				{
+					mapped = base;
+					for (auto pos = mapped.find("_xmas_"); pos != std::string::npos; pos = mapped.find("_xmas_"))
+					{
+						mapped.replace(pos, 6, "_");
+					}
+				}
+
+				if (const auto found = cache.by_base_name.find(mapped); found != cache.by_base_name.end())
+				{
+					ZONETOOL_INFO("Image \"%s\" missing in S4 1.14, using \"%s\"", name.data(), found->second->name);
+					return found->second;
+				}
+			}
+
+			return nullptr;
 		}
 	}
 
@@ -584,6 +666,22 @@ namespace zonetool::s4::converter::iw8::gfximage
 		return reference;
 	}
 
+	const GfxImage* find_loaded(const char* name)
+	{
+		if (!name)
+		{
+			return nullptr;
+		}
+
+		const auto* loaded = static_cast<const GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, name));
+		if (loaded && loaded->format)
+		{
+			return loaded;
+		}
+
+		return find_fallback_image(name);
+	}
+
 	bool dump(GfxImage* asset)
 	{
 		static std::unordered_map<std::string, bool> dumped;
@@ -592,10 +690,23 @@ namespace zonetool::s4::converter::iw8::gfximage
 			return found->second;
 		}
 
+		const GfxImage* source = asset;
+		if (!source->format)
+		{
+			if (const auto* fallback = find_fallback_image(asset->name))
+			{
+				source = fallback;
+			}
+		}
+
 		utils::memory::allocator allocator;
-		const auto converted = convert(asset, allocator);
+		const auto converted = convert(source, allocator);
 		if (converted)
 		{
+			if (source != asset)
+			{
+				converted->name = allocator.duplicate_string(asset->name);
+			}
 			target::gfx_image::dump(converted);
 			add_csv_row(target::type_to_string(target::ASSET_TYPE_IMAGE), asset->name);
 		}
@@ -606,7 +717,22 @@ namespace zonetool::s4::converter::iw8::gfximage
 
 	bool dump_used(const GfxImage* asset)
 	{
-		const auto loaded = static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, asset->name));
+		if (!asset || !asset->name)
+		{
+			return false;
+		}
+
+		auto* loaded = static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, asset->name));
+		if (loaded && loaded->format)
+		{
+			return dump(loaded);
+		}
+
+		if (find_fallback_image(asset->name))
+		{
+			return dump(const_cast<GfxImage*>(asset));
+		}
+
 		return loaded && dump(loaded);
 	}
 }

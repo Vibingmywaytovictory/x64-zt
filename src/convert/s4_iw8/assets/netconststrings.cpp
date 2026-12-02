@@ -97,6 +97,11 @@ namespace zonetool::s4::converter::iw8::netconststrings
 
 	void dump_level_strings()
 	{
+		if (level_strings.empty())
+		{
+			return;
+		}
+
 		for (auto type = 0; type < target::NETCONSTSTRINGTYPE_COUNT; type++)
 		{
 			dump_table(type, level_strings[type]);
