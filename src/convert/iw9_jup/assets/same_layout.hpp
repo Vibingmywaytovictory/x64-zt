@@ -29,7 +29,6 @@
 	x(ASSET_TYPE_PHYSICSLIBRARY, physics_library, PhysicsLibrary) \
 	x(ASSET_TYPE_PHYSICS_FX_PIPELINE, physics_fx_pipeline, PhysicsFXPipeline) \
 	x(ASSET_TYPE_XMODEL_DETAIL_COLLISION, xmodel_detail_collision, XModelDetailCollision) \
-	x(ASSET_TYPE_COLLISION_TILE, collision_tile, CollisionTile) \
 	x(ASSET_TYPE_DYN_ENTITY_LIST, dyn_entity_list, DynEntityList) \
 	x(ASSET_TYPE_AIREGIONGRAPHS, ai_region_graphs, AIRegionGraphs) \
 	x(ASSET_TYPE_MOVINGPLATFORM, moving_platform, MovingPlatform) \

@@ -5,6 +5,7 @@
 #include <formats/xpak.hpp>
 #include <io/filesystem.hpp>
 #include <io/game_files.hpp>
+#include <io/output_cache.hpp>
 #include <log.hpp>
 #include <utils/io.hpp>
 #include <xfile/oodle.hpp>
@@ -69,7 +70,7 @@ namespace zonetool::jup::xpak
 			return index;
 		}
 
-		void decompress_record(const std::uint64_t key, const std::string& data, std::string& output)
+		void decompress_chunk(const std::uint64_t key, const std::string_view data, std::string& output)
 		{
 			if (data.size() < sizeof(XSubRecordHeader))
 			{
@@ -107,10 +108,37 @@ namespace zonetool::jup::xpak
 			}
 		}
 
+		void decompress_record(const std::uint64_t key, const std::string_view data, std::string& output)
+		{
+			for (std::size_t offset = 0; offset < data.size(); offset += 0x100000)
+			{
+				decompress_chunk(key, data.substr(offset, 0x100000), output);
+			}
+		}
+
 		std::unordered_map<std::uint64_t, std::string>& get_build_entries()
 		{
 			static std::unordered_map<std::uint64_t, std::string> entries;
 			return entries;
+		}
+
+		std::vector<std::filesystem::path> get_written_files(const std::filesystem::path& folder, const std::string& zone_name)
+		{
+			const auto xpak = folder / (zone_name + ".xpak");
+			zonetool::xpak::file_header header{};
+			std::ifstream stream(xpak, std::ios::binary);
+			if (!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) || header.magic != 'IPAK')
+			{
+				return {};
+			}
+
+			std::vector<std::filesystem::path> files{xpak};
+			for (auto i = 0u; i < header.xsubCount; i++)
+			{
+				files.emplace_back(folder / std::format("{}-{:05}.xsub", zone_name, i));
+			}
+
+			return files;
 		}
 
 		std::optional<std::string> read_build_entry(const std::uint64_t key)
@@ -173,7 +201,31 @@ namespace zonetool::jup::xpak
 				keys.emplace_back(key);
 			}
 
-			zonetool::xpak::write(filesystem::get_output_path(), zone_name, keys, read_build_entry, {3, 1});
+			std::sort(keys.begin(), keys.end());
+
+			fingerprint inputs;
+			inputs.add_value(cache_revision::jup_xpak).add(zone_name);
+			for (const auto key : keys)
+			{
+				inputs.add_value(key).add_file_stamp(entries.at(key));
+			}
+
+			const std::filesystem::path folder = filesystem::get_output_path();
+			output_cache cache(filesystem::get_cache_path(zone_name + ".xpak.cache"));
+			const auto outputs = get_written_files(folder, zone_name);
+			if (!outputs.empty() && std::ranges::all_of(outputs, [&](const auto& output) { return cache.is_current(output, inputs.value()); }))
+			{
+				ZONETOOL_INFO("xpak \"%s\" is current, %zu entries reused", zone_name.data(), keys.size());
+			}
+			else if (zonetool::xpak::write(folder, zone_name, keys, read_build_entry, {3, 1}))
+			{
+				for (const auto& output : get_written_files(folder, zone_name))
+				{
+					cache.update(output, inputs.value());
+				}
+
+				cache.save();
+			}
 		}
 
 		entries.clear();

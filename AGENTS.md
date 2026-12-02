@@ -207,6 +207,7 @@ The cache makes a second `dumpzone` or `buildzone` of the same zone faster. It d
 
 - `dump/<zone>/.zonetool_cache` records a fingerprint and a file stamp (size and write time) for each cached dump file. If both match, the dumper skips the file.
 - `%LOCALAPPDATA%/zonetool/<game>/<zone>.pak.streams` records the stream offsets of the last `.pak`. If the streamed image files and the `.pak` did not change, `buildzone` reuses the `.pak`.
+- `%LOCALAPPDATA%/zonetool/jup/<zone>.xpak.cache` records the entry keys, the stamps of the entry files, and the stamps of the `.xpak` and `.xsub` outputs. If they did not change, the JUP `buildzone` keeps the xpak files and does not write them again.
 - `%LOCALAPPDATA%/zonetool/s2/h1_techsets.txt` holds the H1 techset catalog of the S2 to H1 converter.
 - Zlib zones of 8 MB or more compress in 4 MB chunks on all threads. The result is one valid zlib stream.
 - The revision values are in `cache_revision` in `src/core/io/output_cache.hpp`. If you change the output of a cached asset, increment its revision.

@@ -106,6 +106,7 @@ namespace zonetool::iw9::converter::jup::streaminginfo
 				info->forcedStubAssetCount, allocator);
 			info->transientAssets = convert_references<target::TransientAssetReference>(source->transientAssets, source->transientAssetCount,
 				info->transientAssetCount, allocator);
+			info->flags &= ~target::TRANSIENT_INFO_DEV_ERROR_12904; // 0x7FF7456DFF40
 			return info;
 		}
 	}

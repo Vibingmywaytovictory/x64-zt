@@ -6,32 +6,19 @@ namespace zonetool::jup
 	namespace
 	{
 		template <typename Walk>
-		void walk_static_model_collision(Walk& walk, StaticModelCollisionCompressedModelList& list)
-		{
-			if (const auto models = walk.array(list.models, list.numModels, 7))
-			{
-				for (auto i = 0u; i < list.numModels; i++)
-				{
-					walk.asset(ASSET_TYPE_PHYSICSASSET, models[i].physicsAsset);
-					walk.asset(ASSET_TYPE_XMODEL_DETAIL_COLLISION, models[i].detailCollision);
-					walk.array(models[i].instances, models[i].numInstances, 3);
-				}
-			}
-		}
-
-		template <typename Walk>
 		void walk_collision_tile(Walk walk, CollisionTile& asset)
 		{
-			walk.string(asset.unknown28);
-			if (const auto list = walk.array(asset.staticModelCollision, 1, 7))
+			if (const auto pairs = walk.inline_array(asset.imagePairs, asset.imagePairCount, 7))
 			{
-				walk_static_model_collision(walk, *list);
+				for (auto i = 0u; i < asset.imagePairCount; i++)
+				{
+					walk.asset(ASSET_TYPE_IMAGE, pairs[i].unknown0);
+					walk.asset(ASSET_TYPE_IMAGE, pairs[i].unknown8);
+				}
 			}
 
-			walk.array(asset.havokTileShapeData, asset.havokTileShapeDataSize, 15);
-			walk.array(asset.havokTileShapePointer, 1, 0);
-			walk.array(asset.unknown68, asset.unknown68Size, 15);
-			walk.array(asset.unknown70, 1, 0);
+			walk.inline_array(asset.unknown68, asset.unknown68Count, 1);
+			walk.inline_array(asset.unknown78, asset.unknown78Count, 3);
 		}
 	}
 

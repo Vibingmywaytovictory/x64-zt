@@ -97,6 +97,9 @@ namespace zonetool::convert::iw9_jup
 			case source::ASSET_TYPE_PHYSICS_SFX_EVENT_ASSET:
 				target::physics::dump(header_as<source::PhysicsSFXEventAsset>(header));
 				break;
+			case source::ASSET_TYPE_COLLISION_TILE:
+				target::collisiontile::dump(header_as<source::CollisionTile>(header));
+				break;
 			case source::ASSET_TYPE_COMWORLD:
 				target::comworld::dump(header_as<source::ComWorld>(header));
 				break;

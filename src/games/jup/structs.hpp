@@ -10347,6 +10347,11 @@ namespace zonetool::jup
 		unsigned int bitCount;
 	}; assert_sizeof(bitarray_dynamic, 0x10);
 
+	enum TransientInfoFlags : std::uint32_t
+	{
+		TRANSIENT_INFO_DEV_ERROR_12904 = 0x40,
+	};
+
 	struct TransientInfo
 	{
 		TransientSets transientSets;
@@ -10362,8 +10367,10 @@ namespace zonetool::jup
 		unsigned int transientFileCount;
 		unsigned int transientAssetCount;
 		unsigned int transientWorldGridTileMapCount;
-		char unknownB4[0xC];
+		char unknownB4[0x8];
+		unsigned int flags;
 	}; assert_sizeof(TransientInfo, 0xC0);
+	assert_offsetof(TransientInfo, flags, 0xBC);
 	assert_offsetof(TransientInfo, transientSkipLoading, 0x90);
 	assert_offsetof(TransientInfo, forcedStubAssetCount, 0xA4);
 
@@ -14751,23 +14758,29 @@ namespace zonetool::jup
 		unsigned int assetCost;
 	}; assert_sizeof(StaticModelCollisionCompressedModelList, 0x20);
 
+	struct CollisionTileImagePair
+	{
+		GfxImage* unknown0;
+		GfxImage* unknown8;
+	}; assert_sizeof(CollisionTileImagePair, 0x10);
+
 	struct CollisionTile
 	{
 		XHash name;
-		char unknown8[0x20];
-		const char* unknown28;
-		StaticModelCollisionCompressedModelList* staticModelCollision;
-		char unknown38[0x10];
-		unsigned int havokTileShapeDataSize;
-		unsigned int unknown4C;
-		char* havokTileShapeData;
-		char* havokTileShapePointer;
-		unsigned int unknown68Size;
+		char unknown8[0x3C];
+		unsigned int imagePairCount;
+		CollisionTileImagePair* imagePairs;
+		char unknown50[0x10];
+		unsigned int unknown68Count;
 		unsigned int unknown64;
-		char* unknown68;
-		char* unknown70;
-		char unknown78[8];
+		unsigned short* unknown68;
+		unsigned int unknown78Count;
+		unsigned int unknown74;
+		unsigned int* unknown78;
 	}; assert_sizeof(CollisionTile, 0x80);
+	assert_offsetof(CollisionTile, imagePairs, 0x48);
+	assert_offsetof(CollisionTile, unknown68, 0x68);
+	assert_offsetof(CollisionTile, unknown78, 0x78);
 
 
 	struct BehaviorTreeNode

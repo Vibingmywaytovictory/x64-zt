@@ -69,7 +69,7 @@ namespace zonetool::iw9::xpak
 			return index;
 		}
 
-		void decompress_record(const std::uint64_t key, const std::string& data, std::string& output)
+		void decompress_chunk(const std::uint64_t key, const std::string_view data, std::string& output)
 		{
 			if (data.size() < sizeof(XSubRecordHeader))
 			{
@@ -104,6 +104,14 @@ namespace zonetool::iw9::xpak
 
 				xfile::oodle::decompress(std::string_view(data.data() + block.dataOffset, block.compressedSize), output.data() + block.outputOffset,
 					block.size);
+			}
+		}
+
+		void decompress_record(const std::uint64_t key, const std::string_view data, std::string& output)
+		{
+			for (std::size_t offset = 0; offset < data.size(); offset += 0x100000)
+			{
+				decompress_chunk(key, data.substr(offset, 0x100000), output);
 			}
 		}
 
