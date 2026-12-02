@@ -13,6 +13,7 @@
 #include "assets/keyvaluepairs.hpp"
 #include "assets/lightdef.hpp"
 #include "assets/mapents.hpp"
+#include "assets/netconststrings.hpp"
 #include "assets/physics.hpp"
 #include "assets/streaminginfo.hpp"
 #include "assets/xanim.hpp"

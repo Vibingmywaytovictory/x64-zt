@@ -16,15 +16,23 @@ namespace zonetool::iw9::converter::jup::comworld
 				return nullptr;
 			}
 
-			static_assert(offsetof(target::ComPrimaryLight, unknownB0) == offsetof(ComPrimaryLight, def));
+			static_assert(offsetof(target::ComPrimaryLight, unknown8) == offsetof(ComPrimaryLight, unknown8));
+			static_assert(offsetof(target::ComPrimaryLight, lightStateIndex) - offsetof(target::ComPrimaryLight, intensity)
+				== offsetof(ComPrimaryLight, rotationLimit) - offsetof(ComPrimaryLight, intensity));
 
 			const auto result = allocator.allocate_array<target::ComPrimaryLight>(count);
 			for (auto i = 0u; i < count; i++)
 			{
-				std::memcpy(&result[i], &lights[i], offsetof(ComPrimaryLight, def));
-				result[i].unknownB0[0] = lights[i].filterStateIndex; // TODO: not proven
-				result[i].unknownB0[1] = lights[i].filterStateValue;
-				result[i].def = reinterpret_cast<target::GfxLightDef*>(lights[i].def);
+				const auto& src = lights[i];
+				auto& dst = result[i];
+				std::memcpy(&dst, &src, offsetof(ComPrimaryLight, intensity));
+				std::memcpy(&dst.intensity, &src.intensity, offsetof(ComPrimaryLight, rotationLimit) - offsetof(ComPrimaryLight, intensity));
+				dst.lightStateIndex = 0xFFFF;
+				dst.filterStateIndex = src.filterStateIndex;
+				dst.filterStateValue = src.filterStateValue;
+				dst.rotationLimit = src.rotationLimit;
+				dst.translationLimit = src.translationLimit;
+				dst.def = reinterpret_cast<target::GfxLightDef*>(src.def);
 			}
 			return result;
 		}

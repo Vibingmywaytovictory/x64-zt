@@ -97,6 +97,18 @@ namespace zonetool::iw9::converter::jup::mapents
 			result->spawnList.records = convert_spawns(asset->spawnList, allocator);
 			convert_unknown_5b0(asset->unknown5B0, result->unknown5B0, allocator);
 			result->unknown858 = convert_unknown_860(asset->unknown860, asset->unknown858, allocator);
+
+			if (!result->transientZoneCount || !result->transientZones)
+			{
+				const auto trzone = allocator.allocate<target::MapEntsTrZone>();
+				trzone->name.value = result->name.value;
+				target::map_ents_tr_zone::dump(trzone);
+				add_csv_row(target::type_to_string(target::ASSET_TYPE_MAP_ENTS_TRZONE), target::xhash_name(trzone->name));
+
+				result->transientZoneCount = 1;
+				result->transientZones = allocator.allocate_array<target::MapEntsTrZone*>(1);
+				result->transientZones[0] = trzone;
+			}
 			return result;
 		}
 

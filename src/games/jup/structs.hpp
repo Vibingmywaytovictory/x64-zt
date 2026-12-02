@@ -481,15 +481,22 @@ namespace zonetool::jup
 		NETCONSTSTRINGTYPE_MOV = 0x2E,
 		NETCONSTSTRINGTYPE_SEV = 0x2F,
 		NETCONSTSTRINGTYPE_ROP = 0x30,
-		NETCONSTSTRINGTYPE_GPR = 0x31,
-		NETCONSTSTRINGTYPE_CMP = 0x32,
-		NETCONSTSTRINGTYPE_AID = 0x33,
-		NETCONSTSTRINGTYPE_SBE = 0x34,
-		NETCONSTSTRINGTYPE_SBS = 0x35,
-		NETCONSTSTRINGTYPE_SBK = 0x36,
-		NETCONSTSTRINGTYPE_SBH = 0x37,
-		NETCONSTSTRINGTYPE_HWC = 0x38,
-		NETCONSTSTRINGTYPE_COUNT = 0x39,
+		NETCONSTSTRINGTYPE_UNKNOWN49 = 0x31,
+		NETCONSTSTRINGTYPE_UNKNOWN50 = 0x32,
+		NETCONSTSTRINGTYPE_UNKNOWN51 = 0x33,
+		NETCONSTSTRINGTYPE_UNKNOWN52 = 0x34,
+		NETCONSTSTRINGTYPE_GPR = 0x35,
+		NETCONSTSTRINGTYPE_CMP = 0x36,
+		NETCONSTSTRINGTYPE_AID = 0x37,
+		NETCONSTSTRINGTYPE_SBE = 0x38,
+		NETCONSTSTRINGTYPE_SBS = 0x39,
+		NETCONSTSTRINGTYPE_SBK = 0x3A,
+		NETCONSTSTRINGTYPE_SBH = 0x3B,
+		NETCONSTSTRINGTYPE_HWC = 0x3C,
+		NETCONSTSTRINGTYPE_UNKNOWN61 = 0x3D,
+		NETCONSTSTRINGTYPE_UNKNOWN62 = 0x3E,
+		NETCONSTSTRINGTYPE_UNKNOWN63 = 0x3F,
+		NETCONSTSTRINGTYPE_COUNT = 0x40,
 	};
 
 	enum NetConstStringSource : std::int32_t
@@ -516,6 +523,7 @@ namespace zonetool::jup
 	enum KeyValuePairKey : unsigned int
 	{
 		KVP_XPAK_READ = 0xADDD53F,
+		KVP_XPAK_SHARED_READ = 0xEFE024B9,
 	};
 
 	struct KeyValuePair
@@ -4789,44 +4797,49 @@ namespace zonetool::jup
 		unsigned char type;
 		unsigned char canUseShadowMap;
 		unsigned char needsDynamicShadows;
-		unsigned char shadowPriority; // 0=normal, 1=skip (0x4DC52B6), 2=high (0x4DC534B)
-		unsigned char isVolumetric; // 0x4F060F6, TODO: re-verify
+		unsigned char shadowPriority;
+		unsigned char isVolumetric;
 		unsigned char unknown5[2];
 		unsigned char unknown7;
-		char unknown8[0xC];
+		char unknown8[0x10];
 		float intensity;
 		vec3_t colorLinearSrgb;
 		vec3_t dir;
 		vec3_t up;
 		vec3_t origin;
 		float radius;
-		vec2_t unknown4C;
+		vec2_t unknown50;
 		float bulbRadius;
 		vec3_t bulbLength;
 		float cosHalfFovOuter;
 		float cosHalfFovInner;
-		char unknown6C[0x18];
+		char unknown70[0x18];
 		float shadowNearPlaneBias;
-		float unknown88;
 		float unknown8C;
 		float unknown90;
+		float unknown94;
 		float distanceFalloff;
 		float cosHalfFovCollimation;
 		float fadeStartDistance;
 		float fadeLength;
-		float unknownA4;
+		float unknownA8;
+		unsigned short lightStateIndex;
+		unsigned char filterStateIndex;
+		unsigned char filterStateValue;
+		char unknownB0[0x8];
 		float rotationLimit;
 		float translationLimit;
-		char unknownB0[0x10];
 		GfxLightDef* def;
 	}; assert_sizeof(ComPrimaryLight, 0xC8);
+	assert_offsetof(ComPrimaryLight, intensity, 0x18);
+	assert_offsetof(ComPrimaryLight, origin, 0x40);
+	assert_offsetof(ComPrimaryLight, cosHalfFovInner, 0x6C);
+	assert_offsetof(ComPrimaryLight, shadowNearPlaneBias, 0x88);
+	assert_offsetof(ComPrimaryLight, distanceFalloff, 0x98);
+	assert_offsetof(ComPrimaryLight, fadeStartDistance, 0xA0);
+	assert_offsetof(ComPrimaryLight, lightStateIndex, 0xAC);
+	assert_offsetof(ComPrimaryLight, rotationLimit, 0xB8);
 	assert_offsetof(ComPrimaryLight, def, 0xC0);
-	assert_offsetof(ComPrimaryLight, intensity, 0x14);
-	assert_offsetof(ComPrimaryLight, cosHalfFovInner, 0x68);
-	assert_offsetof(ComPrimaryLight, shadowNearPlaneBias, 0x84);
-	assert_offsetof(ComPrimaryLight, distanceFalloff, 0x94);
-	assert_offsetof(ComPrimaryLight, fadeStartDistance, 0x9C);
-	assert_offsetof(ComPrimaryLight, rotationLimit, 0xA8);
 
 	struct ComEntry10
 	{
@@ -12154,11 +12167,16 @@ namespace zonetool::jup
 		vec4_t probeRotation;
 		GfxReflectionProbeObb volumeObb;
 		float priority;
-		vec3_t feather;
-		vec3_t expandProjectionNeg;
-		vec3_t expandProjectionPos;
+		vec3_t featherNeg;
+		vec3_t featherPos;
+		vec4_t projectionPlanes[6];
 		float radianceScale;
-	}; assert_sizeof(GfxWorldReflectionProbeInstance, 0x9C);
+		unsigned int unknownF0;
+	}; assert_sizeof(GfxWorldReflectionProbeInstance, 0xF4);
+	assert_offsetof(GfxWorldReflectionProbeInstance, featherPos, 0x80);
+	assert_offsetof(GfxWorldReflectionProbeInstance, projectionPlanes, 0x8C);
+	assert_offsetof(GfxWorldReflectionProbeInstance, radianceScale, 0xEC);
+	assert_offsetof(GfxWorldReflectionProbeInstance, unknownF0, 0xF0);
 
 	struct GfxWorldReflectionProbes
 	{

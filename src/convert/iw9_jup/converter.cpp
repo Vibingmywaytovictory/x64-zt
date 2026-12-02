@@ -97,11 +97,16 @@ namespace zonetool::convert::iw9_jup
 			case source::ASSET_TYPE_PHYSICS_SFX_EVENT_ASSET:
 				target::physics::dump(header_as<source::PhysicsSFXEventAsset>(header));
 				break;
+			case source::ASSET_TYPE_NET_CONST_STRINGS:
+				target::netconststrings::dump(header_as<source::NetConstStrings>(header));
+				break;
 			case source::ASSET_TYPE_COLLISION_TILE:
 				target::collisiontile::dump(header_as<source::CollisionTile>(header));
 				break;
 			case source::ASSET_TYPE_COMWORLD:
 				target::comworld::dump(header_as<source::ComWorld>(header));
+				target::collisiontile::dump_map_tile(header_as<source::ComWorld>(header)->name);
+				target::netconststrings::dump_jup_level_tables();
 				break;
 			case source::ASSET_TYPE_CLIPMAP:
 				target::clipmap::dump(header_as<source::clipMap_t>(header));

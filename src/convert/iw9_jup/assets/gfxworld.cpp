@@ -304,6 +304,56 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			return result;
 		}
 
+		void convert_reflection_probe_instance(const GfxWorldReflectionProbeInstance& source,
+			target::GfxWorldReflectionProbeInstance& result)
+		{
+			std::memcpy(result.unknown0, source.unknown0, sizeof(result.unknown0));
+			result.unknown10 = source.unknown10;
+			std::memcpy(result.probePosition, source.probePosition, sizeof(result.probePosition));
+			result.probeImageIndex = source.probeImageIndex;
+			result.lodLevel = source.lodLevel;
+			result.flags = source.flags;
+			std::memcpy(result.probeRotation, source.probeRotation, sizeof(result.probeRotation));
+			copy_same(result.volumeObb, source.volumeObb);
+			result.priority = source.priority;
+			std::memcpy(result.featherNeg, source.feather, sizeof(result.featherNeg));
+			std::memcpy(result.featherPos, source.feather, sizeof(result.featherPos));
+			result.radianceScale = source.radianceScale;
+			result.unknownF0 = 0xFFFFFFFFu;
+
+			if (source.flags & REFLECTION_PROBE_INSTANCE_NO_PARALLAX)
+			{
+				return;
+			}
+
+			const float* axes[3]
+			{
+				source.volumeObb.xAxis,
+				source.volumeObb.yAxis,
+				source.volumeObb.zAxis,
+			};
+
+			for (auto axis = 0; axis < 3; axis++)
+			{
+				const auto* dir = axes[axis];
+				const auto center_proj = source.volumeObb.center[0] * dir[0]
+					+ source.volumeObb.center[1] * dir[1]
+					+ source.volumeObb.center[2] * dir[2];
+				auto& pos_plane = result.projectionPlanes[2 * axis];
+				auto& neg_plane = result.projectionPlanes[2 * axis + 1];
+
+				pos_plane[0] = dir[0];
+				pos_plane[1] = dir[1];
+				pos_plane[2] = dir[2];
+				pos_plane[3] = center_proj + source.volumeObb.halfSize[axis] + source.expandProjectionPos[axis];
+
+				neg_plane[0] = -dir[0];
+				neg_plane[1] = -dir[1];
+				neg_plane[2] = -dir[2];
+				neg_plane[3] = -center_proj + source.volumeObb.halfSize[axis] + source.expandProjectionNeg[axis];
+			}
+		}
+
 		target::GfxTransientReflectionProbes* convert_reflection_probes(const GfxTransientReflectionProbes* probes, const std::string& owner,
 			utils::memory::allocator& allocator)
 		{
@@ -318,13 +368,13 @@ namespace zonetool::iw9::converter::jup::gfxworld
 
 			if (probes->probes && probes->probeCount)
 			{
-				result->probes = allocator.allocate_array<char>(probes->probeCount * 0xF4);
+				const auto source_instances = reinterpret_cast<const GfxWorldReflectionProbeInstance*>(probes->probes);
+				const auto out_instances = allocator.allocate_array<target::GfxWorldReflectionProbeInstance>(probes->probeCount);
 				for (auto i = 0u; i < probes->probeCount; i++)
 				{
-					const auto record = result->probes + i * 0xF4;
-					std::memcpy(record, probes->probes + i * 0x9C, 0x80); // TODO: survey only, JUP 0x80..0xF0 not mapped
-					std::memset(record + 0xF0, 0xFF, 4);
+					convert_reflection_probe_instance(source_instances[i], out_instances[i]);
 				}
+				result->probes = reinterpret_cast<char*>(out_instances);
 			}
 
 			std::vector<target::GfxReflectionProbeBucket> buckets;
@@ -512,6 +562,95 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			}
 		}
 
+		void split_reflection_probe_array(const GfxImage* array_ref, target::GfxWorldReflectionProbes& result,
+			utils::memory::allocator& allocator)
+		{
+			if (!array_ref)
+			{
+				return;
+			}
+
+			const auto name = xhash_name(array_ref->name);
+			const auto image = static_cast<const GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, name));
+			const auto source = image ? image : array_ref;
+			if ((source->flags & IMG_FLAG_STREAMED) || !source->pixels.residentData
+				|| !source->numElements || !source->totalSize || (source->totalSize % source->numElements) != 0)
+			{
+				ZONETOOL_WARNING("gfxworld: reflection probe array image \"%s\" cannot be split (flags=0x%X elements=%u size=%u)",
+					name.data(), static_cast<unsigned int>(source->flags), source->numElements, source->totalSize);
+				return;
+			}
+
+			const auto count = static_cast<unsigned int>(source->numElements);
+			const auto slice_size = source->totalSize / count;
+			const auto images = allocator.allocate_array<target::GfxImage*>(count);
+
+			for (auto i = 0u; i < count; i++)
+			{
+				const auto slice = allocator.allocate<target::GfxImage>();
+				slice->name = target::xhash_named(utils::string::va("rp_%016llx_%u", source->name.value, i));
+				slice->flags = target::IMG_FLAG_MAPTYPE_ARRAY;
+				slice->totalSize = slice_size;
+				slice->width = source->width;
+				slice->height = source->height;
+				slice->depth = 1;
+				slice->numElements = 1;
+				slice->format = source->format;
+				slice->unknown2B = 0x2B;
+				slice->levelCount = source->levelCount;
+				slice->pixels.residentData = source->pixels.residentData + static_cast<std::size_t>(i) * slice_size;
+
+				target::gfx_image::dump(slice);
+				add_csv_row(target::type_to_string(target::ASSET_TYPE_IMAGE), target::xhash_name(slice->name));
+				images[i] = slice;
+			}
+
+			result.unknown8 = count;
+			result.unknown10 = images;
+		}
+
+		void convert_world_reflection_probes(const GfxWorldReflectionProbes& source, target::GfxWorldReflectionProbes& result,
+			utils::memory::allocator& allocator)
+		{
+			result.unknown0[0] = source.unknown0[0];
+			result.unknown4 = source.unknown4;
+
+			if (source.unknown8 && source.unknown10)
+			{
+				result.unknown8 = source.unknown8;
+				result.unknown10 = reinterpret_cast<target::GfxImage**>(source.unknown10);
+			}
+			else if (source.unknown20 && source.unknown28 && source.unknown28[0])
+			{
+				split_reflection_probe_array(source.unknown28[0], result, allocator);
+			}
+
+			result.unknown18 = reinterpret_cast<target::GfxWorldReflectionProbe*>(source.unknown18);
+			result.unknown20 = source.unknown30;
+			result.unknown28 = source.unknown38;
+			result.unknown30 = source.unknown40;
+			result.unknown38 = source.unknown48;
+			result.unknown40 = source.unknown50;
+			result.unknown48 = source.unknown58;
+			result.unknown50 = reinterpret_cast<target::GfxImage**>(source.unknown60);
+
+			if (source.unknown68 && source.unknown70)
+			{
+				const auto instances = allocator.allocate_array<target::GfxWorldReflectionProbeInstance>(source.unknown68);
+				for (auto i = 0u; i < source.unknown68; i++)
+				{
+					convert_reflection_probe_instance(source.unknown70[i], instances[i]);
+				}
+				result.unknown58 = source.unknown68;
+				result.unknown60 = reinterpret_cast<unsigned char*>(instances);
+			}
+
+			result.unknown68 = source.unknown78;
+			result.unknown70 = reinterpret_cast<target::GfxWorldProbeVolume*>(source.unknown80);
+			result.unknown78 = source.unknown88;
+			copy_same(result.unknown80, source.unknown90);
+		}
+
 		target::GfxWorld* convert(GfxWorld* asset, utils::memory::allocator& allocator)
 		{
 			static_assert(offsetof(target::GfxWorld, dpvsPlanes) == offsetof(GfxWorld, dpvsPlanes));
@@ -528,6 +667,7 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			copy_same(result->unknown640, asset->unknown17D0);
 			result->outdoorLookupMatrixCount = asset->unknown1990;
 			result->outdoorLookupMatrices = asset->unknown1998;
+			convert_world_reflection_probes(asset->reflectionProbes, result->reflectionProbes, allocator);
 
 			result->unknown898 = asset->unknown1A58;
 			result->unknown8A0 = reinterpret_cast<target::GfxWorldUnknown1A60*>(asset->unknown1A60);

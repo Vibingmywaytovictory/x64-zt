@@ -28,6 +28,7 @@ namespace zonetool::jup
 		std::size_t m_write_index;
 		std::string name_;
 		std::vector<std::shared_ptr<asset_interface>> m_assets;
+		std::unordered_map<std::int32_t, std::unordered_map<std::string, std::vector<std::size_t>>> m_asset_indices;
 		std::shared_ptr<zone_memory> m_zonemem;
 		zone_buffer* m_buffer{};
 		std::size_t m_preload_depth{};
@@ -35,6 +36,8 @@ namespace zonetool::jup
 		std::uint64_t m_preload_walk_size{};
 
 		void create_asset(std::int32_t type, const std::string& name);
+		void push_asset(const std::shared_ptr<asset_interface>& asset);
+		const std::vector<std::size_t>* find_asset_indices(std::int32_t type, const std::string& name);
 		void push_preload();
 		void pop_preload();
 

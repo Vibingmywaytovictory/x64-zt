@@ -4,7 +4,6 @@
 	x(ASSET_TYPE_RAWFILE, rawfile, RawFile) \
 	x(ASSET_TYPE_STRINGTABLE, string_table, StringTable) \
 	x(ASSET_TYPE_LOCALIZE_ENTRY, localize, LocalizeEntry) \
-	x(ASSET_TYPE_NET_CONST_STRINGS, net_const_strings, NetConstStrings) \
 	x(ASSET_TYPE_SETTINGCONTEXT, setting_context, SettingContext) \
 	x(ASSET_TYPE_HWCONFIGURATORINFO, hw_configurator_info, HwConfiguratorInfo) \
 	x(ASSET_TYPE_CURVE, curve, Curve) \
