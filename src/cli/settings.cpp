@@ -156,7 +156,7 @@ namespace zonetool::cli
 
 	std::filesystem::path settings::game_folder(const zonetool::game& target_game) const
 	{
-		if (&target_game == this->game)
+		if (&target_game == this->game && !this->target_path)
 		{
 			return this->game_path;
 		}

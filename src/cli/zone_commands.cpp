@@ -47,12 +47,17 @@ namespace zonetool::cli
 
 		std::optional<const converter*> select_converter(const settings& settings, const std::string_view target_name)
 		{
-			if (target_name.empty() || target_name == settings.game->name)
+			if (target_name.empty())
 			{
 				return nullptr;
 			}
 
 			const auto* converter = find_converter(settings.game->name, target_name);
+			if (!converter && target_name == settings.game->name)
+			{
+				return nullptr;
+			}
+
 			if (!converter)
 			{
 				std::cout << std::format("no converter from {} to {} in this build\n", settings.game->name, target_name);
