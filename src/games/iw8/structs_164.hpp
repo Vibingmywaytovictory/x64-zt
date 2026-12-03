@@ -170,8 +170,7 @@ namespace zonetool::iw8
 		char stereoSpreadMaxAngle;
 		char masterPriority;
 		char __pad16[2];
-		unsigned int surfaceFlags;
-		int sequence;
+		unsigned __int64 surfaceFlags;
 		unsigned char body[0x84];
 		float masterPercentage;
 		float masterSlavePercentage;

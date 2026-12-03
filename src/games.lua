@@ -34,6 +34,7 @@ games = {
 		end,
 		iw8 = function()
 			dependencies.use(directxtex)
+			gsc_tool.import_engine("iw8")
 		end,
 		s4 = function()
 			dependencies.use(directxtex)
