@@ -48,7 +48,7 @@ Code:
 1. The asm in `re_reference/` is the source of truth. When the code and the asm disagree, the asm decides. Do not guess a layout, an offset or a game behavior. Prove it with the asm.
 2. `read()` and `write()` of an asset match step for step, and both match the game `Load_*` code. Change both in the same edit. See "Zone format rules".
 3. Keep working v1 logic and the v1 dump formats. Build converted assets from source data. See "Compatibility rules".
-4. Do not write hacky or sloppy shortcut code. Fix the cause, not the symptom.
+4. Do not write hacky or sloppy shortcut code. Fix the cause, not the symptom. Never disable, delete, or stub out a working feature (infils, audio, shaders, scripts) as a "fix" — disabling is only for bisecting, never for shipping.
 5. Keep code readable for humans. x64-zt was a human project before AI, and code that only a machine can follow is not accepted. Use named struct fields, not raw offsets and byte casts. Comments do not fix sloppy code.
 6. Put engine structs in the game `structs.hpp`. Do not declare structs inline in an asset file or a converter file.
 7. Write almost no comments. Most comments in this repository are noise. See "Comments".
@@ -188,6 +188,7 @@ Without a command, `zonetool.exe` opens an interactive console that waits for in
 - IW8 has no `zone/` folder. x64-zt reads its fastfiles from the CASC storage in `Data/`, applies the `.fp` patch of each zone, and loads `oo2core_*_win64.dll` from the game folder for Oodle. Streamed images come from the `pak_*.xpak` files in CASC. If the game folder has no `Data/` but has `zone/`, x64-zt reads the loose fastfiles in `zone/`, for example a 1.41 install.
 - S4 also reads its fastfiles and `pak_*.xpak` files from the CASC storage in `Data/`, and loads Oodle from the game folder. The supported build is the Battle.net 1.14 install.
 - IW8 `verifyzone` of a zone that does not exist prints `not found in CASC storage` and returns exit code 0. Read the log line, not the exit code.
+- IW8 1.64+ sound banks hold Opus audio (format `0x0E`), and 1.20 has no Opus decoder. The dump of a sound bank converts its loaded streamkey and its streamed `.sabs` files (`[patch_]<zone>.sabs`, or `<gameLanguage>_[patch_]<zone>.sabs` for a language bank) to FLAC. It writes the `.sabs` files to `dump/<zone>/soundbank/`. Ship these files with the zones. libopus and libFLAC (`deps/opus`, `deps/flac`) do the conversion.
 - `zonetool.json` is next to `zonetool.exe`. Example: `{"game": "h1", "paths": {"h1": "path/to/mwr"}}`.
 - `dumpasset` finds only assets that the zone holds, not referenced ones (`type,,name` rows in the CSV). Type names are the CSV type names. IW7 also searches the converter required zones, so `dumpasset weapon <name> <view zone> --target iw8` converts the weapon with its view model loaded.
 - With `--target`, a converter loads its `required_zones` (h1_s2: `common_core_mp`, `common_mp` and others) and can also dump common-zone assets that a converted asset uses (h1_s2 `dump_used`: images, xanims, sounds with their loaded sounds). The S2 `buildzone` skips the ones S2 already ships through the `ignore` rows.
@@ -959,7 +960,20 @@ Docs, commit messages and user-facing text use ASD-STE100 style:
 
 ## Agent playbook
 
-This section is for agents that work alone for a long time, for example during a map port.
+This section is for agents that work alone for a long time, for example during a map port or a version upgrade.
+
+### Finish the job (no lazy shortcuts)
+
+Strong models fail here mostly by stopping too early, not by lacking ability. Follow these rules before reporting a blocker or handing back a partial fix:
+
+1. **Diff a shared stock control first — every single time.** When porting between games or client builds, dump one shared stock asset or map from BOTH builds (for example `mp_rust` 1.20 vs 1.67) and run a short Python script over every field, byte, flag bit, and index. One shared control diff catches swapped offsets, shifted enums, string encryption, and codec changes in 10 seconds instead of 30 minutes of guessing.
+2. **Trace the full end-to-end pipeline, not just the first layer.** If a subsystem is silent or broken, verify every link from disk to renderer/audio engine:
+   - Audio: struct layout -> enum/channel index tables (`soundglobals`) -> loaded `StreamKey` audio codec & engine validator ASM -> streamed `.sabs` routing & VFS name collisions -> `MapEnts` emitters/triggers.
+   - Rendering: vertex/normal packing -> pixel format enum -> `vision`/`sun`/`fogspline` lookup by active map name -> `GfxWorld` lighting/sky structs -> material texture/constant indices.
+   - Scripts & HUD: decompile/disassemble a working stock map in the target build (`mp_hideout`, `mp_rust`, `common_base_mp`), check `localize` encryption, and verify `stringtable` filenames against the active map name.
+3. **Search the repo, `deps/`, and sibling client/proxy repos before concluding something is missing.** Check `deps/gsc-tool` (cipher tables, token/dvar hashes), stock zones in the target install, and the client proxy repo before inventing workarounds or dropping features.
+4. **Prove claims mathematically on the actual bytes.** Decode bitfields (octahedrals, quaternions, FLAC seekpoints), cross-correlate transcoded audio against a stock control, check every branch of the target exe's validator ASM, and survey 100% of dumped assets instead of sampling one.
+5. **Do not stop at partial answers when the next check is cheap.** If a 30-second script or a 1-second `asm_slice.py` lookup can prove or falsify the next link in the chain, run it right now instead of handing back an incomplete report.
 
 ### Work loop
 

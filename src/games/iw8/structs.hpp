@@ -3343,6 +3343,12 @@ namespace zonetool::iw8
 		unsigned int unknown : 14;
 	}; assert_sizeof(SndAliasFlags, 0x4);
 
+	enum snd_asset_format : std::int8_t
+	{
+		SND_ASSET_FORMAT_FLAC = 0x8,
+		SND_ASSET_FORMAT_OPUS = 0xE,
+	};
+
 #pragma pack(push, 1)
 	struct SndAssetBankHeader
 	{
@@ -3389,6 +3395,13 @@ namespace zonetool::iw8
 		char EnvelopeLoudness3;
 		char BlocksizeKB;
 	}; assert_sizeof(SndAssetBankEntry, 44);
+
+	struct SndAssetBankSeekPoint
+	{
+		std::uint64_t sample;
+		std::uint64_t offset;
+		std::uint16_t frameSamples;
+	}; assert_sizeof(SndAssetBankSeekPoint, 18);
 #pragma pack(pop)
 
 	struct SndAlias

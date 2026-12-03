@@ -33,7 +33,7 @@ games = {
 			gsc_tool.import_engine("iw7")
 		end,
 		iw8 = function()
-			dependencies.use(directxtex)
+			dependencies.use(directxtex, opus, flac)
 			gsc_tool.import_engine("iw8")
 		end,
 		s4 = function()

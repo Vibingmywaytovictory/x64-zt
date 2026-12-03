@@ -24,5 +24,6 @@ namespace zonetool::iw8
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
 		static void dump(StreamKey* asset);
+		static void dump_data(StreamKey* asset);
 	};
 }

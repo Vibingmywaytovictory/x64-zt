@@ -1,5 +1,6 @@
 #include <std_include.hpp>
 #include "streamkey.hpp"
+#include "sound_asset_bank.hpp"
 
 namespace zonetool::iw8
 {
@@ -94,6 +95,16 @@ namespace zonetool::iw8
 	}
 
 	void stream_key::dump(StreamKey* asset)
+	{
+		if (is_resident(asset) && sound_asset_bank::has_opus(asset->data.residentData, asset->dataSize))
+		{
+			return; // sound_asset_bank::convert_opus
+		}
+
+		dump_data(asset);
+	}
+
+	void stream_key::dump_data(StreamKey* asset)
 	{
 		assetmanager::dumper dump;
 		if (!dump.open("streamkey\\"s + asset->name + ".streamkey"s))

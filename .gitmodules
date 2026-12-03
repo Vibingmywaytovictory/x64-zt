@@ -40,3 +40,9 @@
 [submodule "deps/glaze"]
 	path = deps/glaze
 	url = https://github.com/stephenberry/glaze.git
+[submodule "deps/opus"]
+	path = deps/opus
+	url = https://github.com/xiph/opus.git
+[submodule "deps/flac"]
+	path = deps/flac
+	url = https://github.com/xiph/flac.git

@@ -1,5 +1,6 @@
 #include <std_include.hpp>
 #include "sound.hpp"
+#include "sound_asset_bank.hpp"
 
 namespace zonetool::iw8
 {
@@ -512,6 +513,8 @@ namespace zonetool::iw8
 		dump.dump_string(asset->bank.name);
 		walk_bank(dump_walk{dump}, asset->bank);
 		dump.close();
+
+		sound_asset_bank::convert_opus(asset->bank);
 	}
 
 	SndBankResident* sound_bank::parse(const std::string& name, zone_memory* mem)
@@ -603,6 +606,8 @@ namespace zonetool::iw8
 		dump.dump_string(asset->bank.name);
 		walk_bank(dump_walk{dump}, asset->bank);
 		dump.close();
+
+		sound_asset_bank::convert_opus(asset->bank);
 	}
 
 	SndBankTransient* sound_bank_transient::parse(const std::string& name, zone_memory* mem)
