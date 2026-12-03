@@ -69,13 +69,17 @@ namespace zonetool::jup
 
 			for (auto& set : costs.streamContents)
 			{
-				walk.array(set.contentCounts, count, 1);
+				const auto* content_counts = set.contentCounts;
+				if (const auto counts = walk.array(set.contentCounts, count, 1))
+				{
+					content_counts = counts;
+				}
 
 				if (const auto contents = walk.array(set.contents, count, 7))
 				{
 					for (auto i = 0u; i < count; i++)
 					{
-						walk.array(contents[i].contents, set.contentCounts[i], 1);
+						walk.array(contents[i].contents, content_counts[i], 1);
 					}
 				}
 			}
