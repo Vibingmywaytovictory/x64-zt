@@ -14431,8 +14431,8 @@ namespace zonetool::jup
 		ClipMapUnknown18* unknown18;
 		unsigned char unknown20;
 		MapEntsUnknown48 unknown28;
-		float unknown80;
-		float unknown84;
+		float gravity;
+		float northYaw;
 		unsigned int unknown88;
 		vec3_t broadphaseMin;
 		vec3_t broadphaseMax;
