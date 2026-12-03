@@ -14,7 +14,16 @@ namespace zonetool::iw8
 				reader.read_string(nodes[i].name);
 			}
 		}
-		reader.read_array(asset->funcIDs, 3, asset->numFuncIDs);
+		if (is_loading_164())
+		{
+			reader.push_stream(XFILE_BLOCK_RUNTIME);
+			reader.read_array(asset->funcIDs, 3, asset->numFuncIDs);
+			reader.pop_stream();
+		}
+		else
+		{
+			reader.read_array(asset->funcIDs, 3, asset->numFuncIDs);
+		}
 		reader.read_array(asset->decorators, 1, asset->decoratorCount);
 		reader.pop_stream();
 	}

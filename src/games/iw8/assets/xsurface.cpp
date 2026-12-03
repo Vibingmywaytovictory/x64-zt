@@ -1,10 +1,15 @@
 #include <std_include.hpp>
 #include "xsurface.hpp"
+#include "../xpak.hpp"
+#include <utils/cryptography.hpp>
 
 namespace zonetool::iw8
 {
 	namespace
 	{
+		std::mutex g_streamed_164_mutex;
+		std::unordered_map<const XSurface*, std::vector<XSurface_164>> g_streamed_164_surfs;
+
 		void read_shared(zone_reader& reader, XSurfaceShared*& field)
 		{
 			const auto shared = reader.read_single(field, 7);
@@ -14,7 +19,8 @@ namespace zonetool::iw8
 			}
 		}
 
-		void read_subdiv_level(zone_reader& reader, XSurfaceSubdivLevel* level, const XSurface* surface)
+		template <typename SurfaceT>
+		void read_subdiv_level_t(zone_reader& reader, XSurfaceSubdivLevel* level, const SurfaceT* surface)
 		{
 			reader.read_array(level->rigidVertLists, 3, surface->rigidVertListCount);
 			reader.read_array(level->faceIndices, 3, 6 * level->faceCount);
@@ -28,7 +34,8 @@ namespace zonetool::iw8
 			reader.read_array(level->regularPatchCones, 3, 8 * level->regularPatchCount);
 		}
 
-		void read_subdiv(zone_reader& reader, XSurface* surface)
+		template <typename SurfaceT>
+		void read_subdiv_t(zone_reader& reader, SurfaceT* surface)
 		{
 			const auto subdiv = reader.read_single(surface->subdiv, 15);
 			if (!subdiv)
@@ -40,12 +47,13 @@ namespace zonetool::iw8
 			{
 				for (auto i = 0; i < surface->subdivLevelCount; i++)
 				{
-					read_subdiv_level(reader, &levels[i], surface);
+					read_subdiv_level_t(reader, &levels[i], surface);
 				}
 			}
 		}
 
-		void read_blend_shapes(zone_reader& reader, XSurface* surface)
+		template <typename SurfaceT>
+		void read_blend_shapes_t(zone_reader& reader, SurfaceT* surface)
 		{
 			if (const auto per_vert = reader.read_single(surface->blendShapesPerVert, 15))
 			{
@@ -59,15 +67,144 @@ namespace zonetool::iw8
 			}
 		}
 
-		void read_surface(zone_reader& reader, XSurface* surface)
+		template <typename SurfaceT>
+		void read_surface(zone_reader& reader, SurfaceT* surface)
 		{
 			read_shared(reader, surface->shared);
 			reader.read_array(surface->lmapCoords, 3, surface->vertCount);
 			reader.read_array(surface->rigidVertLists, 1, surface->rigidVertListCount);
 			reader.read_array(surface->blendVerts, 3, surface->blendVertSize / sizeof(unsigned short));
-			read_subdiv(reader, surface);
+			read_subdiv_t(reader, surface);
 			reader.read_array(surface->childBounds, 3, surface->rigidVertListCount);
-			read_blend_shapes(reader, surface);
+			read_blend_shapes_t(reader, surface);
+		}
+
+		template <typename T>
+		const T* data_at(const std::uint8_t* base, const std::size_t size, const std::uint32_t offset, const std::size_t count)
+		{
+			if (offset == 0xFFFFFFFFu || !count)
+			{
+				return nullptr;
+			}
+			const auto end = static_cast<std::size_t>(offset) + sizeof(T) * count;
+			if (end > size)
+			{
+				return nullptr;
+			}
+			return reinterpret_cast<const T*>(base + offset);
+		}
+
+		template <typename T>
+		std::uint32_t append_aligned(std::string& out, const T* data, const std::size_t count, const std::size_t align = 16)
+		{
+			const auto padded = (out.size() + align - 1) & ~(align - 1);
+			out.resize(padded);
+			const auto offset = static_cast<std::uint32_t>(out.size());
+			out.append(reinterpret_cast<const char*>(data), sizeof(T) * count);
+			return offset;
+		}
+
+		bool repack_shared_164(const std::uint8_t* src, const std::size_t src_size,
+			const XSurface_164* raw_surfs, XSurface* dst_surfs, const std::size_t count, std::string& out)
+		{
+			out.clear();
+			for (std::size_t i = 0; i < count; i++)
+			{
+				const auto& s = raw_surfs[i];
+				auto& d = dst_surfs[i];
+				d.sharedVertDataOffset = 0xFFFFFFFFu;
+				d.sharedIndexDataOffset = 0xFFFFFFFFu;
+				d.sharedTriClusterDataOffset = 0xFFFFFFFFu;
+				d.sharedColorDataOffset = 0xFFFFFFFFu;
+				d.sharedSecondUVDataOffset = 0xFFFFFFFFu;
+				d.sharedNormalTransformDataOffset = 0xFFFFFFFFu;
+				d.sharedTensionAccumTableOffset = 0xFFFFFFFFu;
+				d.sharedTensionDataOffset = 0xFFFFFFFFu;
+
+				const auto* indices = data_at<unsigned short>(src, src_size, s.sharedIndexDataOffset, 3u * s.triCount);
+				const auto* xyz = data_at<unsigned __int64>(src, src_size, s.sharedXyzDataOffset, s.vertCount);
+				const auto* self_vis = data_at<unsigned int>(src, src_size, s.sharedSelfVisibilityDataOffset, s.vertCount);
+				const auto* tex_coord = data_at<unsigned int>(src, src_size, s.sharedTexCoordDataOffset, s.vertCount);
+				const auto* tangent = data_at<unsigned int>(src, src_size, s.sharedTangentFrameDataOffset, s.vertCount);
+				const auto cluster_count = (static_cast<std::size_t>(s.triCount) + 63u) / 64u;
+				const auto* clusters = data_at<XSurfaceTriCluster>(src, src_size, s.sharedTriClusterDataOffset, cluster_count);
+				if (!indices || !xyz || !self_vis || !tex_coord || !tangent)
+				{
+					return false;
+				}
+
+				const auto start_offset = (out.size() + 15u) & ~15ull;
+				out.resize(start_offset);
+
+				std::vector<unsigned short> double_indices(6u * s.triCount);
+				std::memcpy(double_indices.data(), indices, sizeof(unsigned short) * 3u * s.triCount);
+				d.sharedIndexDataOffset = append_aligned(out, double_indices.data(), double_indices.size());
+
+				std::vector<GfxPackedVertex> verts(s.vertCount);
+				for (auto v = 0u; v < s.vertCount; v++)
+				{
+					verts[v].xyz = xyz[v];
+					verts[v].selfVisibility = self_vis[v];
+					verts[v].texCoord = tex_coord[v];
+					verts[v].tangentFrame = tangent[v];
+				}
+				d.sharedVertDataOffset = append_aligned(out, verts.data(), verts.size());
+
+				if (const auto* colors = data_at<unsigned int>(src, src_size, s.sharedColorDataOffset, s.vertCount))
+				{
+					d.sharedColorDataOffset = append_aligned(out, colors, s.vertCount);
+				}
+				if (const auto* uv2 = data_at<unsigned int>(src, src_size, s.sharedSecondUVDataOffset, s.vertCount))
+				{
+					d.sharedSecondUVDataOffset = append_aligned(out, uv2, s.vertCount);
+				}
+				if (const auto* nrm = data_at<unsigned int>(src, src_size, s.sharedNormalTransformDataOffset, s.vertCount))
+				{
+					d.sharedNormalTransformDataOffset = append_aligned(out, nrm, s.vertCount);
+				}
+				if (clusters)
+				{
+					d.sharedTriClusterDataOffset = append_aligned(out, clusters, cluster_count);
+				}
+
+				const auto* surf_bytes = reinterpret_cast<const std::uint8_t*>(out.data() + d.sharedIndexDataOffset);
+				d.hash = utils::cryptography::crc32::compute(surf_bytes, out.size() - d.sharedIndexDataOffset);
+				out.resize((out.size() + 15u) & ~15ull);
+			}
+
+			return true;
+		}
+
+		void copy_surface_164_meta(const XSurface_164& s, XSurface& d)
+		{
+			d.flags = s.flags;
+			d.vertCount = s.vertCount;
+			d.triCount = s.triCount;
+			d.blendShapeTargetCount = s.blendShapeTargetCount;
+			d.rigidVertListCount = s.rigidVertListCount;
+			d.subdivLevelCount = s.subdivLevelCount;
+			d.ugbID = s.ugbID;
+			d.hash = s.hash;
+			std::memcpy(d.blendVertCounts, s.blendVertCounts, sizeof(d.blendVertCounts));
+			d.blendVertSize = s.blendVertSize;
+			d.sharedVertDataOffset = 0xFFFFFFFFu;
+			d.sharedIndexDataOffset = 0xFFFFFFFFu;
+			d.sharedTriClusterDataOffset = 0xFFFFFFFFu;
+			d.sharedColorDataOffset = 0xFFFFFFFFu;
+			d.sharedSecondUVDataOffset = 0xFFFFFFFFu;
+			d.sharedNormalTransformDataOffset = 0xFFFFFFFFu;
+			d.sharedTensionAccumTableOffset = 0xFFFFFFFFu;
+			d.sharedTensionDataOffset = 0xFFFFFFFFu;
+			d.shared = s.shared;
+			d.lmapCoords = s.lmapCoords;
+			d.rigidVertLists = s.rigidVertLists;
+			d.blendVerts = s.blendVerts;
+			d.subdiv = s.subdiv;
+			d.partBits = s.partBits;
+			d.surfBounds = s.surfBounds;
+			d.childBounds = s.childBounds;
+			d.blendShapesPerVert = s.blendShapesPerVert;
+			d.blendShapesRecalcTangentFrameData = s.blendShapesRecalcTangentFrameData;
 		}
 	}
 
@@ -75,6 +212,57 @@ namespace zonetool::iw8
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->name);
+
+		if (is_loading_164())
+		{
+			auto* raw_surfs = reinterpret_cast<XSurface_164*>(asset->surfs);
+			const auto read_inline = reader.read_array(raw_surfs, 15, asset->numsurfs) != nullptr;
+			if (read_inline)
+			{
+				for (auto i = 0; i < asset->numsurfs; i++)
+				{
+					read_surface(reader, &raw_surfs[i]);
+				}
+			}
+
+			read_shared(reader, asset->shared);
+			reader.pop_stream();
+
+			if (read_inline)
+			{
+				auto* conv = reader.allocate<XSurface>(asset->numsurfs);
+				for (auto i = 0; i < asset->numsurfs; i++)
+				{
+					copy_surface_164_meta(raw_surfs[i], conv[i]);
+				}
+
+				if (asset->shared && !(asset->shared->flags & XSURFACE_SHARED_STREAMED) && asset->shared->data.residentData)
+				{
+					std::string repacked;
+					if (repack_shared_164(reinterpret_cast<const std::uint8_t*>(asset->shared->data.residentData),
+						asset->shared->dataSize, raw_surfs, conv, asset->numsurfs, repacked))
+					{
+						auto* buf = reader.allocate<char>(repacked.size());
+						std::memcpy(buf, repacked.data(), repacked.size());
+						asset->shared->data.residentData = buf;
+						asset->shared->dataSize = static_cast<unsigned int>(repacked.size());
+					}
+				}
+				else if (asset->shared && (asset->shared->flags & XSURFACE_SHARED_STREAMED))
+				{
+					std::scoped_lock lock(g_streamed_164_mutex);
+					g_streamed_164_surfs[conv] = std::vector<XSurface_164>(raw_surfs, raw_surfs + asset->numsurfs);
+				}
+
+				register_converted_164(raw_surfs, conv);
+				asset->surfs = conv;
+			}
+			else if (raw_surfs)
+			{
+				asset->surfs = static_cast<XSurface*>(find_converted_164(raw_surfs));
+			}
+			return;
+		}
 
 		if (const auto surfaces = reader.read_array(asset->surfs, 15, asset->numsurfs))
 		{
@@ -394,6 +582,45 @@ namespace zonetool::iw8
 
 	void xmodel_surfs::dump(XModelSurfs* asset)
 	{
+		std::vector<XSurface_164> raw_164;
+		{
+			std::scoped_lock lock(g_streamed_164_mutex);
+			if (const auto it = g_streamed_164_surfs.find(asset->surfs); it != g_streamed_164_surfs.end())
+			{
+				raw_164 = it->second;
+			}
+		}
+
+		std::string repacked;
+		std::vector<XSurface> repacked_surfs;
+		XSurfaceShared repacked_shared{};
+		XModelSurfs repacked_asset{};
+		if (!raw_164.empty() && asset->shared && !shared_resident(asset->shared) && asset->xpakEntry.key)
+		{
+			const auto streamed = xpak::read(asset->xpakEntry.key, asset->shared->dataSize);
+			if (streamed && !streamed->empty())
+			{
+				repacked_surfs.assign(asset->surfs, asset->surfs + asset->numsurfs);
+				if (repack_shared_164(reinterpret_cast<const std::uint8_t*>(streamed->data()), streamed->size(),
+					raw_164.data(), repacked_surfs.data(), asset->numsurfs, repacked))
+				{
+					repacked_shared = *asset->shared;
+					repacked_shared.data.residentData = repacked.data();
+					repacked_shared.dataSize = static_cast<unsigned int>(repacked.size());
+					repacked_shared.flags = static_cast<XSurfaceSharedFlags>(repacked_shared.flags & ~XSURFACE_SHARED_STREAMED);
+					for (auto& surf : repacked_surfs)
+					{
+						surf.shared = &repacked_shared;
+					}
+					repacked_asset = *asset;
+					repacked_asset.surfs = repacked_surfs.data();
+					repacked_asset.shared = &repacked_shared;
+					repacked_asset.xpakEntry = {};
+					asset = &repacked_asset;
+				}
+			}
+		}
+
 		assetmanager::dumper dump;
 		if (!dump.open("xsurface\\"s + asset->name + ".xsb"))
 		{

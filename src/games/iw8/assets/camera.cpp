@@ -10,6 +10,14 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void camera_def::read_164(zone_reader& reader, CameraDef_164* raw, CameraDef* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->base.name);
+		reader.pop_stream();
+		*asset = raw->base;
+	}
+
 	void camera_def::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;

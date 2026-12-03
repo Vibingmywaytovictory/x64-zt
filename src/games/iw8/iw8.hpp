@@ -3,6 +3,7 @@
 #include <zonetool.hpp>
 
 #include "structs.hpp"
+#include "structs_164.hpp"
 
 #define IW8_ASSETS(x) \
 	x(ASSET_TYPE_RAWFILE, rawfile, RawFile) \
@@ -110,10 +111,16 @@
 	x(ASSET_TYPE_AI_ASM, ai_asm, ASM) \
 	x(ASSET_TYPE_STREAM_TREE_OVERRIDE, stream_tree_override, StreamTreeOverride) \
 	x(ASSET_TYPE_EQUIPMENT_SND_TABLE, equipment_sound_table, EquipmentSoundTable) \
-	x(ASSET_TYPE_TTF, ttf_def, TTFDef)
+	x(ASSET_TYPE_TTF, ttf_def, TTFDef) \
+	x(ASSET_TYPE_ADDON_MAP_ENTS, addon_map_ents, AddonMapEnts_164) \
+	x(ASSET_TYPE_PLAYERANIM, player_anim_script, PlayerAnimScript_164) \
+	x(ASSET_TYPE_TRIGGER_EFFECT, trigger_effect, TriggerEffect_164) \
+	x(ASSET_TYPE_WEAPON_TRIGGER, weapon_trigger, WeaponTrigger_164) \
+	x(ASSET_TYPE_DWI_DATA, dwi_data, DWIData_164)
 
 #include <assets/shared.hpp>
 #include "assets/asset_util.hpp"
+#include "assets/assets_164.hpp"
 
 #include "assets/accessory.hpp"
 #include "assets/animpackage.hpp"

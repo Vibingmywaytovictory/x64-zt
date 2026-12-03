@@ -213,6 +213,151 @@ namespace zonetool::iw8
 			walk.array(globals.whizbys, globals.whizbyCount, 3);
 			walk.array(globals.perkinfo, globals.perkinfoCount, 3);
 		}
+		void read_bank_164(zone_reader& reader, SndBank& bank)
+		{
+			reader.read_string(bank.zone);
+			reader.read_string(bank.gameLanguage);
+			reader.read_string(bank.soundLanguage);
+
+			if (const auto lists = reader.read_array(bank.alias, 7, bank.aliasCount))
+			{
+				for (auto i = 0u; i < bank.aliasCount; i++)
+				{
+					read_alias_list_164(reader, lists[i]);
+				}
+			}
+
+			reader.read_array(bank.aliasIndex, 1, bank.aliasCount);
+			reader.read_array(bank.sendEffects, 3, bank.sendEffectCount);
+			walk_sound_table(read_walk{reader}, bank.soundTable);
+
+			if (const auto ducks = reader.read_array(bank.ducks, 7, bank.duckCount))
+			{
+				for (auto i = 0u; i < bank.duckCount; i++)
+				{
+					reader.read_array(ducks[i].attenuation, 31, 256);
+					reader.read_array(ducks[i].hpf, 31, 256);
+					reader.read_array(ducks[i].lpf, 31, 256);
+					reader.read_array(ducks[i].focusAmount, 31, 256);
+					reader.read_array(ducks[i].focusCone, 3, 256);
+				}
+			}
+
+			if (const auto sets = reader.read_array(bank.musicSets, 7, bank.musicSetCount))
+			{
+				for (auto i = 0u; i < bank.musicSetCount; i++)
+				{
+					auto* raw_states = reinterpret_cast<SndMusicState_164*>(sets[i].states);
+					if (reader.read_array(raw_states, 7, sets[i].stateCount))
+					{
+						auto* conv = reader.allocate<SndMusicState>(sets[i].stateCount);
+						for (auto j = 0u; j < sets[i].stateCount; j++)
+						{
+							reader.read_array(raw_states[j].loops, 3, raw_states[j].loopCount);
+							reader.read_array(raw_states[j].loopIndices, 1, raw_states[j].loopCount);
+
+							std::memcpy(conv[j].name, raw_states[j].name, sizeof(conv[j].name));
+							conv[j].id = raw_states[j].id;
+							std::memcpy(&conv[j].intro, &raw_states[j].intro, sizeof(SndMusicAsset));
+							std::memcpy(&conv[j].exit, &raw_states[j].exit, sizeof(SndMusicAsset));
+							conv[j].loopCount = raw_states[j].loopCount;
+							if (raw_states[j].loops && raw_states[j].loopCount)
+							{
+								conv[j].loops = reader.allocate<SndMusicAsset>(raw_states[j].loopCount);
+								for (auto k = 0u; k < raw_states[j].loopCount; k++)
+								{
+									std::memcpy(&conv[j].loops[k], &raw_states[j].loops[k], sizeof(SndMusicAsset));
+								}
+							}
+						}
+						register_converted_164(raw_states, conv);
+						sets[i].states = conv;
+					}
+					else if (raw_states)
+					{
+						sets[i].states = static_cast<SndMusicState*>(find_converted_164(raw_states));
+					}
+				}
+			}
+
+			if (const auto reflections = walk_named_array(read_walk{reader}, bank.weapReflections, bank.weapReflectionCount, 7))
+			{
+				for (auto i = 0u; i < bank.weapReflectionCount; i++)
+				{
+					reader.read_string(reflections[i].weaponClass);
+					reader.read_string(reflections[i].type);
+				}
+			}
+
+			reader.read_array(bank.dopplerPresets, 3, bank.dopplerPresetCount);
+			reader.read_array(bank.occlusionShapes, 3, bank.occlusionShapeCount);
+			reader.read_array(bank.focusCones, 3, bank.focusConeCount);
+			reader.read_array(bank.vfCurves, 3, bank.vfCurveCount);
+			reader.read_array(bank.lpfCurves, 3, bank.lpfCurveCount);
+			reader.read_array(bank.hpfCurves, 3, bank.hpfCurveCount);
+			reader.read_array(bank.rvbCurves, 3, bank.rvbCurveCount);
+			reader.read_array(bank.speakerMaps, 3, bank.speakerMapCount);
+			reader.read_array(bank.futzs, 3, bank.futzCount);
+			reader.read_asset(ASSET_TYPE_STREAM_KEY, bank.streamInfo.loadedStreamKey);
+		}
+	}
+
+	void read_alias_list_164(zone_reader& reader, SndAliasList& list)
+	{
+		reader.read_string(list.aliasName);
+
+		auto* raw_head = reinterpret_cast<SndAlias_164*>(list.head);
+		if (reader.read_array(raw_head, 7, list.count))
+		{
+			auto* conv = reader.allocate<SndAlias>(list.count);
+			for (auto i = 0; i < list.count; i++)
+			{
+				reader.read_string(raw_head[i].assetFileName);
+				if (const auto strings = reader.read_single(raw_head[i].strings, 7))
+				{
+					reader.read_string(strings->aliasName);
+					reader.read_string(strings->secondaryAliasName);
+					reader.read_string(strings->subtitle);
+					reader.read_string(strings->extraString);
+				}
+				reader.read_single(raw_head[i].params, 7);
+
+				conv[i].assetFileName = raw_head[i].assetFileName;
+				conv[i].assetId = raw_head[i].assetId;
+				conv[i].maxDuration_dsec = raw_head[i].maxDuration_dsec;
+				if (raw_head[i].strings)
+				{
+					conv[i].aliasName = raw_head[i].strings->aliasName;
+					conv[i].secondaryAliasName = raw_head[i].strings->secondaryAliasName;
+					conv[i].id = raw_head[i].strings->id;
+					conv[i].secondaryId = raw_head[i].strings->secondaryId;
+					conv[i].subtitle = raw_head[i].strings->subtitle;
+				}
+				if (raw_head[i].params)
+				{
+					const auto& p = *raw_head[i].params;
+					conv[i].contextType = p.contextType;
+					conv[i].contextValue = p.contextValue;
+					conv[i].context2Type = p.context2Type;
+					conv[i].context2Value = p.context2Value;
+					conv[i].duck = p.duck;
+					conv[i].surfaceFlags = p.surfaceFlags;
+					conv[i].sequence = p.sequence;
+					std::memcpy(&conv[i].volMin, p.body, sizeof(p.body));
+					conv[i].stereoSpreadMaxAngle = p.stereoSpreadMaxAngle;
+					conv[i].masterPriority = p.masterPriority;
+					conv[i].masterPercentage = p.masterPercentage;
+					conv[i].masterSlavePercentage = p.masterSlavePercentage;
+					conv[i].masterThreshold = p.masterThreshold;
+				}
+			}
+			register_converted_164(raw_head, conv);
+			list.head = conv;
+		}
+		else if (raw_head)
+		{
+			list.head = static_cast<SndAlias*>(find_converted_164(raw_head));
+		}
 	}
 
 	void sound_globals::read(zone_reader& reader, SndGlobals* asset)
@@ -293,7 +438,14 @@ namespace zonetool::iw8
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->bank.name);
-		walk_bank(read_walk{reader}, asset->bank);
+		if (is_loading_164())
+		{
+			read_bank_164(reader, asset->bank);
+		}
+		else
+		{
+			walk_bank(read_walk{reader}, asset->bank);
+		}
 		reader.pop_stream();
 	}
 
@@ -377,7 +529,14 @@ namespace zonetool::iw8
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->bank.name);
-		walk_bank(read_walk{reader}, asset->bank);
+		if (is_loading_164())
+		{
+			read_bank_164(reader, asset->bank);
+		}
+		else
+		{
+			walk_bank(read_walk{reader}, asset->bank);
+		}
 		reader.pop_stream();
 	}
 
@@ -462,7 +621,29 @@ namespace zonetool::iw8
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->name);
 
-		if (const auto sounds = reader.read_single(asset->sounds, 7))
+		if (is_loading_164())
+		{
+			auto* raw_sounds = reinterpret_cast<WeaponSFXPackageSounds_164*>(asset->sounds);
+			if (reader.read_single(raw_sounds, 7))
+			{
+				reader.read_string(raw_sounds->name);
+				for (auto& sound : raw_sounds->sounds)
+				{
+					reader.read_string(sound.name);
+				}
+
+				auto* conv = reader.allocate<WeaponSFXPackageSounds>();
+				conv->name = raw_sounds->name;
+				std::memcpy(conv->sounds, raw_sounds->sounds, sizeof(conv->sounds));
+				register_converted_164(raw_sounds, conv);
+				asset->sounds = conv;
+			}
+			else if (raw_sounds)
+			{
+				asset->sounds = static_cast<WeaponSFXPackageSounds*>(find_converted_164(raw_sounds));
+			}
+		}
+		else if (const auto sounds = reader.read_single(asset->sounds, 7))
 		{
 			reader.read_string(sounds->name);
 			for (auto& sound : sounds->sounds)

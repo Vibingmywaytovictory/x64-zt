@@ -367,6 +367,24 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void physics_fx_shape::read_164(zone_reader& reader, PhysicsFXShape_164* raw, PhysicsFXShape* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->name);
+		reader.read_array(raw->havokData, 15, raw->havokDataSize);
+		reader.read_string(raw->soundAlias);
+		reader.pop_stream();
+
+		asset->name = raw->name;
+		asset->havokDataSize = raw->havokDataSize;
+		asset->havokData = raw->havokData;
+		asset->soundAlias = raw->soundAlias;
+		asset->soundMinImpulse = raw->soundMinImpulse;
+		asset->soundMaxImpulse = raw->soundMaxImpulse;
+		asset->soundMinImpulseVolume = raw->soundMinImpulseVolume;
+		asset->soundMaxImpulseVolume = raw->soundMaxImpulseVolume;
+	}
+
 	void physics_fx_shape::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;

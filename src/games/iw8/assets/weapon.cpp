@@ -293,6 +293,182 @@ namespace zonetool::iw8
 			}
 		}
 
+		void read_weapon_def_164(zone_reader& reader, WeaponDef_164* def, const WeaponCompleteDef_164* complete)
+		{
+			reader.read_string(def->szOverlayName);
+			reader.read_stream(def->extraData08, 3, 0x10, 1);
+
+			for (auto& model : def->models)
+			{
+				reader.read_asset(ASSET_TYPE_XMODEL, model);
+			}
+
+			reader.read_asset(ASSET_TYPE_ANIM_PACKAGE, def->szXAnims);
+			reader.read_asset(ASSET_TYPE_ANIM_PACKAGE, def->szXAnimsRightHanded);
+			reader.read_asset(ASSET_TYPE_ANIM_PACKAGE, def->szXAnimsLeftHanded);
+			reader.read_asset(ASSET_TYPE_XANIMPARTS, def->turretRaiseAnim);
+			reader.read_asset(ASSET_TYPE_XANIMPARTS, def->turretIdleAnim);
+			reader.read_asset(ASSET_TYPE_XANIMPARTS, def->turretFireAnim);
+			for (auto& anim : def->extraTurretAnims)
+			{
+				reader.read_asset(ASSET_TYPE_XANIMPARTS, anim);
+			}
+			reader.read_string(def->szModeName);
+			reader.read_script_string_array(def->notetrackRumbleMapKeys, 16);
+			reader.read_script_string_array(def->notetrackRumbleMapValues, 16);
+			reader.read_script_string_array(def->notetrackFXMapKeys, 16);
+
+			if (const auto effects = reader.read_array(def->notetrackFXMapValues, 7, 16))
+			{
+				for (auto i = 0; i < 16; i++)
+				{
+					read_vfx(reader, effects[i]);
+				}
+			}
+			reader.read_script_string_array(def->notetrackFXMapTagValues, 16);
+
+			if (const auto effects = reader.read_array(def->extraNotetrackFXValues, 7, 16))
+			{
+				for (auto i = 0; i < 16; i++)
+				{
+					read_vfx(reader, effects[i]);
+				}
+			}
+			reader.read_script_string_array(def->extraNotetrackFXTags, 16);
+
+			reader.read_asset(ASSET_TYPE_VFX_PACKAGE, def->vfxPackage);
+			reader.read_asset(ASSET_TYPE_SFX_PACKAGE, def->sfxPackage);
+			reader.read_asset(ASSET_TYPE_MATERIAL, def->reticleCenter);
+			reader.read_asset(ASSET_TYPE_MATERIAL, def->reticleSide);
+			reader.read_asset(ASSET_TYPE_MATERIAL, def->reticleOnePiece);
+			reader.read_asset(ASSET_TYPE_XMODEL, def->worldClipModel);
+			reader.read_asset(ASSET_TYPE_XMODEL, def->rocketModel);
+			reader.read_asset(ASSET_TYPE_IMAGE, def->hudIcon);
+			reader.read_asset(ASSET_TYPE_IMAGE, def->pickupIcon);
+			reader.read_asset(ASSET_TYPE_IMAGE, def->dangerIconImg);
+			reader.read_asset(ASSET_TYPE_IMAGE, def->throwBackIconImg);
+			reader.read_asset(ASSET_TYPE_MATERIAL, def->dangerIconMat);
+			reader.read_asset(ASSET_TYPE_MATERIAL, def->throwBackIconMat);
+			reader.read_string(def->szAmmoName);
+			reader.read_string(def->szSharedAmmoCapName);
+			read_overlay(reader, def->overlay);
+			reader.read_asset(ASSET_TYPE_RUMBLE_GRAPH, def->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph);
+			reader.read_asset(ASSET_TYPE_RUMBLE_GRAPH, def->swaySettings.adv.gunGoalViewSpeedToOffset_graph);
+			reader.read_asset(ASSET_TYPE_XMODEL, def->projectileModel);
+			read_vfx(reader, def->projExplosionEffect);
+			read_vfx(reader, def->projDudEffect);
+			read_vfx(reader, def->projTimeoutEffect);
+			reader.read_array(def->parallelBounce, 3, 64);
+			reader.read_array(def->perpendicularBounce, 3, 64);
+			read_vfx(reader, def->vmProjBodyEffect);
+			read_vfx(reader, def->projBodyEffect);
+			read_vfx(reader, def->projTrailEffect);
+			read_vfx(reader, def->projBeaconEffect);
+			read_vfx(reader, def->projIgnitionEffect);
+
+			if (const auto patterns = reader.read_array(def->weaponOffsetPatterns, 3, def->numWeaponOffsetPatterns))
+			{
+				for (auto i = 0; i < def->numWeaponOffsetPatterns; i++)
+				{
+					read_offset_pattern(reader, patterns[i]);
+				}
+			}
+			if (const auto patterns = reader.read_array(def->weaponOffsetPatternsKickOrSnapDecay, 7, def->numWeaponOffsetPatternsKickOrSnapDecay))
+			{
+				for (auto i = 0; i < def->numWeaponOffsetPatternsKickOrSnapDecay; i++)
+				{
+					if (const auto pattern = reader.read_single(patterns[i], 3))
+					{
+						read_offset_pattern(reader, *pattern);
+					}
+				}
+			}
+
+			for (auto i = 0; i < 2; i++)
+			{
+				reader.read_string(def->accuracyGraphName[i]);
+				reader.read_array(def->originalAccuracyGraphKnots[i], 3, complete->accuracyGraphKnotCount[i]);
+			}
+
+			reader.read_string(def->szUseHintString);
+			reader.read_string(def->dropHintString);
+			reader.read_string(def->szScript);
+			reader.read_array(def->locationDamageMultipliers, 3, 22);
+			reader.read_array(def->extraLocationDamageMultipliers, 3, 22);
+			reader.read_array(def->hitLocPriorityMap, 0, 22);
+			reader.read_array(def->extraHitLocPriorityMap, 0, 22);
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->fireRumble);
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->meleeImpactRumble);
+			reader.read_asset(ASSET_TYPE_TRIGGER_EFFECT, def->triggerEffectA);
+			reader.read_asset(ASSET_TYPE_TRIGGER_EFFECT, def->triggerEffectB);
+			reader.read_asset(ASSET_TYPE_TRACER, def->tracerType);
+			reader.read_asset(ASSET_TYPE_TRACER, def->overchargeTracerType);
+			reader.read_asset(ASSET_TYPE_LASER, def->laserTypeViewModel);
+			reader.read_asset(ASSET_TYPE_LASER, def->laserTypeViewModelAlt);
+			reader.read_asset(ASSET_TYPE_LASER, def->laserTypeFriendly);
+			reader.read_asset(ASSET_TYPE_LASER, def->laserTypeEnemy);
+			read_sound(reader, def->turretOverheatSound);
+			read_vfx(reader, def->turretOverheatEffect);
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->turretBarrelSpinRumble);
+			read_sound(reader, def->turretBarrelSpinMaxSnd);
+			for (auto& sound : def->turretBarrelSpinUpSnd)
+			{
+				read_sound(reader, sound);
+			}
+			for (auto& sound : def->turretBarrelSpinDownSnd)
+			{
+				read_sound(reader, sound);
+			}
+			read_sound(reader, def->missileConeSoundAlias);
+			read_sound(reader, def->missileConeSoundAliasAtBase);
+			for (auto& gesture : def->shieldGestures)
+			{
+				reader.read_asset(ASSET_TYPE_GESTURE, gesture);
+			}
+			read_vfx(reader, def->shieldMeleeFx);
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->shieldHitRumble);
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->shieldMissRumble);
+			reader.read_asset(ASSET_TYPE_XMODEL, def->detonatorWorldModel);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gestureAnimation);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gesturePullback);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gesturePullbackAlt);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gestureThrow);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gestureThrowAlt);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gestureDetonate);
+			reader.read_asset(ASSET_TYPE_GESTURE, def->gestureDetonateAlt);
+			read_vfx(reader, def->cameraFireEffect);
+			read_vfx(reader, def->chargeMeterEffect);
+			for (auto& sound : def->chargeSounds)
+			{
+				read_sound(reader, sound);
+			}
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->chargeRumble);
+			reader.read_script_string(def->stowTag);
+			reader.read_asset(ASSET_TYPE_XMODEL, def->stowOffsetModel);
+			reader.read_script_string(def->stowOffsetAttachTag);
+			read_vfx(reader, def->deployEffect);
+			read_overrides(reader, def->animOverrides, def->numAnimOverrides, ASSET_TYPE_ANIM_PACKAGE);
+			for (auto& carry : def->carryAnimOverrides)
+			{
+				reader.read_asset(ASSET_TYPE_ANIM_PACKAGE, carry.animPackage);
+				reader.read_asset(ASSET_TYPE_ANIM_PACKAGE, carry.animPackageAlt);
+			}
+			read_overrides(reader, def->sfxOverrides, def->numSfxOverrides, ASSET_TYPE_SFX_PACKAGE);
+			read_overrides(reader, def->vfxOverrides, def->numVfxOverrides, ASSET_TYPE_VFX_PACKAGE);
+			reader.read_asset(ASSET_TYPE_RUMBLE, def->mountRumble);
+			read_pattern_scales(reader, def->mountWeaponOffsetPatternScaleInfo);
+			read_pattern_scales(reader, def->crouchedWeaponOffsetPatternScaleInfo);
+			read_pattern_scales(reader, def->proneWeaponOffsetPatternScaleInfo);
+			read_ballistic_info(reader, def->ballisticInfo);
+			read_ballistic_info(reader, def->extraBallisticInfo);
+			for (auto& notify : def->notifyTypes)
+			{
+				reader.read_single(notify, 3);
+			}
+			reader.read_string(def->extraString1730);
+			reader.read_asset(ASSET_TYPE_WEAPON_TRIGGER, def->weaponTrigger);
+		}
+
 		void read_notetrack_entries(zone_reader& reader, WeaponCompleteDef* asset)
 		{
 			if (const auto entries = reader.read_array(asset->notetrackOverrides, 7, asset->numNotetrackOverrides))
@@ -1202,6 +1378,102 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void weapon::read_164(zone_reader& reader, WeaponCompleteDef_164* raw, WeaponCompleteDef* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->szInternalName);
+
+		if (const auto def = reader.read_single(raw->weapDef, 7))
+		{
+			read_weapon_def_164(reader, def, raw);
+		}
+
+		reader.push_stream(XFILE_BLOCK_RUNTIME);
+		reader.read_single(raw->runtime10, 3);
+		reader.pop_stream();
+
+		reader.read_string(raw->szDisplayName);
+		reader.read_string(raw->szAltWeaponName);
+		reader.read_script_string_array(raw->hideTags, 32);
+
+		for (auto& list : raw->attachments)
+		{
+			reader.read_asset_array(ASSET_TYPE_ATTACHMENT, list.attachments, list.attachmentCount);
+		}
+
+		reader.read_script_string_array(raw->notetrackSoundMapKeys, raw->numNotetrackSoundMappings);
+		reader.read_script_string_array(raw->notetrackSoundMapValues, raw->numNotetrackSoundMappings);
+
+		if (const auto entries = reader.read_array(raw->notetrackOverrides, 7, raw->numNotetrackOverrides))
+		{
+			for (auto i = 0u; i < raw->numNotetrackOverrides; i++)
+			{
+				reader.read_script_string(entries[i].attachment);
+				reader.read_script_string_array(entries[i].notetrackSoundMapKeys, entries[i].numSoundMappings);
+				reader.read_script_string_array(entries[i].notetrackSoundMapValues, entries[i].numSoundMappings);
+			}
+		}
+
+		if (const auto entries = reader.read_array(raw->notetrackSuitEntries, 7, raw->numNotetrackSuitEntries))
+		{
+			for (auto i = 0u; i < raw->numNotetrackSuitEntries; i++)
+			{
+				reader.read_script_string_array(entries[i].notetrackSoundMapKeys, entries[i].numSoundMappings);
+				reader.read_script_string_array(entries[i].notetrackSoundMapValues, entries[i].numSoundMappings);
+			}
+		}
+
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->killIconMat);
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->dpadIconMat);
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->dpadIconInactiveMat);
+		reader.read_asset(ASSET_TYPE_IMAGE, raw->killIconImg);
+		reader.read_asset(ASSET_TYPE_IMAGE, raw->dpadIconImg);
+		reader.read_asset(ASSET_TYPE_IMAGE, raw->dpadIconInactiveImg);
+
+		for (auto i = 0; i < 2; i++)
+		{
+			reader.read_array(raw->accuracyGraphKnots[i], 3, raw->accuracyGraphKnotCount[i]);
+		}
+
+		reader.read_string(raw->szAdsrName);
+		reader.read_string(raw->szWeapClassName);
+		reader.read_string(raw->szXAnimName);
+		reader.read_string(raw->szLUICrosshairWidget);
+		reader.read_string(raw->extraString288);
+		reader.pop_stream();
+
+		asset->szInternalName = raw->szInternalName;
+		asset->szDisplayName = raw->szDisplayName;
+		asset->szLootTable = raw->szAltWeaponName;
+		asset->hideTags = raw->hideTags;
+		for (std::size_t i = 0; i < std::size(asset->attachments); i++)
+		{
+			asset->attachments[i] = raw->attachments[i];
+		}
+		asset->numNotetrackSoundMappings = raw->numNotetrackSoundMappings;
+		asset->notetrackSoundMapKeys = raw->notetrackSoundMapKeys;
+		asset->notetrackSoundMapValues = raw->notetrackSoundMapValues;
+		asset->numNotetrackOverrides = raw->numNotetrackOverrides;
+		asset->notetrackOverrides = raw->notetrackOverrides;
+		asset->numNotetrackSuitEntries = raw->numNotetrackSuitEntries;
+		asset->notetrackSuitEntries = raw->notetrackSuitEntries;
+		asset->killIconMat = raw->killIconMat;
+		asset->dpadIconMat = raw->dpadIconMat;
+		asset->dpadIconInactiveMat = raw->dpadIconInactiveMat;
+		asset->killIconImg = raw->killIconImg;
+		asset->dpadIconImg = raw->dpadIconImg;
+		asset->dpadIconInactiveImg = raw->dpadIconInactiveImg;
+		asset->accuracyGraphKnotCount[0] = raw->accuracyGraphKnotCount[0];
+		asset->accuracyGraphKnotCount[1] = raw->accuracyGraphKnotCount[1];
+		asset->accuracyGraphKnots[0] = raw->accuracyGraphKnots[0];
+		asset->accuracyGraphKnots[1] = raw->accuracyGraphKnots[1];
+		asset->szAltModeInactiveName = raw->szAdsrName;
+		asset->dynamicIconAnimationName = raw->szWeapClassName;
+		asset->szLUIWeaponInfoWidgetName = raw->szXAnimName;
+		asset->szLUIWeaponInfoWidgetTag = raw->szLUICrosshairWidget;
+		asset->szLUICrosshairWidget = raw->extraString288;
+	}
+
 	void weapon::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;
@@ -1685,6 +1957,225 @@ namespace zonetool::iw8
 		reader.read_single(asset->dlcOverrides, 3);
 		reader.read_single(asset->dlcScalars, 3);
 		reader.pop_stream();
+	}
+
+	void weapon_attachment::read_164(zone_reader& reader, WeaponAttachment_164* raw, WeaponAttachment* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->szInternalName);
+		reader.read_string(raw->szDisplayName);
+		reader.read_script_string(raw->internalName);
+		reader.read_script_string(raw->overrideCategoryName);
+
+		reader.push_stream(XFILE_BLOCK_RUNTIME);
+		reader.read_single(raw->runtime38, 3);
+		reader.pop_stream();
+
+		reader.read_asset(ASSET_TYPE_XMODEL, raw->fallbackWorldModel);
+		reader.read_asset(ASSET_TYPE_XMODEL, raw->fallbackViewModel);
+		reader.read_asset_array(ASSET_TYPE_XMODEL, raw->worldModelVariations, raw->numModelVariations);
+		reader.read_asset_array(ASSET_TYPE_XMODEL, raw->viewModelVariations, raw->numModelVariations);
+		reader.read_script_string(raw->attachPoint);
+		reader.read_script_string_array(raw->hideTags, raw->numHideTags);
+		reader.read_script_string_array(raw->hideTagsNonViewModel, raw->numHideTagsNonViewModel);
+		reader.read_script_string_array(raw->showTags, raw->numShowTags);
+		reader.read_asset_array(ASSET_TYPE_RETICLE, raw->reticles, raw->numReticles);
+		reader.read_asset_array(ASSET_TYPE_RETICLE, raw->altReticles, raw->numAltReticles);
+
+		reader.read_stream(raw->podA8, 3, 8, 1);
+		if (const auto ammo_type = reader.read_single(raw->ammotype, 7))
+		{
+			reader.read_string(ammo_type->szAmmoName);
+		}
+		reader.read_stream(raw->podB8, 3, 4, 1);
+		read_vfx(reader, raw->fxC0);
+		reader.read_string(raw->dynamicAttachmentAnimateSeq);
+		reader.read_string(raw->dynamicAttachmentIcon);
+		if (const auto tracer = reader.read_single(raw->tracer, 7))
+		{
+			reader.read_asset(ASSET_TYPE_TRACER, tracer->tracerType);
+		}
+		reader.read_stream(raw->podF0, 3, 0x0C, 1);
+		reader.read_stream(raw->podF8, 3, 0x88, 1);
+		reader.read_stream(raw->pod100, 0, 1, 1);
+		reader.read_stream(raw->pod108, 3, 0x10, 1);
+		reader.read_stream(raw->pod110, 0, 3, 1);
+		if (const auto general = reader.read_single(raw->general, 7))
+		{
+			reader.read_asset(ASSET_TYPE_MATERIAL, general->reticleCenter);
+			reader.read_asset(ASSET_TYPE_MATERIAL, general->reticleSide);
+			reader.read_asset(ASSET_TYPE_MATERIAL, general->reticleOnePiece);
+			reader.read_string(general->szLUICrosshairWidget);
+		}
+		for (auto* laser_ptr : {&raw->laser, &raw->extraLaser120})
+		{
+			if (const auto laser = reader.read_single(*laser_ptr, 7))
+			{
+				reader.read_asset(ASSET_TYPE_LASER, laser->laserTypeViewModel);
+				reader.read_asset(ASSET_TYPE_LASER, laser->laserTypeViewModelAlt);
+				reader.read_asset(ASSET_TYPE_LASER, laser->laserTypeFriendly);
+				reader.read_asset(ASSET_TYPE_LASER, laser->laserTypeEnemy);
+			}
+		}
+		reader.read_stream(raw->pod128, 3, 0x34, 1);
+		reader.read_stream(raw->pod138, 3, 0x20, 1);
+		reader.read_stream(raw->pod140, 3, 0x20, 1);
+		reader.read_stream(raw->pod148, 3, 0x24, 1);
+		reader.read_stream(raw->pod150, 3, 0x88, 1);
+		reader.read_stream(raw->pod158, 3, 0x0C, 1);
+		reader.read_stream(raw->pod160, 3, 0xB4, 1);
+		reader.read_stream(raw->pod168, 3, 0xD8, 1);
+		reader.read_stream(raw->pod170, 3, 0xD8, 1);
+		reader.read_stream(raw->pod178, 3, 0x1C, 1);
+		reader.read_stream(raw->pod180, 3, 0x1C, 1);
+		reader.read_stream(raw->pod188, 0, 1, 1);
+		reader.read_stream(raw->pod190, 3, 0x18, 1);
+		reader.read_stream(raw->pod198, 3, 0x18, 1);
+		if (const auto scales = reader.read_single(raw->adsStanceScales, 7))
+		{
+			read_pattern_scales(reader, scales->crouchedWeaponOffsetPatternScales);
+			read_pattern_scales(reader, scales->proneWeaponOffsetPatternScales);
+		}
+		reader.read_stream(raw->pod1A8, 3, 0x5C, 1);
+		reader.read_stream(raw->pod1B0, 3, 0x18, 1);
+		reader.read_stream(raw->pod1B8, 3, 0x184, 1);
+		reader.read_stream(raw->pod1C0, 3, 0x20, 1);
+		reader.read_stream(raw->pod1C8, 3, 0x28, 1);
+		reader.read_stream(raw->pod1D0, 3, 0x28, 1);
+		reader.read_stream(raw->pod1D8, 3, 0x170, 1);
+		if (const auto overlay = reader.read_single(raw->adsOverlay, 7))
+		{
+			read_overlay(reader, overlay->overlay);
+			reader.read_asset(ASSET_TYPE_ATTACHMENT, overlay->hybridScopeAttachment);
+		}
+		reader.read_stream(raw->pod1E8, 3, 0x80, 1);
+		if (const auto ui = reader.read_single(raw->ui, 7))
+		{
+			reader.read_asset(ASSET_TYPE_IMAGE, ui->hudIcon);
+			reader.read_asset(ASSET_TYPE_IMAGE, ui->pickupIcon);
+			reader.read_asset(ASSET_TYPE_IMAGE, ui->dangerIconImg);
+			reader.read_asset(ASSET_TYPE_IMAGE, ui->throwBackIconImg);
+			reader.read_asset(ASSET_TYPE_MATERIAL, ui->dangerIconMat);
+			reader.read_asset(ASSET_TYPE_MATERIAL, ui->throwBackIconMat);
+			reader.read_asset(ASSET_TYPE_IMAGE, ui->dpadIconImg);
+			reader.read_asset(ASSET_TYPE_IMAGE, ui->dpadIconInactiveImg);
+			reader.read_asset(ASSET_TYPE_MATERIAL, ui->dpadIconMat);
+			reader.read_asset(ASSET_TYPE_MATERIAL, ui->dpadIconInactiveMat);
+		}
+		if (const auto rumbles = reader.read_single(raw->rumbles, 7))
+		{
+			reader.read_asset(ASSET_TYPE_RUMBLE, rumbles->fireRumble);
+			reader.read_asset(ASSET_TYPE_RUMBLE, rumbles->meleeImpactRumble);
+		}
+		if (const auto projectile = reader.read_single(raw->projectile, 7))
+		{
+			reader.read_asset(ASSET_TYPE_XMODEL, projectile->projectileModel);
+			read_vfx(reader, projectile->projExplosionEffect);
+			read_sound(reader, projectile->projExplosionSound);
+			read_vfx(reader, projectile->projDudEffect);
+			read_vfx(reader, projectile->projTimeoutEffect);
+			read_sound(reader, projectile->projDudSound);
+			read_sound(reader, projectile->projTimeoutSound);
+			read_vfx(reader, projectile->vmProjBodyEffect);
+			read_vfx(reader, projectile->projBodyEffect);
+			read_vfx(reader, projectile->projTrailEffect);
+			read_vfx(reader, projectile->projBeaconEffect);
+			read_vfx(reader, projectile->projIgnitionEffect);
+			read_sound(reader, projectile->projIgnitionSound);
+		}
+		if (const auto charged = reader.read_single(raw->charged, 7))
+		{
+			read_vfx(reader, charged->chargeMeterEffect);
+			for (auto& sound : charged->chargeSounds)
+			{
+				read_sound(reader, sound);
+			}
+			reader.read_asset(ASSET_TYPE_RUMBLE, charged->chargeRumble);
+		}
+		reader.read_stream(raw->pod218, 3, 0x20, 1);
+		reader.read_stream(raw->pod220, 3, 0x14, 1);
+		reader.read_stream(raw->pod228, 3, 0x10, 1);
+		reader.read_stream(raw->pod230, 3, 0x24, 1);
+		reader.read_stream(raw->pod238, 3, 0x24, 1);
+		reader.read_stream(raw->pod240, 3, 0x24, 1);
+		reader.read_stream(raw->pod248, 3, 0x08, 1);
+		reader.read_stream(raw->pod250, 3, 0x04, 1);
+		reader.read_stream(raw->pod258, 3, 0x0C, 1);
+		if (const auto ballistic = reader.read_single(raw->ballisticInfo, 7))
+		{
+			read_ballistic_info(reader, *ballistic);
+		}
+		reader.read_stream(raw->pod268, 3, 0x0C, 1);
+		if (const auto sway = reader.read_single(raw->swaySettings, 7))
+		{
+			reader.read_asset(ASSET_TYPE_RUMBLE_GRAPH, sway->adv.torsoGoalViewSpeedToMaxDeadzone_graph);
+			reader.read_asset(ASSET_TYPE_RUMBLE_GRAPH, sway->adv.gunGoalViewSpeedToOffset_graph);
+		}
+		if (const auto scales = reader.read_single(raw->weaponOffsetPatternScaleInfo, 7))
+		{
+			read_pattern_scales(reader, *scales);
+		}
+		reader.read_stream(raw->pod280, 3, 0x08, 1);
+		reader.read_stream(raw->pod288, 3, 0x10, 1);
+		if (const auto suit = reader.read_single(raw->suitAnimPackage, 7))
+		{
+			reader.read_asset(ASSET_TYPE_SUITANIMPACKAGE, *suit);
+		}
+		reader.read_stream(raw->pod298, 3, 0x14, 1);
+		reader.read_stream(raw->pod2A0, 3, 0x0C, 1);
+		reader.read_array(raw->locationDamage, 3, 22);
+		reader.read_array(raw->extraLocationDamage, 3, 22);
+		reader.read_string(raw->szAltModeName);
+		reader.read_string(raw->szAltModeInactiveName);
+		reader.read_string(raw->szLUIWeaponInfoWidgetName);
+		reader.read_string(raw->szLUIWeaponInfoWidgetTag);
+		reader.read_asset(ASSET_TYPE_IMAGE, raw->altModeIcon);
+		reader.read_stream(raw->pod440, 3, 0x28, 1);
+		reader.read_stream(raw->pod448, 3, 0x20, 1);
+		if (const auto trig = reader.read_single(raw->weaponTrigger, 7))
+		{
+			reader.read_asset(ASSET_TYPE_WEAPON_TRIGGER, *trig);
+		}
+		reader.pop_stream();
+
+		asset->szInternalName = raw->szInternalName;
+		asset->szDisplayName = raw->szDisplayName;
+		asset->internalName = raw->internalName;
+		asset->overrideCategoryName = raw->overrideCategoryName;
+		asset->fallbackWorldModel = raw->fallbackWorldModel;
+		asset->fallbackViewModel = raw->fallbackViewModel;
+		asset->numModelVariations = raw->numModelVariations;
+		asset->worldModelVariations = raw->worldModelVariations;
+		asset->viewModelVariations = raw->viewModelVariations;
+		asset->attachPoint = raw->attachPoint;
+		asset->numHideTags = raw->numHideTags;
+		asset->hideTags = raw->hideTags;
+		asset->numHideTagsNonViewModel = raw->numHideTagsNonViewModel;
+		asset->hideTagsNonViewModel = raw->hideTagsNonViewModel;
+		asset->numShowTags = raw->numShowTags;
+		asset->showTags = raw->showTags;
+		asset->numReticles = raw->numReticles;
+		asset->numAltReticles = raw->numAltReticles;
+		asset->reticles = raw->reticles;
+		asset->altReticles = raw->altReticles;
+		asset->ammotype = raw->ammotype;
+		asset->dynamicAttachmentAnimateSeq = raw->dynamicAttachmentAnimateSeq;
+		asset->dynamicAttachmentIcon = raw->dynamicAttachmentIcon;
+		asset->tracer = raw->tracer;
+		asset->laser = raw->laser;
+		asset->adsStanceScales = raw->adsStanceScales;
+		asset->adsOverlay = raw->adsOverlay;
+		asset->ui = raw->ui;
+		asset->rumbles = raw->rumbles;
+		asset->ballisticInfo = raw->ballisticInfo;
+		asset->swaySettings = raw->swaySettings;
+		asset->weaponOffsetPatternScaleInfo = raw->weaponOffsetPatternScaleInfo;
+		asset->locationDamage = raw->locationDamage;
+		asset->szAltModeName = raw->szAltModeName;
+		asset->szAltModeInactiveName = raw->szAltModeInactiveName;
+		asset->szLUIWeaponInfoWidgetName = raw->szLUIWeaponInfoWidgetName;
+		asset->szLUIWeaponInfoWidgetTag = raw->szLUIWeaponInfoWidgetTag;
+		asset->altModeIcon = raw->altModeIcon;
 	}
 
 	void weapon_attachment::write(zone_base* zone, zone_buffer* buf)

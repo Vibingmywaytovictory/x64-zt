@@ -477,6 +477,103 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void gfx_world::read_164(zone_reader& reader, GfxWorld_164* raw, GfxWorld* asset)
+	{
+		std::memcpy(asset, raw->headerBeforeSurfaces, sizeof(raw->headerBeforeSurfaces));
+		asset->smodels = raw->smodels;
+		std::memcpy(&asset->draw, raw->middleBlock, sizeof(raw->middleBlock));
+		asset->precomputedSkyIllumination = raw->precomputedSkyIllumination.base;
+		std::memcpy(reinterpret_cast<char*>(&asset->precomputedSkyIllumination) + sizeof(GfxPrecomputedSkyIllumination),
+			raw->tailBlock, sizeof(raw->tailBlock));
+
+		auto walk = read_walk{reader};
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(asset->name);
+		walk.string(asset->baseName);
+		walk_dpvs_planes(walk, asset->dpvsPlanes);
+		walk.array(asset->cellTransientInfos, asset->dpvsPlanes.cellCount, 1);
+		walk_cells(walk, *asset);
+
+		auto& rs = raw->surfaces;
+		if (const auto surfs = reader.read_array(rs.surfaces, 7, rs.count))
+		{
+			for (auto i = 0u; i < rs.count; i++)
+			{
+				reader.read_asset(ASSET_TYPE_MATERIAL, surfs[i].material);
+			}
+		}
+		reader.read_array(rs.extraShort40, 1, rs.count);
+		reader.read_array(rs.surfaceBounds, 3, rs.count);
+		reader.read_array(rs.extraInt50, 3, rs.count);
+		reader.read_array(rs.extraInt58, 3, rs.extraCount28);
+		reader.read_array(rs.extraInt60, 3, asset->modelCount > 0 ? asset->modelCount - 1 : 0);
+		reader.read_array(rs.extraInt68, 3, rs.extraCount30);
+		reader.read_array(rs.extraInt70, 3, rs.extraCount2C);
+		reader.read_array(rs.surfaceMaterials, 7, rs.count);
+		reader.read_array(rs.surfData, 63, rs.surfDataCount);
+
+		asset->surfaces.count = rs.count;
+		asset->surfaces.surfDataCount = rs.surfDataCount;
+		asset->surfaces.litOpaqueSurfsBegin = rs.litOpaqueSurfsBegin;
+		asset->surfaces.litOpaqueSurfsEnd = rs.litOpaqueSurfsEnd;
+		asset->surfaces.litDecalSurfsBegin = rs.litDecalSurfsBegin;
+		asset->surfaces.litDecalSurfsEnd = rs.litDecalSurfsEnd;
+		asset->surfaces.litTransSurfsBegin = rs.litTransSurfsBegin;
+		asset->surfaces.litTransSurfsEnd = rs.litTransSurfsEnd;
+		asset->surfaces.emissiveSurfsBegin = rs.emissiveSurfsBegin;
+		asset->surfaces.emissiveSurfsEnd = rs.emissiveSurfsEnd;
+		asset->surfaces.surfaces = rs.surfaces;
+		if (rs.surfaceBounds && rs.count)
+		{
+			auto* conv_bounds = reader.allocate<GfxSurfaceBounds>(rs.count);
+			for (auto i = 0u; i < rs.count; i++)
+			{
+				conv_bounds[i].bounds = rs.surfaceBounds[i];
+			}
+			asset->surfaces.surfaceBounds = conv_bounds;
+		}
+		asset->surfaces.surfaceMaterials = rs.surfaceMaterials;
+		asset->surfaces.surfData = rs.surfData;
+		asset->surfaces.surfDataBuffer = rs.surfDataBuffer;
+
+		walk_static_models(walk, asset->smodels);
+		reader.read_asset(ASSET_TYPE_IMAGE, raw->extra688.image);
+		walk_draw(walk, asset->draw);
+		walk_dynamic_lightset(walk, asset->dynamicLightset);
+		walk_voxel_trees(walk, *asset);
+
+		auto& self_vis = asset->mayhemSelfVis;
+		walk.array(self_vis.selfVis, self_vis.selfVisBufferSize, 0);
+		walk_frustum_lights(walk, asset->frustumLights);
+
+		walk.push_stream(XFILE_BLOCK_RUNTIME);
+		walk.array(asset->primaryLights, asset->primaryLightCount, 7);
+		walk.pop_stream();
+
+		walk_light_view_frustums(walk, *asset);
+		walk_heightfields(walk, *asset);
+		walk.array(asset->models, asset->modelCount, 3);
+		walk_sky_illumination(walk, asset->precomputedSkyIllumination);
+		walk.array(asset->lmapLookup, asset->lmapLookupCount, 3);
+		walk.array(asset->gfxMapEntLookup, asset->gfxMapEntLookupCount, 3);
+		walk.asset(ASSET_TYPE_MATERIAL, asset->sun.spriteMaterial);
+		walk.asset(ASSET_TYPE_MATERIAL, asset->sun.flareMaterial);
+		walk.asset(ASSET_TYPE_IMAGE, asset->outdoorImage);
+		walk.asset(ASSET_TYPE_MATERIAL, asset->dustMaterial);
+		walk_runtime_bits(walk, *asset);
+		walk_shadow_geometry(walk, *asset);
+		walk_light_aabb(walk, asset->lightAABB);
+		walk_dpvs_static(walk, asset->dpvs);
+		walk_dpvs_dynamic(walk, asset->dpvsDyn, asset->dpvsPlanes.cellCount);
+		walk.array(asset->umbraGates, asset->numUmbraGates, 3);
+		walk.array(asset->umbraTomeData, asset->umbraTomeSize, 15);
+		walk_mdao_volumes(walk, *asset);
+		walk_stream_tree(walk, asset->streamTree);
+		walk_stream_tree_grid(walk, asset->materialStreamTreeGrid);
+		walk_stream_tree_grid(walk, asset->xmodelStreamTreeGrid);
+		reader.pop_stream();
+	}
+
 	void gfx_world::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;

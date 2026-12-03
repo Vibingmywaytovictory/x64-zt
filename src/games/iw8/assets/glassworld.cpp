@@ -31,7 +31,31 @@ namespace zonetool::iw8
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->name);
-		walk_glass_world(read_walk{reader}, *asset);
+		if (is_loading_164())
+		{
+			if (const auto data = reader.read_single(asset->g_glassData, 7))
+			{
+				reader.push_stream(XFILE_BLOCK_RUNTIME);
+				reader.read_array(data->glassPieces, 3, data->pieceCount);
+				reader.pop_stream();
+
+				if (const auto names = reader.read_array(data->glassNames, 7, data->glassNameCount))
+				{
+					for (auto i = 0u; i < data->glassNameCount; i++)
+					{
+						reader.read_string(names[i].nameStr);
+						reader.read_script_string(names[i].name);
+						reader.read_array(names[i].pieceIndices, 1, names[i].pieceCount);
+					}
+				}
+
+				walk_spatial_tree(read_walk{reader}, data->spatialTree);
+			}
+		}
+		else
+		{
+			walk_glass_world(read_walk{reader}, *asset);
+		}
 		reader.pop_stream();
 	}
 

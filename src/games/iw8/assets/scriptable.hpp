@@ -21,7 +21,9 @@ namespace zonetool::iw8
 		bool referenced() override { return name_.starts_with(","); }
 		std::string name() override;
 		std::int32_t type() override;
+		using struct_164 = ScriptableDef_164;
 		static void read(zone_reader& reader, ScriptableDef* asset);
+		static void read_164(zone_reader& reader, ScriptableDef_164* raw, ScriptableDef* asset);
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
 		static void dump(ScriptableDef* asset);

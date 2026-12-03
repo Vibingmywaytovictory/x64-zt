@@ -103,7 +103,105 @@ namespace zonetool::iw8
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->name);
-		walk_st_terrain(read_walk{reader}, *asset);
+		if (is_loading_164())
+		{
+			auto walk = read_walk{reader};
+			auto* raw_surfs = reinterpret_cast<StDiskTerrainSurface_164*>(asset->surfaces);
+			if (reader.read_array(raw_surfs, 7, asset->surfaceCount))
+			{
+				auto* conv = reader.allocate<StDiskTerrainSurface>(asset->surfaceCount);
+				for (auto i = 0u; i < asset->surfaceCount; i++)
+				{
+					auto& s = raw_surfs[i];
+					auto& d = conv[i];
+					std::memcpy(&d, s.prefixA, sizeof(s.prefixA));
+					d.grid = s.grid.grid;
+					std::memcpy(reinterpret_cast<char*>(&d.grid) + sizeof(StTerrainGrid), s.mid, sizeof(s.mid));
+					std::memcpy(&d.layerMaterialsCount, s.prefixB, sizeof(s.prefixB));
+					walk.array(d.highLODIndices, d.highLODIndexCount, 3);
+					walk_grid(walk, d.grid);
+					walk_asset_array(walk, ASSET_TYPE_STREAM_KEY, s.grid.streamKeys, s.grid.streamKeyCount);
+
+					if (const auto layers = walk.array(d.layerMaterials, d.layerMaterialsCount, 7))
+					{
+						for (auto j = 0u; j < d.layerMaterialsCount; j++)
+						{
+							walk.asset(ASSET_TYPE_MATERIAL, layers[j].material);
+							walk.array(layers[j].materialTextureIdxs, 4, 1);
+						}
+					}
+
+					walk.array(d.displacementScales, d.displacementScalesCount, 3);
+
+					auto* raw_clutter = reinterpret_cast<StTerrainClutterLayer_164*>(d.clutterLayers);
+					if (reader.read_array(raw_clutter, 3, d.clutterLayerCount))
+					{
+						auto* dst_clutter = reader.allocate<StTerrainClutterLayer>(d.clutterLayerCount);
+						for (auto j = 0u; j < d.clutterLayerCount; j++)
+						{
+							std::memcpy(&dst_clutter[j], raw_clutter[j].data, sizeof(raw_clutter[j].data));
+						}
+						d.clutterLayers = dst_clutter;
+					}
+					else
+					{
+						d.clutterLayers = nullptr;
+					}
+
+					auto& cb = s.clutterBlock;
+					reader.read_asset(ASSET_TYPE_STREAM_KEY, cb.streamKey);
+					reader.read_array(cb.tileDataA, 3, cb.tileCount);
+					reader.read_array(cb.tileDataB, 3, cb.tileCount);
+					reader.read_array(cb.bitmask, 3, cb.wordCount);
+
+					reader.read_array(s.layerMaskMapIdxs, 1, s.layerMaskMapIdxsCount);
+					reader.read_asset(ASSET_TYPE_IMAGE, s.heightMap);
+					reader.read_asset(ASSET_TYPE_IMAGE, s.cutoutMap);
+					reader.read_asset(ASSET_TYPE_IMAGE, s.combinedAlbedoMap);
+					reader.read_asset(ASSET_TYPE_IMAGE, s.combinedNogMap);
+					reader.read_asset(ASSET_TYPE_IMAGE, s.extraMap);
+
+					d.clutterSampleBitmask.streamKey = cb.streamKey;
+					d.clutterSampleBitmask.wordCount = cb.wordCount;
+					d.clutterSampleBitmask.bitmask = cb.bitmask;
+					d.clutterTileCount = cb.tileCount;
+					d.clutterTileInstanceCounts = cb.tileDataB;
+					d.layerMaskMapIdxsCount = s.layerMaskMapIdxsCount;
+					d.layerMaskMapIdxs = s.layerMaskMapIdxs;
+					d.heightMap = s.heightMap;
+					d.cutoutMap = s.cutoutMap;
+					d.combinedAlbedoMap = s.combinedAlbedoMap;
+					d.combinedNogMap = s.combinedNogMap;
+					d.combinedMapStreamRadiusInvSq = s.combinedMapStreamRadiusInvSq;
+					d.lightmapIndex = s.lightmapIndex;
+				}
+				register_converted_164(raw_surfs, conv);
+				asset->surfaces = conv;
+			}
+			else if (raw_surfs)
+			{
+				asset->surfaces = static_cast<StDiskTerrainSurface*>(find_converted_164(raw_surfs));
+			}
+
+			walk.array(asset->maps, asset->mapsCount, 3);
+			walk_asset_array(walk, ASSET_TYPE_IMAGE, asset->flattenedImages, asset->flattenedImagesCount);
+			walk.array(asset->clutterSamplePoints.samplePoints, asset->clutterSamplePoints.sampleCount, 3);
+
+			if (const auto lightmaps = walk.array(asset->lightmaps, asset->lightmapCount, 7))
+			{
+				for (auto i = 0u; i < asset->lightmapCount; i++)
+				{
+					for (auto& image : lightmaps[i].images)
+					{
+						walk.asset(ASSET_TYPE_IMAGE, image);
+					}
+				}
+			}
+		}
+		else
+		{
+			walk_st_terrain(read_walk{reader}, *asset);
+		}
 		reader.pop_stream();
 	}
 

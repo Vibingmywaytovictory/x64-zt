@@ -23,6 +23,55 @@ namespace zonetool::iw8
 			reader.read_array(technique->args, 1, argument_count(technique));
 		}
 
+		MaterialTechnique* convert_technique_164(zone_reader& reader, const MaterialTechnique_164& raw)
+		{
+			auto* dst = reader.allocate<MaterialTechnique>();
+			dst->name = raw.name;
+			dst->type = raw.type;
+			dst->flags = raw.flags;
+			dst->pipelineStateInputLayoutCount = raw.pipelineStateInputLayoutCount;
+			std::memcpy(dst->vertexDeclInputLayout, raw.vertexDeclInputLayout, sizeof(raw.vertexDeclInputLayout));
+			dst->pipelineStates = raw.pipelineStates;
+			std::memcpy(dst->__pad1, raw.__pad1, sizeof(raw.__pad1));
+			dst->inputLayout = raw.inputLayout;
+			dst->vertexShader = raw.vertexShader;
+			dst->hullShader = raw.hullShader;
+			dst->domainShader = raw.domainShader;
+			dst->pixelShader = raw.pixelShader;
+			dst->perPrimArgCount = raw.perPrimArgCount;
+			dst->perObjArgCount = raw.perObjArgCount;
+			dst->stableArgCount = raw.stableArgCount;
+			dst->neverArgCount = raw.neverArgCount;
+			dst->perPrimArgSize = raw.perPrimArgSize;
+			dst->perObjArgSize = raw.perObjArgSize;
+			dst->stableArgSize = raw.stableArgSize;
+			dst->colorRtCount = raw.colorRtCount;
+			dst->renderTargetFormatCount = raw.renderTargetFormatCount;
+			dst->renderTargetFormats = raw.renderTargetFormats;
+			dst->customBufferFlags = raw.customBufferFlags;
+			dst->customSamplerFlags = raw.customSamplerFlags;
+			dst->precompiledIndex = raw.precompiledIndex;
+			dst->stageConfig = raw.stageConfig;
+			dst->stateBits = raw.stateBits;
+			dst->args = raw.args;
+			return dst;
+		}
+
+		void read_technique_164(zone_reader& reader, MaterialTechnique_164* technique)
+		{
+			reader.read_string(technique->name);
+			reader.read_array(technique->pipelineStates, 7, technique->pipelineStateInputLayoutCount * technique->renderTargetFormatCount);
+			reader.read_array(technique->inputLayout, 0, 1);
+			reader.read_asset(ASSET_TYPE_VERTEXSHADER, technique->vertexShader);
+			reader.read_asset(ASSET_TYPE_HULLSHADER, technique->hullShader);
+			reader.read_asset(ASSET_TYPE_DOMAINSHADER, technique->domainShader);
+			reader.read_asset(ASSET_TYPE_PIXELSHADER, technique->pixelShader);
+			reader.read_array(technique->renderTargetFormats, 0, technique->renderTargetFormatCount);
+			const auto arg_count = static_cast<std::size_t>(technique->perPrimArgCount) + technique->perObjArgCount +
+				technique->stableArgCount + technique->neverArgCount;
+			reader.read_array(technique->args, 1, arg_count);
+		}
+
 		void read_constant_buffers(zone_reader& reader, Material* asset)
 		{
 			if (const auto buffers = reader.read_array(asset->constantBufferTable, 15, asset->constantBufferCount))
@@ -45,6 +94,38 @@ namespace zonetool::iw8
 				buf->align(15);
 				buf->write(source, size);
 				buf->clear_pointer(&target);
+			}
+		}
+
+		void convert_164_texture_indices(MaterialTextureDef* textures, const unsigned char count, const char* name)
+		{
+			for (auto i = 0; i < count; i++)
+			{
+				auto& index = textures[i].index;
+				if (index >= 148)
+				{
+					index -= 3;
+				}
+				else if (index > 134)
+				{
+					ZONETOOL_WARNING("Material \"%s\" has the 1.64 texture index %d without a 1.20 index", name, index);
+				}
+			}
+		}
+
+		void convert_164_constant_indices(MaterialConstantDef* constants, const unsigned char count, const char* name)
+		{
+			for (auto i = 0; i < count; i++)
+			{
+				auto& index = constants[i].index;
+				if (index >= 91)
+				{
+					index -= 4;
+				}
+				else if (index > 82)
+				{
+					ZONETOOL_WARNING("Material \"%s\" has the 1.64 constant index %d without a 1.20 index", name, index);
+				}
 			}
 		}
 
@@ -214,13 +295,22 @@ namespace zonetool::iw8
 
 		if (const auto textures = reader.read_array(asset->textureTable, 7, asset->textureCount))
 		{
+			if (is_loading_164())
+			{
+				convert_164_texture_indices(textures, asset->textureCount, asset->name);
+			}
+
 			for (auto i = 0; i < asset->textureCount; i++)
 			{
 				reader.read_asset(ASSET_TYPE_IMAGE, textures[i].image);
 			}
 		}
 
-		reader.read_array(asset->constantTable, 15, asset->constantCount);
+		const auto constants = reader.read_array(asset->constantTable, 15, asset->constantCount);
+		if (constants && is_loading_164())
+		{
+			convert_164_constant_indices(constants, asset->constantCount, asset->name);
+		}
 		reader.read_asset(ASSET_TYPE_DECAL_VOLUME_MATERIAL, asset->decalVolumeMaterial);
 		reader.read_array(asset->constantBufferIndex, 0, TECHNIQUE_COUNT);
 		read_constant_buffers(reader, asset);
@@ -245,7 +335,22 @@ namespace zonetool::iw8
 		{
 			for (std::size_t i = 0; i < count; i++)
 			{
-				if (const auto technique = reader.read_single(techniques[i], 7))
+				if (is_loading_164())
+				{
+					auto* raw_tech = reinterpret_cast<MaterialTechnique_164*>(techniques[i]);
+					if (reader.read_single(raw_tech, 7))
+					{
+						read_technique_164(reader, raw_tech);
+						auto* conv = convert_technique_164(reader, *raw_tech);
+						register_converted_164(raw_tech, conv);
+						techniques[i] = conv;
+					}
+					else if (raw_tech)
+					{
+						techniques[i] = static_cast<MaterialTechnique*>(find_converted_164(raw_tech));
+					}
+				}
+				else if (const auto technique = reader.read_single(techniques[i], 7))
 				{
 					read_technique(reader, technique);
 				}

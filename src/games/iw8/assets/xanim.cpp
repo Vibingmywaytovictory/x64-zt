@@ -346,6 +346,79 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void xanim_parts::read_164(zone_reader& reader, XAnimParts_164* raw, XAnimParts* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->name);
+		reader.read_script_string_array(raw->names, raw->boneCount[9]);
+
+		if (const auto notify = reader.read_array(raw->notify, 3, raw->notifyCount))
+		{
+			for (auto i = 0; i < raw->notifyCount; i++)
+			{
+				reader.read_script_string(notify[i].name);
+			}
+		}
+
+		if (const auto extra = reader.read_array(raw->extraNotify, 3, raw->extraNotifyCount))
+		{
+			for (auto i = 0; i < raw->extraNotifyCount; i++)
+			{
+				reader.read_script_string(extra[i].name);
+			}
+		}
+
+		const auto index_size = raw->numframes >= 256 ? sizeof(unsigned short) : sizeof(unsigned char);
+		if (const auto delta_part = reader.read_single(raw->deltaPart, 7))
+		{
+			read_delta_trans(reader, delta_part->trans, index_size);
+			read_delta_quat(reader, delta_part->quat2, index_size);
+			read_delta_quat(reader, delta_part->quat, index_size);
+		}
+
+		reader.read_stream(raw->dataByte, 0, sizeof(char), raw->dataByteCount);
+		reader.read_stream(raw->dataShort, 1, sizeof(short), raw->dataShortCount);
+		reader.read_stream(raw->dataInt, 3, sizeof(int), raw->dataIntCount);
+		reader.read_stream(raw->randomDataShort, 1, sizeof(short), raw->randomDataShortCount);
+		reader.read_stream(raw->randomDataByte, 0, sizeof(char), raw->randomDataByteCount);
+		reader.read_stream(raw->randomDataInt, 3, sizeof(int), raw->randomDataIntCount);
+		reader.read_stream(raw->indices.data, index_size - 1, index_size, raw->indexCount);
+		reader.read_script_string_array(raw->blendShapeWeightNames, raw->blendShapeWeightCount);
+		reader.read_array(raw->blendShapeWeights, 1, raw->blendShapeWeightCount * (raw->numframes + 1));
+		reader.pop_stream();
+
+		asset->name = raw->name;
+		asset->names = raw->names;
+		asset->dataByte = raw->dataByte;
+		asset->dataShort = raw->dataShort;
+		asset->dataInt = raw->dataInt;
+		asset->randomDataShort = raw->randomDataShort;
+		asset->randomDataByte = raw->randomDataByte;
+		asset->randomDataInt = raw->randomDataInt;
+		asset->indices = raw->indices;
+		asset->notify = raw->notify;
+		asset->deltaPart = raw->deltaPart;
+		asset->randomDataShortCount = raw->randomDataShortCount;
+		asset->randomDataByteCount = raw->randomDataByteCount;
+		asset->indexCount = raw->indexCount;
+		asset->framerate = raw->framerate;
+		asset->frequency = raw->frequency;
+		asset->dataByteCount = raw->dataByteCount;
+		asset->dataShortCount = raw->dataShortCount;
+		asset->dataIntCount = raw->dataIntCount;
+		asset->randomDataIntCount = raw->randomDataIntCount;
+		asset->numframes = raw->numframes;
+		asset->flags = raw->flags;
+		std::memcpy(asset->boneCount, raw->boneCount, sizeof(asset->boneCount));
+		asset->notifyCount = raw->notifyCount;
+		asset->assetType = raw->assetType;
+		asset->ikType = raw->ikType;
+		asset->fingerPoseType = raw->fingerPoseType;
+		asset->blendShapeWeightCount = raw->blendShapeWeightCount;
+		asset->blendShapeWeightNames = raw->blendShapeWeightNames;
+		asset->blendShapeWeights = raw->blendShapeWeights;
+	}
+
 	void xanim_parts::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;

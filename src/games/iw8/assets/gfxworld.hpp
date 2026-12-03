@@ -19,7 +19,9 @@ namespace zonetool::iw8
 		bool referenced() override { return name_.starts_with(","); }
 		std::string name() override;
 		std::int32_t type() override;
+		using struct_164 = GfxWorld_164;
 		static void read(zone_reader& reader, GfxWorld* asset);
+		static void read_164(zone_reader& reader, GfxWorld_164* raw, GfxWorld* asset);
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
 		static void dump(GfxWorld* asset);

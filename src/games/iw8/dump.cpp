@@ -128,6 +128,9 @@ namespace zonetool::iw8
 			"fx_map_trzone",
 			"dlogschema",
 			"edgelist",
+			"triggereffect",
+			"weapontrigger",
+			"dwidata",
 		};
 
 		static_assert(std::size(asset_type_names) == ASSET_TYPE_COUNT);

@@ -377,6 +377,8 @@ namespace zonetool::iw8
 		static void dump(WeaponSFXPackage* asset);
 	};
 
+	void read_alias_list_164(zone_reader& reader, SndAliasList& list);
+
 	class sound_bank_list
 	{
 	public:

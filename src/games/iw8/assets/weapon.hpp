@@ -21,7 +21,9 @@ namespace zonetool::iw8
 		bool referenced() override { return name_.starts_with(","); }
 		std::string name() override;
 		std::int32_t type() override;
+		using struct_164 = WeaponCompleteDef_164;
 		static void read(zone_reader& reader, WeaponCompleteDef* asset);
+		static void read_164(zone_reader& reader, WeaponCompleteDef_164* raw, WeaponCompleteDef* asset);
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
 		static void dump(WeaponCompleteDef* asset);
@@ -45,7 +47,9 @@ namespace zonetool::iw8
 		bool referenced() override { return name_.starts_with(","); }
 		std::string name() override;
 		std::int32_t type() override;
+		using struct_164 = WeaponAttachment_164;
 		static void read(zone_reader& reader, WeaponAttachment* asset);
+		static void read_164(zone_reader& reader, WeaponAttachment_164* raw, WeaponAttachment* asset);
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
 		static void dump(WeaponAttachment* asset);

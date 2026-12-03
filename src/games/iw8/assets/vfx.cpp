@@ -235,6 +235,97 @@ namespace zonetool::iw8
 			reader.read_array(emitter.fadeCurveDef.controlPoints, 15, emitter.fadeCurveDef.numControlPoints);
 		}
 
+		std::optional<ParticleModuleType> remap_module_type_164(const std::uint16_t raw_type)
+		{
+			if (raw_type <= 0x10)
+			{
+				return static_cast<ParticleModuleType>(raw_type);
+			}
+			if (raw_type == 0x11 || raw_type == 0x23 || raw_type == 0x2A)
+			{
+				return std::nullopt;
+			}
+			if (raw_type <= 0x22)
+			{
+				return static_cast<ParticleModuleType>(raw_type - 1);
+			}
+			if (raw_type <= 0x29)
+			{
+				return static_cast<ParticleModuleType>(raw_type - 2);
+			}
+			if (raw_type <= 0x40)
+			{
+				return static_cast<ParticleModuleType>(raw_type - 3);
+			}
+			return std::nullopt;
+		}
+
+		bool read_module_164(zone_reader& reader, ParticleModuleDef& module)
+		{
+			const auto raw_type = static_cast<std::uint16_t>(module.moduleType);
+			if (raw_type == 0x23)
+			{
+				auto* curves = reinterpret_cast<ParticleCurveDef*>(reinterpret_cast<char*>(&module.moduleData) + 0x30);
+				read_curves(reader, {curves, 8});
+				return false;
+			}
+			if (raw_type == 0x2A)
+			{
+				auto* curves = reinterpret_cast<ParticleCurveDef*>(reinterpret_cast<char*>(&module.moduleData) + 0x30);
+				read_curves(reader, {curves, 6});
+				return false;
+			}
+
+			const auto mapped = remap_module_type_164(raw_type);
+			if (!mapped)
+			{
+				return false;
+			}
+
+			module.moduleType = *mapped;
+			const auto mapped_raw = static_cast<std::uint16_t>(*mapped);
+			std::memcpy(module.moduleData.initAtlas.m_type, &mapped_raw, sizeof(mapped_raw));
+			read_module(reader, module);
+			return true;
+		}
+
+		void read_emitter_164(zone_reader& reader, ParticleEmitterDef& emitter)
+		{
+			const auto raw_flags = static_cast<std::uint32_t>(emitter.m_dataFlags);
+			emitter.m_dataFlags = static_cast<ParticleDataFlags>((raw_flags & 0xFFu) | ((raw_flags >> 1) & ~0xFFu));
+
+			if (const auto states = reader.read_array(emitter.stateDefs, 15, emitter.numStates))
+			{
+				for (auto i = 0; i < emitter.numStates; i++)
+				{
+					if (const auto groups = reader.read_array(states[i].moduleGroupDefs, 15, 3))
+					{
+						for (auto j = 0; j < 3; j++)
+						{
+							if (const auto modules = reader.read_array(groups[j].moduleDefs, 15, groups[j].numModules))
+							{
+								int kept = 0;
+								for (auto k = 0; k < groups[j].numModules; k++)
+								{
+									if (read_module_164(reader, modules[k]))
+									{
+										if (kept != k)
+										{
+											modules[kept] = modules[k];
+										}
+										kept++;
+									}
+								}
+								groups[j].numModules = kept;
+							}
+						}
+					}
+				}
+			}
+
+			reader.read_array(emitter.fadeCurveDef.controlPoints, 15, emitter.fadeCurveDef.numControlPoints);
+		}
+
 		void write_curves(zone_buffer* buf, const std::span<ParticleCurveDef> curves)
 		{
 			for (auto& curve : curves)
@@ -402,6 +493,25 @@ namespace zonetool::iw8
 			for (auto i = 0; i < asset->numEmitters; i++)
 			{
 				read_emitter(reader, emitters[i]);
+			}
+		}
+
+		reader.read_array(asset->scriptedInputNodeDefs, 15, asset->numScriptedInputNodes);
+		reader.pop_stream();
+	}
+
+	void vfx::read_164(zone_reader& reader, ParticleSystemDef_164* raw, ParticleSystemDef* asset)
+	{
+		std::memcpy(asset, raw, sizeof(ParticleSystemDef_164));
+
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(asset->name);
+
+		if (const auto emitters = reader.read_array(asset->emitterDefs, 15, asset->numEmitters))
+		{
+			for (auto i = 0; i < asset->numEmitters; i++)
+			{
+				read_emitter_164(reader, emitters[i]);
 			}
 		}
 

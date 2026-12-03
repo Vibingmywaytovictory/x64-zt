@@ -10,6 +10,10 @@ namespace zonetool::iw8
 
 	namespace
 	{
+		std::atomic_bool g_install_is_164{false};
+		thread_local bool g_loading_164 = false;
+		thread_local std::unordered_map<const void*, void*>* g_converted_164 = nullptr;
+
 		const zone_layout layout
 		{
 			.offset_tag = 0,
@@ -56,12 +60,21 @@ namespace zonetool::iw8
 		template <typename Asset, typename S>
 		constexpr asset_loader make_loader()
 		{
-			asset_loader loader{.size = sizeof(S), .name = asset_name_field<S>};
+			asset_loader loader{.size = sizeof(S), .size_164 = sizeof(S), .name = asset_name_field<S>};
 			if constexpr (requires(zone_reader& reader, S* asset) { Asset::read(reader, asset); })
 			{
 				loader.read = [](zone_reader& reader, void* asset)
 				{
 					Asset::read(reader, static_cast<S*>(asset));
+				};
+			}
+			if constexpr (requires { typename Asset::struct_164; } &&
+				requires(zone_reader& reader, typename Asset::struct_164* raw, S* out) { Asset::read_164(reader, raw, out); })
+			{
+				loader.size_164 = sizeof(typename Asset::struct_164);
+				loader.read_164 = [](zone_reader& reader, void* raw, void* out)
+				{
+					Asset::read_164(reader, static_cast<typename Asset::struct_164*>(raw), static_cast<S*>(out));
 				};
 			}
 
@@ -144,21 +157,41 @@ namespace zonetool::iw8
 				const auto& loader = asset_loaders()[type];
 				this->reader_.align(asset_alignment(static_cast<XAssetType>(type)));
 				this->reader_.push_asset();
-				const auto data = this->reader_.read_bytes(loader.size);
-				try
+				void* header = nullptr;
+				if (is_loading_164() && loader.read_164)
 				{
-					loader.read(this->reader_, data);
+					const auto raw = this->reader_.read_bytes(loader.size_164);
+					header = static_cast<void*>(this->reader_.allocate<std::uint8_t>(loader.size));
+					try
+					{
+						loader.read_164(this->reader_, raw, header);
+					}
+					catch (const std::exception& e)
+					{
+						const auto name = *loader.name(header);
+						throw std::runtime_error(std::format("{} \"{}\": {}", type_to_string(static_cast<XAssetType>(type)),
+							name && this->reader_.contains(name) ? name : "", e.what()));
+					}
+					this->reader_.pop_asset();
 				}
-				catch (const std::exception& e)
+				else
 				{
-					const auto name = *loader.name(data);
-					throw std::runtime_error(std::format("{} \"{}\": {}", type_to_string(static_cast<XAssetType>(type)),
-						name && this->reader_.contains(name) ? name : "", e.what()));
-				}
-				this->reader_.pop_asset();
+					const auto data = this->reader_.read_bytes(loader.size);
+					try
+					{
+						loader.read(this->reader_, data);
+					}
+					catch (const std::exception& e)
+					{
+						const auto name = *loader.name(data);
+						throw std::runtime_error(std::format("{} \"{}\": {}", type_to_string(static_cast<XAssetType>(type)),
+							name && this->reader_.contains(name) ? name : "", e.what()));
+					}
+					this->reader_.pop_asset();
 
-				auto header = static_cast<void*>(this->reader_.allocate<std::uint8_t>(loader.size));
-				std::memcpy(header, data, loader.size);
+					header = static_cast<void*>(this->reader_.allocate<std::uint8_t>(loader.size));
+					std::memcpy(header, data, loader.size);
+				}
 
 				const auto asset_type = static_cast<XAssetType>(type);
 				const auto name = loader.name(header);
@@ -245,11 +278,52 @@ namespace zonetool::iw8
 		return loader.name ? *loader.name(const_cast<void*>(header)) : "";
 	}
 
+	bool is_loading_164()
+	{
+		return g_loading_164;
+	}
+
+	void set_install_is_164(const bool value)
+	{
+		g_install_is_164.store(value);
+	}
+
+	void* find_converted_164(const void* raw)
+	{
+		if (!g_converted_164 || !raw)
+		{
+			return nullptr;
+		}
+		const auto it = g_converted_164->find(raw);
+		return it != g_converted_164->end() ? it->second : nullptr;
+	}
+
+	void register_converted_164(const void* raw, void* converted)
+	{
+		if (g_converted_164 && raw)
+		{
+			(*g_converted_164)[raw] = converted;
+		}
+	}
+
 	std::unique_ptr<loaded_zone> load_zone(const std::filesystem::path& path)
 	{
 		auto zone = std::make_unique<loaded_zone>();
 		zone->name = path.stem().string();
 		zone->file = xfile::read(path, definition().format);
+
+		const auto xver = zone->file.iw8_header.xfile_version;
+		const bool zone_is_164 = (xver == 0x10C1) ? true : (xver == 0xFF7) ? false : g_install_is_164.load();
+		const auto prev_loading = g_loading_164;
+		auto* const prev_converted = g_converted_164;
+		std::unordered_map<const void*, void*> converted_map;
+		g_loading_164 = zone_is_164;
+		g_converted_164 = zone_is_164 ? &converted_map : nullptr;
+		const auto _ = gsl::finally([&]
+		{
+			g_loading_164 = prev_loading;
+			g_converted_164 = prev_converted;
+		});
 
 		zone->reader = std::make_unique<zone_reader>(zone->file.payload, zone->file.block_sizes, layout);
 		auto& reader = *zone->reader;

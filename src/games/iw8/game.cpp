@@ -1,7 +1,10 @@
 #include <std_include.hpp>
+#include "iw8.hpp"
+#include "zone/loader.hpp"
 
 #include <game.hpp>
 #include <xfile/oodle.hpp>
+#include <xfile/xfile.hpp>
 
 namespace zonetool::iw8
 {
@@ -14,15 +17,42 @@ namespace zonetool::iw8
 
 	namespace
 	{
+		bool probe_install_164(const game_files::source& files)
+		{
+			for (const auto* name : {"code_pre_gfx.ff", "common.ff", "techsets_mp_crash2.ff"})
+			{
+				iw8_file_header hdr{};
+				if (files.exists(name) && files.read(name, 0, sizeof(hdr), &hdr) && std::memcmp(hdr.magic, "IWff", 4) == 0)
+				{
+					return hdr.xfile_version >= 0x1000;
+				}
+			}
+
+			return false;
+		}
+
 		std::unique_ptr<game_files::source> open_files(const std::filesystem::path& game_path)
 		{
 			xfile::oodle::load(game_path);
-			if (!std::filesystem::is_directory(game_path / "Data") && std::filesystem::is_directory(game_path / "zone"))
+			std::unique_ptr<game_files::source> files;
+			if (!std::filesystem::is_directory(game_path / "Data"))
 			{
-				return game_files::open_folder(game_path / "zone");
+				if (std::filesystem::is_directory(game_path / "zone"))
+				{
+					files = game_files::open_folder(game_path / "zone");
+				}
+				else
+				{
+					files = game_files::open_folder(game_path);
+				}
+			}
+			else
+			{
+				files = game_files::open_casc(game_path);
 			}
 
-			return game_files::open_casc(game_path);
+			set_install_is_164(files && probe_install_164(*files));
+			return files;
 		}
 	}
 

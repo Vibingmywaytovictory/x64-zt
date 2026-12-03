@@ -7,8 +7,27 @@ namespace zonetool::iw8
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->name);
-		reader.read_asset_array(ASSET_TYPE_XANIMPARTS, asset->anims, 614);
-		reader.read_single(asset->timers, 1);
+		if (is_loading_164())
+		{
+			reader.read_asset_array(ASSET_TYPE_XANIMPARTS, asset->anims, 652);
+			auto* raw_timers = reinterpret_cast<WeaponAnimPackageStateTimers_164*>(asset->timers);
+			if (reader.read_single(raw_timers, 1))
+			{
+				auto* conv = reader.allocate<WeaponAnimPackageStateTimers>();
+				std::memcpy(conv, raw_timers, sizeof(WeaponAnimPackageStateTimers));
+				register_converted_164(raw_timers, conv);
+				asset->timers = conv;
+			}
+			else if (raw_timers)
+			{
+				asset->timers = static_cast<WeaponAnimPackageStateTimers*>(find_converted_164(raw_timers));
+			}
+		}
+		else
+		{
+			reader.read_asset_array(ASSET_TYPE_XANIMPARTS, asset->anims, 614);
+			reader.read_single(asset->timers, 1);
+		}
 		reader.read_asset_array(ASSET_TYPE_BLEND_SPACE_2D, asset->blendSpaces, 8);
 		reader.read_array(asset->footstep, 3, 13);
 		reader.pop_stream();

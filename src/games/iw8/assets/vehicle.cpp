@@ -133,6 +133,112 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void vehicle::read_164(zone_reader& reader, VehicleDef_164* raw, VehicleDef* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->name);
+		reader.read_string(raw->useHintString);
+		reader.read_script_strings(raw->doorBones, std::size(raw->doorBones));
+		reader.read_asset(ASSET_TYPE_CAMERA, raw->cameraDef);
+		reader.read_asset(ASSET_TYPE_CAMERA, raw->killCamDef);
+
+		auto& p = raw->vehiclePhysicsDef;
+		reader.read_script_strings(p.physics_wheelBones, std::size(p.physics_wheelBones));
+		reader.read_string(p.physics_rcpBoostSound.name);
+		reader.read_script_strings(p.treads_firstBones, std::size(p.treads_firstBones));
+		reader.read_string(p.sndImpactHard.alias.name);
+		for (auto& g : p.sndGroups)
+		{
+			reader.read_string(g.alias.name);
+		}
+		for (auto& g : p.vfxGroups)
+		{
+			reader.read_asset(ASSET_TYPE_FOOTSTEP_VFX, g.surfaceEffects);
+		}
+
+		reader.read_asset(ASSET_TYPE_VFX, raw->vehHelicopterGroundFx.particleSystemDef);
+		reader.read_asset(ASSET_TYPE_VFX, raw->vehHelicopterGroundWaterFx.particleSystemDef);
+		reader.read_script_string(raw->ssAnimTree);
+		for (auto& parts : raw->ssAnimParts)
+		{
+			for (auto& anim : parts.anim)
+			{
+				reader.read_asset(ASSET_TYPE_XANIMPARTS, anim);
+			}
+		}
+
+		reader.read_asset(ASSET_TYPE_VFX, raw->ssThrustFxLoop.particleSystemDef);
+		reader.read_asset(ASSET_TYPE_VFX, raw->ssJukeFx.particleSystemDef);
+		reader.read_asset(ASSET_TYPE_RUMBLE, raw->ssIdleRumble);
+		reader.read_asset(ASSET_TYPE_RUMBLE, raw->ssSmallRumble);
+		reader.read_asset(ASSET_TYPE_RUMBLE, raw->ssMedRumble);
+		reader.read_asset(ASSET_TYPE_RUMBLE, raw->ssLargeRumble);
+
+		for (auto* snd : {&raw->rattleLoop, &raw->airLoop, &raw->engineLoop, &raw->hoverLoop, &raw->boostLoop,
+			&raw->ssThrustLoop, &raw->boostStart, &raw->boostStop, &raw->boostDepleted, &raw->boostUnavailable,
+			&raw->jukeLeft, &raw->jukeRight, &raw->jukeUpDown, &raw->jukeBack, &raw->jukeFront,
+			&raw->flightOn, &raw->flightOff, &raw->hardCollision, &raw->softCollision})
+		{
+			reader.read_string(snd->name);
+		}
+
+		reader.read_string(raw->turretWeaponName);
+		reader.read_asset(ASSET_TYPE_WEAPON, raw->turretWeapon);
+		reader.read_string(raw->turretSpinSnd.name);
+		reader.read_string(raw->turretStopSnd.name);
+		reader.read_script_strings(raw->trophyTags, std::size(raw->trophyTags));
+		reader.read_asset(ASSET_TYPE_VFX, raw->trophyExplodeFx.particleSystemDef);
+		reader.read_asset(ASSET_TYPE_VFX, raw->trophyFlashFx.particleSystemDef);
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->compassFriendlyIcon);
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->compassEnemyIcon);
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->compassFriendlyAltIcon);
+		reader.read_asset(ASSET_TYPE_MATERIAL, raw->compassEnemyAltIcon);
+		reader.read_asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, raw->detailSoundBankNPC);
+		reader.read_asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, raw->detailSoundBankPlayer);
+
+		for (auto* snd : {&raw->idleLowSnd, &raw->idleHighSnd, &raw->engineLowSnd, &raw->engineHighSnd,
+			&raw->fallbackIdleLowSnd, &raw->fallbackIdleHighSnd, &raw->fallbackEngineLowSnd, &raw->fallbackEngineHighSnd})
+		{
+			reader.read_string(snd->name);
+		}
+		reader.read_script_string(raw->audioOriginTag);
+
+		for (auto* snd : {&raw->mainRotorLowRpmSnd, &raw->mainRotorOperatingRpmSnd, &raw->mainRotorOperatingEffortSnd,
+			&raw->tailRotorLowRpmSnd, &raw->tailRotorOperatingRpmSnd, &raw->tailRotorOperatingEffortSndLeft,
+			&raw->tailRotorOperatingEffortSndRight, &raw->physicsHeliStartup, &raw->physicsHeliShutdown,
+			&raw->turbineLowRpmSnd, &raw->turbineOperatingRpmSnd, &raw->revLowFidelityMod, &raw->revHighFidelityMod,
+			&raw->engineStartUpSnd, &raw->engineShutdownSnd, &raw->engineIdleSnd, &raw->engineSustainSnd,
+			&raw->engineRampUpSnd, &raw->engineRampDownSnd, &raw->suspensionSoftSnd, &raw->suspensionHardSnd,
+			&raw->collisionSnd, &raw->speedSnd, &raw->extraSndEB8, &raw->extraSndEC8, &raw->extraSndED0,
+			&raw->extraSndF40, &raw->extraSndF50, &raw->extraSndF58, &raw->extraSndF60, &raw->extraSndF68,
+			&raw->extraSndF78, &raw->extraSndF88, &raw->extraSndF98, &raw->extraSndFA8, &raw->extraSndFB8})
+		{
+			reader.read_string(snd->name);
+		}
+
+		reader.read_string(raw->surfaceSndName);
+		reader.read_string(raw->soundTriggerOverrideZone);
+		reader.read_string(raw->globalVisionSettings);
+		reader.read_string(raw->mapVisionSettings);
+		reader.read_string(raw->luiCrosshairWidget);
+		reader.pop_stream();
+
+		asset->name = raw->name;
+		asset->useHintString = raw->useHintString;
+		std::memcpy(asset->doorBones, raw->doorBones, sizeof(asset->doorBones));
+		asset->cameraDef = raw->cameraDef;
+		asset->killCamDef = raw->killCamDef;
+		asset->turretWeaponName = raw->turretWeaponName;
+		asset->turretWeapon = raw->turretWeapon;
+		asset->detailSoundBankNPC = raw->detailSoundBankNPC;
+		asset->detailSoundBankPlayer = raw->detailSoundBankPlayer;
+		asset->surfaceSndName = raw->surfaceSndName;
+		asset->soundTriggerOverrideZone = raw->soundTriggerOverrideZone;
+		asset->globalVisionSettings = raw->globalVisionSettings;
+		asset->mapVisionSettings = raw->mapVisionSettings;
+		asset->luiCrosshairWidget = raw->luiCrosshairWidget;
+	}
+
 	void vehicle::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;

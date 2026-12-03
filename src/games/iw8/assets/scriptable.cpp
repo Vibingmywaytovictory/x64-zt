@@ -297,6 +297,239 @@ namespace zonetool::iw8
 				}
 			}
 		}
+		void read_events_164(zone_reader& reader, ScriptableEventDef*& field, unsigned int count);
+
+		void read_event_data_164(zone_reader& reader, ScriptableEventDef& event)
+		{
+			const auto raw_type = static_cast<unsigned int>(event.type);
+			auto& data = event.data;
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_Model))
+			{
+				auto* ev = reinterpret_cast<ScriptableEventModel_164*>(&data);
+				if (const auto base = reader.read_single(ev->base.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				walk_model_event(read_walk{reader}, ev->base);
+				reader.read_string(ev->extraStr20);
+				return;
+			}
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_Objective))
+			{
+				auto* ev = reinterpret_cast<ScriptableEventObjective_164*>(&data);
+				if (const auto base = reader.read_single(ev->base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				reader.read_string(ev->description);
+				reader.read_string(ev->icon);
+				reader.read_string(ev->label);
+				reader.read_asset(ASSET_TYPE_IMAGE, ev->iconImage);
+
+				ScriptableEventObjectiveDef conv{};
+				conv.base = ev->base;
+				std::memcpy(&conv.settings, ev->settings, sizeof(conv.settings));
+				conv.description = ev->description;
+				conv.icon = ev->icon;
+				conv.label = ev->label;
+				conv.iconImage = ev->iconImage;
+				data.objective = conv;
+				return;
+			}
+			if (raw_type >= 0x2C)
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				switch (raw_type)
+				{
+				case 0x2C:
+				{
+					auto* ev = reinterpret_cast<ScriptableEvent2C_164*>(&data);
+					reader.read_string(ev->str08);
+					reader.read_script_string(ev->scr10);
+					break;
+				}
+				case 0x2E:
+				{
+					auto* ev = reinterpret_cast<ScriptableEvent2E_164*>(&data);
+					reader.read_string(ev->str08);
+					reader.read_asset(ASSET_TYPE_VFX, ev->fx10.particleSystemDef);
+					break;
+				}
+				case 0x2F:
+				{
+					auto* ev = reinterpret_cast<ScriptableEvent2F_164*>(&data);
+					reader.read_string(ev->str08);
+					reader.read_string(ev->str10);
+					read_events_164(reader, ev->eventsA, ev->countA);
+					read_events_164(reader, ev->eventsB, ev->countB);
+					break;
+				}
+				case 0x30:
+				{
+					auto* ev = reinterpret_cast<ScriptableEvent30_164*>(&data);
+					reader.read_string(ev->str10);
+					break;
+				}
+				case 0x31:
+				{
+					auto* ev = reinterpret_cast<ScriptableEvent31_164*>(&data);
+					read_events_164(reader, ev->eventsA, ev->countA);
+					read_events_164(reader, ev->eventsB, ev->countB);
+					break;
+				}
+				default:
+					break;
+				}
+				event.type = static_cast<decltype(event.type)>(0);
+				return;
+			}
+
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_Random))
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				read_events_164(reader, data.random.eventsA, data.random.eventACount);
+				read_events_164(reader, data.random.eventsB, data.random.eventBCount);
+				return;
+			}
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_Animation))
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				reader.read_asset(ASSET_TYPE_XANIMPARTS, data.animation.animation);
+				read_events_164(reader, data.animation.eventsAtEnd, data.animation.eventAtEndCount);
+				return;
+			}
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_NoteTrack))
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				if (const auto note_tracks = reader.read_array(data.noteTrack.noteTracks, 7, data.noteTrack.noteTrackCount))
+				{
+					for (auto i = 0u; i < data.noteTrack.noteTrackCount; i++)
+					{
+						walk_tag(read_walk{reader}, note_tracks[i].noteTrackName, note_tracks[i].scrNoteTrackName);
+						read_events_164(reader, note_tracks[i].events, note_tracks[i].numEvents);
+					}
+				}
+				return;
+			}
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_ClientViewSelector))
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				read_events_164(reader, data.clientViewSelector.events1p, data.clientViewSelector.event1pCount);
+				read_events_164(reader, data.clientViewSelector.events3p, data.clientViewSelector.event3pCount);
+				return;
+			}
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_TeamSelector))
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				read_events_164(reader, data.teamSelector.eventsPass, data.teamSelector.eventPassCount);
+				read_events_164(reader, data.teamSelector.eventsFail, data.teamSelector.eventFailCount);
+				return;
+			}
+			if (raw_type == static_cast<unsigned int>(Scriptable_EventType_GravityArc))
+			{
+				if (const auto base = reader.read_single(data.anonymous.base, 7))
+				{
+					reader.read_string(base->name);
+				}
+				read_events_164(reader, data.gravityArc.eventsAtEnd, data.gravityArc.eventAtEndCount);
+				return;
+			}
+
+			walk_event_data(read_walk{reader}, event);
+		}
+
+		void read_events_164(zone_reader& reader, ScriptableEventDef*& field, const unsigned int count)
+		{
+			if (const auto events = reader.read_array(field, 7, count))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					reader.read_string(events[i].base.name);
+					read_event_data_164(reader, events[i]);
+				}
+			}
+		}
+
+		void read_state_base_164(zone_reader& reader, ScriptableStateBaseDef& base)
+		{
+			reader.read_string(base.name);
+			read_events_164(reader, base.events, base.numEvents);
+		}
+
+		void read_parts_164(zone_reader& reader, ScriptablePartDef*& field, const unsigned int count)
+		{
+			if (const auto parts = reader.read_array(field, 7, count))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					auto& part = parts[i];
+					reader.read_string(part.name);
+					reader.read_script_string(part.scrName);
+					walk_tag(read_walk{reader}, part.tagName, part.scrTagName);
+
+					if (const auto states = reader.read_array(part.states, 7, part.numStates))
+					{
+						for (auto j = 0u; j < part.numStates; j++)
+						{
+							read_state_base_164(reader, states[j].base);
+							auto& data = states[j].data;
+							if (const auto base = reader.read_single(data.simple.base, 7))
+							{
+								read_state_base_164(reader, *base);
+							}
+							switch (states[j].type)
+							{
+							case Scriptable_StateType_Health:
+								reader.read_array(data.health.weaponClasses, 3, data.health.numWeaponClasses);
+								reader.read_asset_array(ASSET_TYPE_WEAPON, data.health.weapons, data.health.numWeapons);
+								walk_tag(read_walk{reader}, data.health.script_id, data.health.scrScript_id);
+								break;
+							case Scriptable_StateType_Scripted:
+								walk_tag(read_walk{reader}, data.scripted.script_id, data.scripted.scrScript_id);
+								break;
+							case Scriptable_StateType_Usable:
+								walk_tag(read_walk{reader}, data.usable.script_id, data.usable.scrScript_id);
+								reader.read_script_string(data.usable.hintTag);
+								reader.read_string(data.usable.hintString);
+								reader.read_string(data.usable.hintStringDisabled);
+								reader.read_string(data.usable.hintIcon);
+								reader.read_asset(ASSET_TYPE_IMAGE, data.usable.hintIconImage);
+								break;
+							default:
+								break;
+							}
+						}
+					}
+
+					read_parts_164(reader, part.childParts, part.numChildParts);
+					if (const auto overrides = reader.read_array(part.damageTagOverrides, 7, part.numDamageTagOverrides))
+					{
+						for (auto j = 0u; j < part.numDamageTagOverrides; j++)
+						{
+							walk_tag(read_walk{reader}, overrides[j].tag, overrides[j].scrTag);
+						}
+					}
+				}
+			}
+		}
 	}
 
 	void scriptable_def::read(zone_reader& reader, ScriptableDef* asset)
@@ -305,6 +538,46 @@ namespace zonetool::iw8
 		reader.read_string(asset->name);
 		walk_scriptable(read_walk{reader}, *asset);
 		reader.pop_stream();
+	}
+
+	void scriptable_def::read_164(zone_reader& reader, ScriptableDef_164* raw, ScriptableDef* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(raw->name);
+		asset->name = raw->name;
+		reader.read_asset(ASSET_TYPE_SCRIPTABLE, raw->nextScriptableDef);
+		read_parts_164(reader, raw->parts, raw->numParts);
+		reader.read_script_string(raw->animationTreeName);
+
+		reader.push_stream(XFILE_BLOCK_RUNTIME);
+		reader.read_array(raw->animationTreeDef, 7, 2);
+		reader.pop_stream();
+
+		reader.read_asset_array(ASSET_TYPE_XMODEL, raw->models, raw->numXModels);
+		reader.pop_stream();
+
+		asset->name = raw->name;
+		asset->nextScriptableDef = raw->nextScriptableDef;
+		asset->flags = raw->flags;
+		asset->numParts = raw->numParts;
+		asset->parts = raw->parts;
+		asset->maxNumDynEntsRequired = raw->maxNumDynEntsRequired;
+		asset->partCount = raw->partCount;
+		asset->serverInstancedPartCount = raw->serverInstancedPartCount;
+		asset->serverControlledPartCount = raw->serverControlledPartCount;
+		asset->maxNumDynEntPartsBase = raw->maxNumDynEntPartsBase;
+		asset->maxNumDynEntPartsForSpawning = raw->maxNumDynEntPartsForSpawning;
+		asset->eventStreamSizeRequiredServer = raw->eventStreamSizeRequiredServer;
+		asset->eventStreamSizeRequiredClient = raw->eventStreamSizeRequiredClient;
+		asset->usablePartCount = raw->usablePartCount;
+		asset->ffMemCost = raw->ffMemCost;
+		asset->animationTreeName = raw->animationTreeName;
+		asset->viewRadius = raw->viewRadius;
+		asset->networkLODRangeOverride = raw->networkLODRangeOverride;
+		asset->networkLODRangeOverrideDistance = raw->networkLODRangeOverrideDistance;
+		asset->numXModels = raw->numXModels;
+		asset->models = raw->models;
+		asset->spatialActivationMode = raw->spatialActivationMode;
 	}
 
 	void scriptable_def::write(zone_base* zone, zone_buffer* buf)

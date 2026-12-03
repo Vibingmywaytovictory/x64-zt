@@ -466,9 +466,31 @@ namespace zonetool::xfile
 			return versions[transient_file_type];
 		}
 
+		std::uint32_t iw8_164_expected_xfile_version(const std::uint8_t transient_file_type)
+		{
+			constexpr std::uint32_t versions[] = {0x10C1, 0x10C1, 0xFF3, 0xFF3, 0xFF3, 0xFF3, 0x10C1, 0xFCD, 0xFCD, 0xFCD, 0xFCD, 0xFCD, 0xFCD, 0xFCD, 0xFCD, 0xFCD, 0xFCD}; // 0x71FC500
+			if (transient_file_type >= std::size(versions))
+			{
+				throw std::runtime_error(std::format("unknown transient file type {}", transient_file_type));
+			}
+
+			return versions[transient_file_type];
+		}
+
 		std::uint32_t s4_expected_xfile_version(const std::uint8_t transient_file_type)
 		{
 			constexpr std::uint32_t versions[] = {0x13FE, 0x13FE, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13FE, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7}; // 0x147BC9278
+			if (transient_file_type >= std::size(versions))
+			{
+				throw std::runtime_error(std::format("unknown transient file type {}", transient_file_type));
+			}
+
+			return versions[transient_file_type];
+		}
+
+		std::uint32_t s4_110_expected_xfile_version(const std::uint8_t transient_file_type)
+		{
+			constexpr std::uint32_t versions[] = {0x13F6, 0x13F6, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13F6, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7, 0x13E7}; // 0x73A1F38
 			if (transient_file_type >= std::size(versions))
 			{
 				throw std::runtime_error(std::format("unknown transient file type {}", transient_file_type));
@@ -497,6 +519,36 @@ namespace zonetool::xfile
 			else
 			{
 				return iw8_expected_xfile_version(transient_file_type);
+			}
+		}
+
+		template <typename Header>
+		bool is_expected_xfile_version(const std::uint8_t transient_file_type, const std::uint32_t version)
+		{
+			if constexpr (std::is_same_v<Header, iw8_file_header>)
+			{
+				if (transient_file_type < 14 && version == iw8_expected_xfile_version(transient_file_type))
+				{
+					return true;
+				}
+
+				return version == iw8_164_expected_xfile_version(transient_file_type);
+			}
+			else
+			{
+				if (version == expected_xfile_version<Header>(transient_file_type))
+				{
+					return true;
+				}
+
+				if constexpr (std::is_same_v<Header, s4_file_header>)
+				{
+					return version == s4_110_expected_xfile_version(transient_file_type);
+				}
+				else
+				{
+					return false;
+				}
 			}
 		}
 
@@ -740,9 +792,9 @@ namespace zonetool::xfile
 
 			if constexpr (!std::is_same_v<Header, iw9_file_header> && !std::is_same_v<Header, jup_file_header>) // header_version only (iw9 sub_31F0BB0, jup sub_3BB1760)
 			{
-				const auto expected_version = expected_xfile_version<Header>(header.transient_file_type);
-				if (header.xfile_version != expected_version)
+				if (!is_expected_xfile_version<Header>(header.transient_file_type, header.xfile_version))
 				{
+					const auto expected_version = expected_xfile_version<Header>(header.transient_file_type);
 					throw std::runtime_error(std::format("xfile version 0x{:X} is not 0x{:X}", header.xfile_version, expected_version));
 				}
 			}

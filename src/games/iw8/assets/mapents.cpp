@@ -394,6 +394,270 @@ namespace zonetool::iw8
 		reader.pop_stream();
 	}
 
+	void map_ents::read_164(zone_reader& reader, MapEnts_164* raw, MapEnts* asset)
+	{
+		std::memcpy(asset, raw->beforeClientTrigger, sizeof(raw->beforeClientTrigger));
+		std::memcpy(reinterpret_cast<char*>(&asset->clientTrigger) + sizeof(ClientTriggers),
+			raw->betweenClientTriggerAndSpawnGroup, sizeof(raw->betweenClientTriggerAndSpawnGroup));
+		std::memcpy(reinterpret_cast<char*>(&asset->clientSideEffects) + sizeof(ClientSideEffects),
+			raw->tail, sizeof(raw->tail));
+
+		auto walk = read_walk{reader};
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		reader.read_string(asset->name);
+		walk.array(asset->entityString, asset->numEntityChars, 0);
+		walk_map_triggers(walk, asset->trigger);
+
+		{
+			auto& t = raw->clientTrigger;
+			auto& mt = t.trigger;
+			reader.read_array(mt.models, 3, mt.count);
+			reader.read_array(mt.hulls, 3, mt.hullCount);
+			reader.read_array(mt.slabs, 3, mt.slabCount);
+
+			const auto count = mt.count;
+			reader.read_array(t.triggerString, 0, t.triggerStringLength);
+			reader.read_array(t.visionSetTriggers, 1, count);
+			reader.read_array(t.triggerType, 1, count);
+			reader.read_array(t.origins, 3, count);
+			reader.read_array(t.scriptDelay, 3, count);
+			reader.read_array(t.priority, 3, count);
+			reader.read_array(t.audioTriggers, 1, count);
+			reader.read_array(t.blendLookup, 1, count);
+			reader.read_array(t.npcTriggers, 1, count);
+			reader.read_array(t.audioStateIds, 1, count);
+			reader.read_asset_array(ASSET_TYPE_SOUND_BANK_TRANSIENT, t.detailSoundBank, count);
+			reader.read_array(t.audioRvbPanInfo, 3, count);
+			reader.read_array(t.extraAudio98, 1, count);
+			reader.read_array(t.parent, 1, count);
+			if (const auto links = reader.read_array(t.linkTo, 7, count))
+			{
+				for (auto i = 0u; i < count; i++)
+				{
+					reader.read_single(links[i], 3);
+				}
+			}
+			walk_spatial_tree(walk, t.spatialTree);
+
+			asset->clientTrigger.trigger = t.trigger;
+			asset->clientTrigger.triggerStringLength = t.triggerStringLength;
+			asset->clientTrigger.triggerString = t.triggerString;
+			asset->clientTrigger.visionSetTriggers = t.visionSetTriggers;
+			asset->clientTrigger.triggerType = t.triggerType;
+			asset->clientTrigger.origins = t.origins;
+			asset->clientTrigger.scriptDelay = t.scriptDelay;
+			asset->clientTrigger.priority = t.priority;
+			asset->clientTrigger.audioTriggers = t.audioTriggers;
+			asset->clientTrigger.blendLookup = t.blendLookup;
+			asset->clientTrigger.npcTriggers = t.npcTriggers;
+			asset->clientTrigger.audioStateIds = t.audioStateIds;
+			asset->clientTrigger.detailSoundBank = t.detailSoundBank;
+			asset->clientTrigger.audioRvbPanInfo = t.audioRvbPanInfo;
+			asset->clientTrigger.parent = t.parent;
+			asset->clientTrigger.linkTo = t.linkTo;
+			asset->clientTrigger.spatialTree = t.spatialTree;
+		}
+
+		walk.array(asset->clientTriggerBlend.blendNodes, asset->clientTriggerBlend.numClientTriggerBlendNodes, 3);
+		walk_spawn_points(walk, asset->spawnList);
+		walk_splines(walk, asset->splineList);
+		walk.array(asset->havokEntsShapeData, asset->havokEntsShapeDataSize, 15);
+
+		if (const auto cmodels = walk.array(asset->cmodels, asset->numSubModels, 7))
+		{
+			for (auto i = 0u; i < asset->numSubModels; i++)
+			{
+				walk.asset(ASSET_TYPE_PHYSICSASSET, cmodels[i].physicsAsset);
+			}
+		}
+
+		walk_asset_array(walk, ASSET_TYPE_EDGE_LIST, asset->edgeLists, asset->numEdgeLists);
+		walk_spatial_tree(walk, asset->edgeListSpatialTree);
+		walk_client_models(walk, *asset);
+		walk.array(asset->dynEntListIds, asset->dynEntityListsCount, 1);
+
+		for (auto& population : asset->dynEntSpatialPopulation)
+		{
+			walk_population(walk, population);
+		}
+		for (auto& map : asset->dynEntSpatialTransientMap)
+		{
+			walk_transient_map(walk, map);
+		}
+		if (const auto anchors = walk.array(asset->clientEntAnchors, asset->clientEntAnchorCount, 3))
+		{
+			for (auto i = 0u; i < asset->clientEntAnchorCount; i++)
+			{
+				walk.script_string(anchors[i].name);
+			}
+		}
+
+		walk_scriptable_map_ents(walk, asset->scriptableMapEnts);
+
+		{
+			auto& sg = raw->spawnGroupLoot;
+			if (const auto entries = reader.read_array(sg.nameEntries, 7, sg.nameEntryCount))
+			{
+				for (auto i = 0u; i < sg.nameEntryCount; i++)
+				{
+					reader.read_string(entries[i].name);
+				}
+			}
+			reader.read_array(sg.points, 3, sg.pointCount);
+			if (const auto clusters = reader.read_array(sg.clusters, 7, sg.clusterCount))
+			{
+				for (auto i = 0u; i < sg.clusterCount; i++)
+				{
+					reader.read_array(clusters[i].points, 1, clusters[i].count);
+				}
+			}
+			if (const auto zones = reader.read_array(sg.zones, 7, sg.zoneCount))
+			{
+				for (auto i = 0u; i < sg.zoneCount; i++)
+				{
+					reader.read_string(zones[i].name);
+					if (const auto subs = reader.read_array(zones[i].subZones, 7, zones[i].subCount))
+					{
+						for (auto j = 0u; j < zones[i].subCount; j++)
+						{
+							reader.read_array(subs[j].arrayA, 1, subs[j].countA);
+							reader.read_array(subs[j].arrayB, 1, subs[j].countB);
+						}
+					}
+				}
+			}
+			if (const auto tails = reader.read_array(sg.tails, 7, sg.tailCount))
+			{
+				for (auto i = 0u; i < sg.tailCount; i++)
+				{
+					reader.read_string(tails[i].name);
+					reader.read_array(tails[i].bytes, 0, sg.nameEntryCount);
+				}
+			}
+
+			asset->spawnGroupLoot = {};
+		}
+
+		{
+			const auto read_alias_ptr = [&](SndAliasList*& field)
+			{
+				if (const auto list = reader.read_single(field, 7))
+				{
+					read_alias_list_164(reader, *list);
+				}
+			};
+
+			auto& fx = raw->clientSideEffects;
+			if (const auto oneshots = reader.read_array(fx.oneshotEffects, 7, fx.oneshotEffectCount))
+			{
+				for (auto i = 0u; i < fx.oneshotEffectCount; i++)
+				{
+					reader.read_asset(ASSET_TYPE_VFX, oneshots[i].effect.particleSystemDef);
+					reader.read_string(oneshots[i].effectSound.name);
+				}
+			}
+			walk_spatial_tree(walk, fx.oneshotEffectsTree);
+			reader.read_array(fx.oneshotSoundIndices, 3, fx.oneshotSoundCount);
+
+			if (const auto exploders = reader.read_array(fx.exploders, 7, fx.exploderCount))
+			{
+				for (auto i = 0u; i < fx.exploderCount; i++)
+				{
+					reader.read_asset(ASSET_TYPE_VFX, exploders[i].effect.particleSystemDef);
+					reader.read_string(exploders[i].effectSound.name);
+					read_alias_ptr(exploders[i].aliasList);
+					reader.read_script_string(exploders[i].name);
+				}
+			}
+			if (const auto sounds = reader.read_array(fx.intervalSounds, 7, fx.intervalSoundCount))
+			{
+				for (auto i = 0u; i < fx.intervalSoundCount; i++)
+				{
+					reader.read_string(sounds[i].effectSound.name);
+					read_alias_ptr(sounds[i].aliasList);
+				}
+			}
+			if (const auto sounds = reader.read_array(fx.loopSounds, 7, fx.loopSoundCount))
+			{
+				for (auto i = 0u; i < fx.loopSoundCount; i++)
+				{
+					reader.read_string(sounds[i].effectSound.name);
+					read_alias_ptr(sounds[i].aliasList);
+				}
+			}
+			if (const auto extras = reader.read_array(fx.extra58, 7, fx.extra58Count))
+			{
+				for (auto i = 0u; i < fx.extra58Count; i++)
+				{
+					reader.read_string(extras[i].effectSound.name);
+					read_alias_ptr(extras[i].aliasList);
+				}
+			}
+			if (const auto extras = reader.read_array(fx.extra68, 7, fx.extra68Count))
+			{
+				for (auto i = 0u; i < fx.extra68Count; i++)
+				{
+					reader.read_string(extras[i].effectSound.name);
+					read_alias_ptr(extras[i].aliasList);
+				}
+			}
+			walk_spatial_tree(walk, fx.soundsSpatialTree);
+			if (const auto ents = reader.read_array(fx.reactiveEnts, 7, fx.reactiveEntCount))
+			{
+				for (auto i = 0u; i < fx.reactiveEntCount; i++)
+				{
+					reader.read_asset(ASSET_TYPE_VFX, ents[i].effect.particleSystemDef);
+					reader.read_string(ents[i].effectSound.name);
+					read_alias_ptr(ents[i].aliasList);
+				}
+			}
+			walk_spatial_tree(walk, fx.reactiveSpatialTree);
+			if (const auto extras = reader.read_array(fx.extra98, 3, fx.extra98Count))
+			{
+				for (auto i = 0u; i < fx.extra98Count; i++)
+				{
+					reader.read_script_string(extras[i].strA);
+					reader.read_script_string(extras[i].strB);
+				}
+			}
+			reader.read_array(fx.extraA8, 1, fx.extraA8Count);
+
+			asset->clientSideEffects.oneshotEffectCount = fx.oneshotEffectCount;
+			asset->clientSideEffects.oneshotEffects = fx.oneshotEffects;
+			asset->clientSideEffects.oneshotEffectsTree = fx.oneshotEffectsTree;
+			asset->clientSideEffects.oneshotSoundCount = fx.oneshotSoundCount;
+			asset->clientSideEffects.oneshotSoundIndices = fx.oneshotSoundIndices;
+			asset->clientSideEffects.exploderCount = fx.exploderCount;
+			asset->clientSideEffects.exploders = fx.exploders;
+			asset->clientSideEffects.intervalSoundCount = fx.intervalSoundCount;
+			asset->clientSideEffects.intervalSounds = fx.intervalSounds;
+			asset->clientSideEffects.loopSoundCount = fx.loopSoundCount;
+			asset->clientSideEffects.loopSounds = fx.loopSounds;
+			asset->clientSideEffects.soundsSpatialTree = fx.soundsSpatialTree;
+			asset->clientSideEffects.reactiveEntCount = fx.reactiveEntCount;
+			asset->clientSideEffects.reactiveEnts = fx.reactiveEnts;
+			asset->clientSideEffects.reactiveSpatialTree = fx.reactiveSpatialTree;
+		}
+
+		walk_create_fx(walk, asset->createFxAssetData);
+		walk.script_strings(asset->exploderNames, asset->exploderNameTotal);
+		walk_server_side_effects(walk, asset->serverSideEffects);
+		walk_mayhem_scenes(walk, *asset);
+		walk_spawners(walk, asset->spawners);
+		walk.array(asset->audioPASpeakers, asset->audioPASpeakerCount, 3);
+		walk.array(asset->audioPropNodes, asset->numAudioPropNodes, 3);
+		walk.array(asset->audioPropEdges, asset->numAudioPropEdges, 1);
+
+		if (const auto lookups = walk.array(asset->collmapLookups, asset->numCollmaps, 7))
+		{
+			for (auto i = 0u; i < asset->numCollmaps; i++)
+			{
+				walk.string(lookups[i].targetName);
+			}
+		}
+		reader.pop_stream();
+	}
+
 	void map_ents::write(zone_base* zone, zone_buffer* buf)
 	{
 		auto* data = this->asset_;
