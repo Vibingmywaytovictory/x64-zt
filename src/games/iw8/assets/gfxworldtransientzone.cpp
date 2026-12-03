@@ -193,6 +193,30 @@ namespace zonetool::iw8
 			walk_decal_volumes(walk, asset.decalVolumes);
 			walk_sun_shadow(walk, asset.compressedSunShadow);
 		}
+
+		void convert_164_raw_images(GfxImageRaw* images, const std::size_t count, const char* name)
+		{
+			for (std::size_t i = 0; i < count; i++)
+			{
+				images[i].desc.format = convert_164_pixel_format(images[i].desc.format, name);
+			}
+		}
+
+		void convert_164_formats(GfxWorldTransientZone* asset)
+		{
+			if (const auto lightmaps = asset->tempLightmapData)
+			{
+				for (auto& lightmap : lightmaps->lightmaps)
+				{
+					convert_164_raw_images(lightmap.textures, std::size(lightmap.textures), asset->name);
+				}
+			}
+
+			if (const auto volumes = asset->gpuLightGrid.tempLightGridVolumeData)
+			{
+				convert_164_raw_images(volumes->m_textures, std::size(volumes->m_textures), asset->name);
+			}
+		}
 	}
 
 	void gfx_world_transient_zone::read(zone_reader& reader, GfxWorldTransientZone* asset)
@@ -201,6 +225,11 @@ namespace zonetool::iw8
 		reader.read_string(asset->name);
 		walk_gfx_world_transient_zone(read_walk{reader}, *asset);
 		reader.pop_stream();
+
+		if (is_loading_164())
+		{
+			convert_164_formats(asset);
+		}
 	}
 
 	void gfx_world_transient_zone::write(zone_base* zone, zone_buffer* buf)

@@ -138,6 +138,12 @@ namespace zonetool::convert::iw9_jup
 			case source::ASSET_TYPE_STREAMING_INFO:
 				target::streaminginfo::dump(header_as<source::StreamingInfo>(header));
 				break;
+			case source::ASSET_TYPE_SCRIPTABLE:
+				target::scriptable::dump(header_as<source::ScriptableDef>(header));
+				break;
+			case source::ASSET_TYPE_VFX:
+				target::vfx::dump(header_as<source::ParticleSystemDef>(header));
+				break;
 			case source::ASSET_TYPE_XMODEL:
 				target::xmodel::dump(header_as<source::XModel>(header));
 				break;

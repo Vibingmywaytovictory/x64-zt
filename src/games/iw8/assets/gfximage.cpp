@@ -15,6 +15,12 @@ namespace zonetool::iw8
 			return asset->flags & IMG_DISK_FLAG_PACKED_ATLAS ? asset->atlasInfo.packedAtlasDataSize : 0;
 		}
 
+		void convert_164_format(GfxImage* asset)
+		{
+			asset->format = convert_164_pixel_format(asset->format, asset->name);
+			asset->flags = static_cast<GfxImageFlags>(asset->flags & ~IMG_DISK_FLAG_USE_OODLE_COMPRESSION);
+		}
+
 		void read_resident_pixels(zone_reader& reader, GfxImage* asset)
 		{
 			reader.push_stream(XFILE_BLOCK_TEMP);
@@ -303,11 +309,32 @@ namespace zonetool::iw8
 		return ASSET_TYPE_IMAGE;
 	}
 
+	GfxPixelFormat convert_164_pixel_format(const GfxPixelFormat format, const char* name)
+	{
+		const auto value = static_cast<std::uint32_t>(format);
+		if (value >= GFX_PF_164_R16F && value <= GFX_PF_164_R8G8B8A8_SNORM)
+		{
+			return static_cast<GfxPixelFormat>(value - 2);
+		}
+
+		if (value > GFX_PF_164_R16_SNORM)
+		{
+			ZONETOOL_WARNING("Image \"%s\" has the 1.64 format %d without a 1.20 format", name, value);
+		}
+
+		return format;
+	}
+
 	void gfx_image::read(zone_reader& reader, GfxImage* asset)
 	{
 		reader.push_stream(XFILE_BLOCK_VIRTUAL);
 		reader.read_string(asset->name);
 		reader.read_array(asset->packedAtlasData, 0, packed_atlas_data_size(asset));
+
+		if (is_loading_164())
+		{
+			convert_164_format(asset);
+		}
 
 		if (const auto fallback = reader.read_single(asset->fallback, 7))
 		{

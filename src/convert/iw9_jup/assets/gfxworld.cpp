@@ -109,8 +109,8 @@ namespace zonetool::iw9::converter::jup::gfxworld
 				converted.clusterCount = info.clusterCount;
 				converted.vertexCount = info.vertexCount;
 				converted.transientZone = info.transientZone;
-				converted.unknown1C = info.unknown1C; // TODO: survey only
-				converted.flags = info.flags; // TODO: survey only
+				converted.unknown1C = static_cast<unsigned char>((info.unknown1C & 0x0Fu) | ((info.unknown1C & 0xF0u) << 1));
+				converted.flags = info.flags;
 				converted.unknown20 = info.unknown1E;
 
 				if (const auto surface = find_packed_surface(world, packed, i))
@@ -312,16 +312,25 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			std::memcpy(result.probePosition, source.probePosition, sizeof(result.probePosition));
 			result.probeImageIndex = source.probeImageIndex;
 			result.lodLevel = source.lodLevel;
+			const auto is_sky_fallback = (source.flags & REFLECTION_PROBE_INSTANCE_NO_PARALLAX) && source.priority < -1e30f;
 			result.flags = source.flags;
+			if (!(source.flags & REFLECTION_PROBE_INSTANCE_NO_PARALLAX))
+			{
+				result.flags |= 0x10;
+			}
+			if (is_sky_fallback)
+			{
+				result.flags |= 0x20;
+			}
 			std::memcpy(result.probeRotation, source.probeRotation, sizeof(result.probeRotation));
 			copy_same(result.volumeObb, source.volumeObb);
 			result.priority = source.priority;
 			std::memcpy(result.featherNeg, source.feather, sizeof(result.featherNeg));
 			std::memcpy(result.featherPos, source.feather, sizeof(result.featherPos));
-			result.radianceScale = source.radianceScale;
+			result.radianceScale = source.radianceScale >= 1e30f ? 1.0f : source.radianceScale;
 			result.unknownF0 = 0xFFFFFFFFu;
 
-			if (source.flags & REFLECTION_PROBE_INSTANCE_NO_PARALLAX)
+			if (is_sky_fallback)
 			{
 				return;
 			}
@@ -641,6 +650,17 @@ namespace zonetool::iw9::converter::jup::gfxworld
 				{
 					convert_reflection_probe_instance(source.unknown70[i], instances[i]);
 				}
+				if (!source.unknown78)
+				{
+					for (auto i = 1u; i < source.unknown68; i++)
+					{
+						if (instances[i].flags & 0x20)
+						{
+							std::swap(instances[0], instances[i]);
+							break;
+						}
+					}
+				}
 				result.unknown58 = source.unknown68;
 				result.unknown60 = reinterpret_cast<unsigned char*>(instances);
 			}
@@ -684,7 +704,10 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			copy_same(result->unknown15A0, asset->unknown2540);
 			copy_same(result->unknown15B8, asset->unknown2558);
 			copy_same(result->unknown15E0, asset->unknown2580);
-			copy_same(result->unknown1618, asset->unknown25B8); // TODO: 0x102 in IW9 fort, 0x10002 in JUP fort
+			result->unknown1618[0] = asset->unknown25B8[0];
+			result->unknown1618[1] = 0;
+			result->unknown1618[2] = asset->unknown25B8[1];
+			result->unknown1618[3] = asset->unknown25B8[2];
 			result->transientZoneCount = asset->transientZoneCount;
 			std::memcpy(result->transientZones, asset->transientZones, sizeof(result->transientZones));
 

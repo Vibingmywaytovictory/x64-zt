@@ -55,6 +55,7 @@ namespace zonetool::iw9::converter::jup::material
 			std::vector<texture_slot> textures;
 			std::vector<constant_slot> constants;
 			std::string signature;
+			std::string slot_signature;
 			std::array<char, sizeof(target::Material::unknown48)> unknown48;
 		};
 
@@ -137,6 +138,7 @@ namespace zonetool::iw9::converter::jup::material
 			control_material control{};
 			control.techset = union_asset_hash(material);
 			control.signature = full_signature(material);
+			control.slot_signature = slot_signature(material);
 			for (auto i = 0; material->textureTable && i < material->textureCount; i++)
 			{
 				const auto& texture = material->textureTable[i];
@@ -173,7 +175,7 @@ namespace zonetool::iw9::converter::jup::material
 			return control;
 		}
 
-		std::unordered_map<std::uint64_t, control_material> load_iw9_materials(const char* zone_name, std::unordered_map<std::string, std::uint64_t>& slot_signatures)
+		std::unordered_map<std::uint64_t, control_material> load_iw9_materials(const char* zone_name)
 		{
 			std::unordered_map<std::uint64_t, control_material> materials;
 			const auto path = game_files::find_zone(zone_name);
@@ -200,7 +202,6 @@ namespace zonetool::iw9::converter::jup::material
 
 				const auto* material = static_cast<const Material*>(asset.header);
 				materials.emplace(hash_value(material->name.value), make_control_material(material));
-				slot_signatures.emplace(slot_signature(material), union_asset_hash(material));
 			}
 
 			return materials;
@@ -253,15 +254,35 @@ namespace zonetool::iw9::converter::jup::material
 		template <typename T>
 		void vote_slots(slot_votes<T>& votes, const std::vector<slot_value<T>>& source, const std::vector<slot_value<T>>& converted)
 		{
+			std::map<T, int> source_counts;
+			for (const auto& source_slot : source)
+			{
+				source_counts[source_slot.value]++;
+			}
+
+			std::map<T, int> converted_counts;
+			for (const auto& converted_slot : converted)
+			{
+				converted_counts[converted_slot.value]++;
+			}
+
 			for (const auto& source_slot : source)
 			{
 				votes.source_slots.emplace(source_slot.slot);
 				for (const auto& converted_slot : converted)
 				{
-					if (source_slot.value == converted_slot.value)
+					if (source_slot.value != converted_slot.value)
 					{
-						votes.moves[source_slot.slot][converted_slot.slot]++;
+						continue;
 					}
+
+					if (source_slot.slot != converted_slot.slot
+						&& (source_counts[source_slot.value] > 1 || converted_counts[converted_slot.value] > 1))
+					{
+						continue;
+					}
+
+					votes.moves[source_slot.slot][converted_slot.slot]++;
 				}
 			}
 
@@ -370,6 +391,7 @@ namespace zonetool::iw9::converter::jup::material
 				if (routes.techsets.contains(material.techset))
 				{
 					routes.full_signatures.emplace(material.signature, material.techset);
+					routes.slot_signatures.emplace(material.slot_signature, material.techset);
 				}
 			}
 		}
@@ -379,8 +401,7 @@ namespace zonetool::iw9::converter::jup::material
 			control_routes routes;
 			for (const auto& [source_zone, target_zone] : control_maps)
 			{
-				std::unordered_map<std::string, std::uint64_t> slot_signatures;
-				const auto source = load_iw9_materials(source_zone, slot_signatures);
+				const auto source = load_iw9_materials(source_zone);
 
 				std::unordered_map<std::uint64_t, control_material> converted;
 				{
@@ -390,13 +411,6 @@ namespace zonetool::iw9::converter::jup::material
 				}
 
 				add_routes(routes, source, converted);
-				for (const auto& [signature, techset] : slot_signatures)
-				{
-					if (routes.techsets.contains(techset))
-					{
-						routes.slot_signatures.emplace(signature, techset);
-					}
-				}
 			}
 
 			return routes;
@@ -496,7 +510,7 @@ namespace zonetool::iw9::converter::jup::material
 				packed[1] <<= 2;
 			}
 
-			if (index == 4 && (packed[2] & 0xFF00))
+			if (index >= 4 && index <= 7 && (packed[2] & 0xFF00))
 			{
 				packed[2] += 0x100;
 			}

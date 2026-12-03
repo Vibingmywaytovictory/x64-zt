@@ -68,9 +68,50 @@ namespace zonetool::iw9::converter::jup::clipmap
 			return result;
 		}
 
+		float find_worldspawn_northyaw(const clipMap_t* asset)
+		{
+			constexpr std::uint64_t northyaw_key = 0x26F168A2A2B6EE2B;
+
+			const auto* map_ents = asset->mapEnts;
+			if (!map_ents || !map_ents->entityTable.itemCount)
+			{
+				map_ents = static_cast<MapEnts*>(db_find_asset(ASSET_TYPE_MAP_ENTS, xhash_name(asset->name)));
+			}
+
+			if (!map_ents)
+			{
+				return 0.0f;
+			}
+
+			const auto& table = map_ents->entityTable;
+			if (!table.items || !table.keys || !table.stringPool)
+			{
+				return 0.0f;
+			}
+
+			for (auto i = 0u; i < table.itemCount; i++)
+			{
+				const auto item = table.items[i];
+				if (i > 0 && (item & 0x80000000u))
+				{
+					break;
+				}
+
+				const auto type = (item >> 28) & 7u;
+				const auto key_index = (item >> 20) & 0xFFu;
+				const auto data = item & 0xFFFFFu;
+				if (type == 0 && key_index < table.keyCount && table.keys[key_index] == northyaw_key && data < table.stringPoolSize)
+				{
+					return std::strtof(table.stringPool + data, nullptr);
+				}
+			}
+
+			return 0.0f;
+		}
+
 		target::clipMap_t* convert(clipMap_t* asset, utils::memory::allocator& allocator)
 		{
-			static_assert(offsetof(target::clipMap_t, unknown80) == offsetof(clipMap_t, broadphaseMin));
+			static_assert(offsetof(target::clipMap_t, gravity) == offsetof(clipMap_t, broadphaseMin));
 
 			const auto result = allocator.allocate<target::clipMap_t>();
 			result->name.value = asset->name.value;
@@ -79,7 +120,8 @@ namespace zonetool::iw9::converter::jup::clipmap
 			result->unknown18 = convert_skies(asset, allocator);
 			result->unknown20 = asset->unknown20;
 			std::memcpy(&result->unknown28, &asset->unknown28, sizeof(result->unknown28));
-			result->unknown80 = 800.0f; // TODO: survey of six stock maps
+			result->gravity = 800.0f;
+			result->northYaw = find_worldspawn_northyaw(asset);
 			std::memcpy(result->broadphaseMin, asset->broadphaseMin, sizeof(result->broadphaseMin));
 			std::memcpy(result->broadphaseMax, asset->broadphaseMax, sizeof(result->broadphaseMax));
 			std::memcpy(result->unknownA4, asset->unknown98, sizeof(result->unknownA4));
