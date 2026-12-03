@@ -30,7 +30,7 @@ The `v2` branch is a standalone rewrite of x64-zt with the assistance of AI to h
 | `iw5` | Modern Warfare 3 (read only, x86) | `docs/X86_GAMES_AS_X64_X64ZT_2.md` |
 | `iw6` | Ghosts | `docs/IW6_SUPPORT.md` |
 | `iw7` | Infinite Warfare | `docs/IW7_IW8_MAP_PORT.md` |
-| `iw8` | Modern Warfare 2019 1.20 | `docs/IW8_SUPPORT.md`, `docs/IW8_IN_IW7_FOCUS.md` |
+| `iw8` | Modern Warfare 2019 1.20 and 1.64.5-1.69 | `docs/IW8_SUPPORT.md`, `docs/IW8_IN_IW7_FOCUS.md`, `docs/IW8_167_SUPPORT.md` |
 | `iw9` | Modern Warfare II 1.25 S6 (partial: cannot build every asset) | `docs/JUP_SUPPORT.md`, `docs/HANDOFF_IW9_MAP_REBUILD.md` |
 | `s1` | Advanced Warfare | `docs/S1_SUPPORT.md` |
 | `s2` | WWII | `docs/S2_SUPPORT.md`, `docs/IMPROVE_H1_S2.md` |
@@ -189,6 +189,7 @@ Without a command, `zonetool.exe` opens an interactive console that waits for in
 - S4 also reads its fastfiles and `pak_*.xpak` files from the CASC storage in `Data/`, and loads Oodle from the game folder. The supported build is the Battle.net 1.14 install.
 - IW8 `verifyzone` of a zone that does not exist prints `not found in CASC storage` and returns exit code 0. Read the log line, not the exit code.
 - IW8 1.64+ sound banks hold Opus audio (format `0x0E`), and 1.20 has no Opus decoder. The dump of a sound bank converts its loaded streamkey and its streamed `.sabs` files (`[patch_]<zone>.sabs`, or `<gameLanguage>_[patch_]<zone>.sabs` for a language bank) to FLAC. It writes the `.sabs` files to `dump/<zone>/soundbank/`. Ship these files with the zones. libopus and libFLAC (`deps/opus`, `deps/flac`) do the conversion.
+- IW8 1.64+ to 1.20 backport: run `dumpzone <zone> --target iw8 -target_path <1.20 folder>` with `-path` at the 1.64+ install. The `iw8_backport` converter sets each material to the 1.20 techset of the same name, else to the name without the 1.64 mask bits 57 and 30, else to the closest 1.20 techset with a warning. It dumps the 1.20 techsets and shaders that the zone owns, and writes `techset,,<name>` rows for the techsets of the 1.20 common zones. It makes streamed 2D images resident: `-max_image_size <n>` selects the largest stream that fits. Build the dump with the 1.20 folder as `-path`.
 - `zonetool.json` is next to `zonetool.exe`. Example: `{"game": "h1", "paths": {"h1": "path/to/mwr"}}`.
 - `dumpasset` finds only assets that the zone holds, not referenced ones (`type,,name` rows in the CSV). Type names are the CSV type names. IW7 also searches the converter required zones, so `dumpasset weapon <name> <view zone> --target iw8` converts the weapon with its view model loaded.
 - With `--target`, a converter loads its `required_zones` (h1_s2: `common_core_mp`, `common_mp` and others) and can also dump common-zone assets that a converted asset uses (h1_s2 `dump_used`: images, xanims, sounds with their loaded sounds). The S2 `buildzone` skips the ones S2 already ships through the `ignore` rows.
@@ -327,6 +328,7 @@ src/convert/<a>_<b>/assets/<type>.*  one file pair for each asset type
 ```
 
 - The namespace is `zonetool::<a>::converter::<b>::<type>`, for example `zonetool::iw5::converter::iw7::xmodel`.
+- A converter between two builds of one game has a descriptive folder name, for example `iw8_backport` (IW8 1.64+ to 1.20). Add the folder to `converter_games` in `src/games.lua` with its source and target game.
 - Each type has `dump(<a>::T*)`. If another type needs the converted asset, the type also has `convert()`. `dump()` calls `convert()`, then the `dump()` of game `<b>`:
 
 ```cpp
@@ -380,7 +382,7 @@ Address forms of the dumps:
 
 | Dumps | Addresses |
 |---|---|
-| `h1` (1.15), `iw8`, `iw9`, `s4` | RVAs (image base 0). `asm_slice.py` accepts an RVA or a `0x140...` address |
+| `h1` (1.15), `iw8`, `iw9`, `s4`, `s4_1.10` | RVAs (image base 0). `asm_slice.py` accepts an RVA or a `0x140...` address |
 | `h1_1.4`, `h2`, `iw6`, `iw7`, `s1`, `s2` | Full addresses with image base `0x140000000` |
 | `t9` | Full addresses with image base `0x7ff6d7c90000`. Always give a full address, never an RVA |
 
@@ -1020,7 +1022,7 @@ grep -n "struct GfxStateBits" -A12 src/games/h1/structs.hpp
 grep -n "r_smodelInstancedRenderer" re_reference/iw7/ship/strings.txt
 ```
 
-- Dump names: `h1` (1.15, RVAs), `h1_1.4` (full addresses), `h2`, `iw6`, `iw7`, `iw8`, `iw9`, `s1`, `s2`, `s4`, `t9`.
+- Dump names: `h1` (1.15, RVAs), `h1_1.4` (full addresses), `h2`, `iw6`, `iw7`, `iw8` (1.20), `iw8_1.67` (full addresses `0x7ff7...`), `iw9`, `s1`, `s2`, `s4` (1.14), `s4_1.10`, `t9`.
 - `-l` maps a call stack to function names. `-a` prints the lines around an address. `-c` lists every call site of a function.
 - `-r` searches the text of each line with a regex, not an address. Use it for a string label, a global or a field offset.
 - The build log names each asset that it parses. Search the log for the asset name.

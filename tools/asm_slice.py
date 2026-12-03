@@ -14,12 +14,14 @@ DUMPS = {
 	"iw6": "iw6/ship",
 	"iw7": "iw7/ship",
 	"iw8": "iw8/ship",
+	"iw8_1.67": "iw8/1.67/dump",
 	"iw9": "iw9/ship",
 	"iw9_jup": "iw9-jup",
 	"jup_s6": "jup/s6",
 	"s1": "s1/ship",
 	"s2": "s2/ship",
 	"s4": "s4/ship",
+	"s4_1.10": "s4/1.10",
 	"t9": "t9/ship",
 }
 FUNC_LINE = re.compile(r"^(\d+):; FUNC ([0-9a-fA-F]+) ([0-9a-fA-F]+) (.*)$")

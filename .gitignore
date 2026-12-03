@@ -20,6 +20,8 @@ re_reference/**/game.c
 re_reference/s4/1.10
 re_reference/iw8/1.67
 
+tools/re/
+
 iw8_asset_listing/
 asset_listing/
 /.gsclsp/config.json

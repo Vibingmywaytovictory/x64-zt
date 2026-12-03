@@ -13,7 +13,8 @@ This folder holds IDA text exports of the game executables that x64-zt supports.
 | `iw9/ship/` | IW9 (MWII 2022) ship. Addresses are RVAs. The asm is split into `ship_asm.txt.xz.000`, `.001` |
 | `s1/ship/` | S1 (AW) ship |
 | `s2/ship/` | S2 (WWII) ship |
-| `s4/ship/` | S4 (Vanguard) ship |
+| `s4/ship/` | S4 (Vanguard) 1.14 ship |
+| `s4/1.10/` | S4 (Vanguard) 1.10, memory dump `vg_110_dump.exe`. Capstone output of `tools/re/pe_asm_dump.py`, not IDA. Addresses are true RVAs (the `s4` 1.14 dump uses RVA - 0x1000). |
 | `t9/ship/` | T9 (Black Ops Cold War) ship |
 
 ## Rules for agents
