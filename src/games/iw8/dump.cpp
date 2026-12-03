@@ -144,22 +144,6 @@ namespace zonetool::iw8
 			}
 		}
 
-		void dump_asset(const loaded_asset& asset)
-		{
-			switch (asset.type)
-			{
-#define DUMP_ASSET(type, asset_class, struct_name) \
-			case type: \
-				dump_if_supported<asset_class>(static_cast<struct_name*>(asset.header)); \
-				break;
-				IW8_ASSETS(DUMP_ASSET)
-				IW8_READ_ONLY_ASSETS(DUMP_ASSET)
-#undef DUMP_ASSET
-			default:
-				break;
-			}
-		}
-
 		std::string asset_csv(const std::vector<loaded_asset>& assets)
 		{
 			std::string text;
@@ -251,6 +235,22 @@ namespace zonetool::iw8
 		return type_to_int(type) >= 0;
 	}
 
+	void dump_asset(const XAssetType type, void* header)
+	{
+		switch (type)
+		{
+#define DUMP_ASSET(type, asset_class, struct_name) \
+		case type: \
+			dump_if_supported<asset_class>(static_cast<struct_name*>(header)); \
+			break;
+			IW8_ASSETS(DUMP_ASSET)
+			IW8_READ_ONLY_ASSETS(DUMP_ASSET)
+#undef DUMP_ASSET
+		default:
+			break;
+		}
+	}
+
 	void dump_zone(const std::filesystem::path& zone_folder, const std::filesystem::path& zone_path, const converter* converter)
 	{
 		const auto _ = gsl::finally(db_clear);
@@ -277,7 +277,7 @@ namespace zonetool::iw8
 				}
 				else
 				{
-					dump_asset(asset);
+					dump_asset(asset.type, asset.header);
 				}
 			}
 			catch (const std::exception& e)
@@ -333,7 +333,7 @@ namespace zonetool::iw8
 			}
 			else
 			{
-				dump_asset(*asset);
+				dump_asset(asset->type, asset->header);
 			}
 		}
 

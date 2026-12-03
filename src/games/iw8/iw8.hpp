@@ -64,6 +64,15 @@
 	x(ASSET_TYPE_EDGE_LIST, map_edge_list, MapEdgeList) \
 	x(ASSET_TYPE_XANIM_DYNAMICBONES, dynamic_bones, XAnimDynamicBones) \
 	x(ASSET_TYPE_XANIMCURVE, anim_curve, XAnimCurve) \
+	x(ASSET_TYPE_COVER_SELECTOR, cover_selector, CoverSelector) \
+	x(ASSET_TYPE_ENEMY_SELECTOR, enemy_selector, EnemySelector) \
+	x(ASSET_TYPE_CINEMATIC_MOTION, cinematic_motion, CinematicMotionDef) \
+	x(ASSET_TYPE_BEHAVIOR_TREE, behavior_tree, BehaviorTree) \
+	x(ASSET_TYPE_AI_ANIM_SET, animset, Animset) \
+	x(ASSET_TYPE_AI_ASM, ai_asm, ASM) \
+	x(ASSET_TYPE_SUIT, suit_def, SuitDef) \
+	x(ASSET_TYPE_XCAM, xcam, XCam) \
+	x(ASSET_TYPE_EXECUTION, execution_def, ExecutionDef) \
 	x(ASSET_TYPE_IMPACT_FX, impact_fx, FxImpactTable) \
 	x(ASSET_TYPE_SURFACE_FX, surface_fx, SurfaceFxTable) \
 	x(ASSET_TYPE_NET_CONST_STRINGS, net_const_strings, NetConstStrings) \
@@ -91,24 +100,15 @@
 	x(ASSET_TYPE_DDL, ddl_file, DDLFile) \
 	x(ASSET_TYPE_LUA_FILE, lua_file, LuaFile) \
 	x(ASSET_TYPE_SUITANIMPACKAGE, suit_anim_package, SuitAnimPackage) \
-	x(ASSET_TYPE_SUIT, suit_def, SuitDef) \
-	x(ASSET_TYPE_COVER_SELECTOR, cover_selector, CoverSelector) \
-	x(ASSET_TYPE_ENEMY_SELECTOR, enemy_selector, EnemySelector) \
 	x(ASSET_TYPE_CLIENT_CHARACTER, client_character, ClientCharacter) \
-	x(ASSET_TYPE_CINEMATIC_MOTION, cinematic_motion, CinematicMotionDef) \
 	x(ASSET_TYPE_ACCESSORY, accessory_def, AccessoryDef) \
 	x(ASSET_TYPE_LOC_DMG_TABLE, loc_dmg_table, LocDmgTable) \
 	x(ASSET_TYPE_BULLET_PENETRATION, bullet_penetration, BulletPenetration) \
-	x(ASSET_TYPE_XCAM, xcam, XCam) \
 	x(ASSET_TYPE_ANIMCLASS, anim_class, AnimationClass) \
 	x(ASSET_TYPE_MAYHEM, mayhem, MayhemData) \
 	x(ASSET_TYPE_CARRY_OBJECT, carry_object, CarryObjectDef) \
 	x(ASSET_TYPE_SOUND_BANK_LIST, sound_bank_list, SoundBankListDef) \
-	x(ASSET_TYPE_EXECUTION, execution_def, ExecutionDef) \
 	x(ASSET_TYPE_CAMO, camo, Camo) \
-	x(ASSET_TYPE_BEHAVIOR_TREE, behavior_tree, BehaviorTree) \
-	x(ASSET_TYPE_AI_ANIM_SET, animset, Animset) \
-	x(ASSET_TYPE_AI_ASM, ai_asm, ASM) \
 	x(ASSET_TYPE_STREAM_TREE_OVERRIDE, stream_tree_override, StreamTreeOverride) \
 	x(ASSET_TYPE_EQUIPMENT_SND_TABLE, equipment_sound_table, EquipmentSoundTable) \
 	x(ASSET_TYPE_TTF, ttf_def, TTFDef) \
@@ -205,6 +205,7 @@ namespace zonetool::iw8
 	const char* type_to_string(XAssetType type);
 	std::int32_t type_to_int(const std::string& type);
 	bool is_valid_asset_type(const std::string& type);
+	void dump_asset(XAssetType type, void* header);
 }
 
 #include "zone/zone.hpp"

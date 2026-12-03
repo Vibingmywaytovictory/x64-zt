@@ -49,6 +49,9 @@ games = {
 			dependencies.use(directxtex)
 		end,
 	},
+	converter_games = {
+		iw8_backport = {"iw8", "iw8"},
+	},
 	converter_requires = {
 		s1_h2 = {"h1"},
 		s1_s2 = {"h1"},
@@ -133,9 +136,13 @@ function games.converters()
 
 	local converters = {}
 	for _, dir in ipairs(os.matchdirs("src/convert/*")) do
-		local source, target = path.getname(dir):match("^(%w+)_(%w+)$")
-		if source and table.contains(games.enabled, source) and table.contains(games.enabled, target) and games.requirements_met(source .. "_" .. target) then
-			table.insert(converters, {source = source, target = target})
+		local name = path.getname(dir)
+		local source, target = name:match("^(%w+)_(%w+)$")
+		if games.converter_games[name] then
+			source, target = table.unpack(games.converter_games[name])
+		end
+		if source and table.contains(games.enabled, source) and table.contains(games.enabled, target) and games.requirements_met(name) then
+			table.insert(converters, {name = name, source = source, target = target})
 		end
 	end
 	return converters
@@ -152,7 +159,7 @@ function games.write_enabled_header()
 
 	local converter_list = {}
 	for _, converter in ipairs(games.converters()) do
-		table.insert(converter_list, "x(" .. converter.source .. ", " .. converter.target .. ")")
+		table.insert(converter_list, "x(" .. converter.name .. ")")
 	end
 	table.insert(lines, "#define ZONETOOL_CONVERTERS(x) " .. table.concat(converter_list, " "))
 
@@ -194,9 +201,9 @@ local function game_project(name)
 end
 
 local function converter_project(converter)
-	local name = converter.source .. "_" .. converter.target
+	local name = converter.name
 
-	project("convert-" .. converter.source .. "-" .. converter.target)
+	project("convert-" .. name:gsub("_", "-"))
 		kind "StaticLib"
 		language "C++"
 
@@ -210,7 +217,7 @@ local function converter_project(converter)
 
 		local enabled_converters = {}
 		for _, enabled in ipairs(games.converters()) do
-			table.insert(enabled_converters, enabled.source .. "_" .. enabled.target)
+			table.insert(enabled_converters, enabled.name)
 		end
 
 		for _, stage in ipairs(games.converter_stages[name] or {}) do
@@ -269,6 +276,6 @@ function games.import()
 	end
 
 	for _, converter in ipairs(games.converters()) do
-		links {"convert-" .. converter.source .. "-" .. converter.target}
+		links {"convert-" .. converter.name:gsub("_", "-")}
 	end
 end

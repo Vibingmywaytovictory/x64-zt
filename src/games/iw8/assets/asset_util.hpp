@@ -328,9 +328,16 @@ namespace zonetool::iw8
 		}
 
 		template <typename T>
-		void asset(XAssetType, T*& field)
+		void asset(const XAssetType type, T*& field)
 		{
-			this->dump.dump_asset(field);
+			if constexpr (requires { field->name; })
+			{
+				this->dump.dump_asset(field);
+			}
+			else
+			{
+				this->dump.dump_string(field ? get_asset_name(type, field) : nullptr);
+			}
 		}
 
 		void script_strings(scr_string_t*& field, const std::size_t count)
@@ -373,6 +380,7 @@ namespace zonetool::iw8
 	struct parse_walk
 	{
 		assetmanager::reader& read;
+		zone_memory* mem = nullptr;
 
 		template <typename T>
 		T* array(T*& field, std::size_t, std::uint32_t)
@@ -387,9 +395,21 @@ namespace zonetool::iw8
 		}
 
 		template <typename T>
-		void asset(XAssetType, T*& field)
+		void asset(const XAssetType type, T*& field)
 		{
-			parse_asset(this->read, field);
+			if constexpr (requires { field->name; })
+			{
+				parse_asset(this->read, field);
+			}
+			else
+			{
+				const auto* name = this->read.read_string();
+				field = name ? this->mem->allocate<T>() : nullptr;
+				if (field)
+				{
+					*get_asset_loader(type).name(field) = name;
+				}
+			}
 		}
 
 		unsigned int temp_count(const unsigned int count)

@@ -110,7 +110,7 @@ namespace csv
 			}
 		}
 
-		if (!buffer.empty())
+		if (!src.empty())
 		{
 			res.push_back(buffer);
 		}

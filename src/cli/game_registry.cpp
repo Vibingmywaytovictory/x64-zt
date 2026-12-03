@@ -7,7 +7,7 @@
 ZONETOOL_GAMES(DECLARE_GAME)
 #undef DECLARE_GAME
 
-#define DECLARE_CONVERTER(source, target) namespace zonetool::convert::source##_##target { const converter& definition(); }
+#define DECLARE_CONVERTER(name) namespace zonetool::convert::name { const converter& definition(); }
 ZONETOOL_CONVERTERS(DECLARE_CONVERTER)
 #undef DECLARE_CONVERTER
 
@@ -36,7 +36,7 @@ namespace zonetool::cli
 
 	const converter* find_converter(const std::string_view source, const std::string_view target)
 	{
-#define CONVERTER_ENTRY(source, target) &convert::source##_##target::definition(),
+#define CONVERTER_ENTRY(name) &convert::name::definition(),
 		static const std::vector<const converter*> converters{ZONETOOL_CONVERTERS(CONVERTER_ENTRY)};
 #undef CONVERTER_ENTRY
 
