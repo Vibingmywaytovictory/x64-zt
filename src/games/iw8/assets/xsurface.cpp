@@ -580,7 +580,7 @@ namespace zonetool::iw8
 		buf->pop_stream();
 	}
 
-	void xmodel_surfs::dump(XModelSurfs* asset)
+	std::optional<xmodel_surfs_164_resident> xmodel_surfs::read_streamed_164(const XModelSurfs* asset)
 	{
 		std::vector<XSurface_164> raw_164;
 		{
@@ -591,34 +591,48 @@ namespace zonetool::iw8
 			}
 		}
 
-		std::string repacked;
-		std::vector<XSurface> repacked_surfs;
+		if (raw_164.empty() || !asset->shared || shared_resident(asset->shared) || !asset->xpakEntry.key)
+		{
+			return {};
+		}
+
+		const auto streamed = xpak::read(asset->xpakEntry.key, asset->shared->dataSize);
+		if (!streamed || streamed->empty())
+		{
+			return {};
+		}
+
+		xmodel_surfs_164_resident result;
+		result.surfs.assign(asset->surfs, asset->surfs + asset->numsurfs);
+		if (!repack_shared_164(reinterpret_cast<const std::uint8_t*>(streamed->data()), streamed->size(),
+			raw_164.data(), result.surfs.data(), asset->numsurfs, result.data))
+		{
+			return {};
+		}
+
+		return result;
+	}
+
+	void xmodel_surfs::dump(XModelSurfs* asset)
+	{
 		XSurfaceShared repacked_shared{};
 		XModelSurfs repacked_asset{};
-		if (!raw_164.empty() && asset->shared && !shared_resident(asset->shared) && asset->xpakEntry.key)
+		auto repacked = read_streamed_164(asset);
+		if (repacked)
 		{
-			const auto streamed = xpak::read(asset->xpakEntry.key, asset->shared->dataSize);
-			if (streamed && !streamed->empty())
+			repacked_shared = *asset->shared;
+			repacked_shared.data.residentData = repacked->data.data();
+			repacked_shared.dataSize = static_cast<unsigned int>(repacked->data.size());
+			repacked_shared.flags = static_cast<XSurfaceSharedFlags>(repacked_shared.flags & ~XSURFACE_SHARED_STREAMED);
+			for (auto& surf : repacked->surfs)
 			{
-				repacked_surfs.assign(asset->surfs, asset->surfs + asset->numsurfs);
-				if (repack_shared_164(reinterpret_cast<const std::uint8_t*>(streamed->data()), streamed->size(),
-					raw_164.data(), repacked_surfs.data(), asset->numsurfs, repacked))
-				{
-					repacked_shared = *asset->shared;
-					repacked_shared.data.residentData = repacked.data();
-					repacked_shared.dataSize = static_cast<unsigned int>(repacked.size());
-					repacked_shared.flags = static_cast<XSurfaceSharedFlags>(repacked_shared.flags & ~XSURFACE_SHARED_STREAMED);
-					for (auto& surf : repacked_surfs)
-					{
-						surf.shared = &repacked_shared;
-					}
-					repacked_asset = *asset;
-					repacked_asset.surfs = repacked_surfs.data();
-					repacked_asset.shared = &repacked_shared;
-					repacked_asset.xpakEntry = {};
-					asset = &repacked_asset;
-				}
+				surf.shared = &repacked_shared;
 			}
+			repacked_asset = *asset;
+			repacked_asset.surfs = repacked->surfs.data();
+			repacked_asset.shared = &repacked_shared;
+			repacked_asset.xpakEntry = {};
+			asset = &repacked_asset;
 		}
 
 		assetmanager::dumper dump;

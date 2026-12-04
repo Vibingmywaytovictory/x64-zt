@@ -247,6 +247,10 @@ namespace zonetool::convert::iw8_backport
 			case zonetool::iw8::ASSET_TYPE_ST_TERRAIN:
 				target::stterrain::dump(header_as<zonetool::iw8::StTerrain>(header));
 				break;
+			case zonetool::iw8::ASSET_TYPE_STREAMING_INFO:
+				target::common_refs::note_streaming_info(header_as<zonetool::iw8::StreamingInfo>(header));
+				zonetool::iw8::dump_asset(static_cast<zonetool::iw8::XAssetType>(type), header);
+				break;
 			case zonetool::iw8::ASSET_TYPE_NET_CONST_STRINGS:
 				if (header_as<zonetool::iw8::NetConstStrings>(header)->stringType == zonetool::iw8::NETCONSTSTRINGTYPE_WEAPON)
 				{

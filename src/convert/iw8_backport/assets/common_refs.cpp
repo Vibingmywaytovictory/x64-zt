@@ -18,6 +18,8 @@ namespace zonetool::iw8::converter::backport::common_refs
 		{
 			ASSET_TYPE_IMAGE,
 			ASSET_TYPE_MATERIAL,
+			ASSET_TYPE_XMODEL_SURFS,
+			ASSET_TYPE_XMODEL,
 		};
 
 		constexpr std::array resident_120_zones
@@ -84,6 +86,7 @@ namespace zonetool::iw8::converter::backport::common_refs
 		};
 
 		std::optional<std::unordered_set<std::string>> resident_assets_120;
+		std::vector<std::string> map_transient_zones;
 
 		bool is_pullable_type(const XAssetType type)
 		{
@@ -121,7 +124,7 @@ namespace zonetool::iw8::converter::backport::common_refs
 
 		std::string resident_signature(const std::vector<std::string>& zones)
 		{
-			auto result = std::format("iw8 1.20 resident 1\nfolder {}\n", target_folder().string());
+			auto result = std::format("iw8 1.20 resident 2\nfolder {}\n", target_folder().string());
 			for (const auto& zone : zones)
 			{
 				result += std::format("zone {}\n", zone);
@@ -206,6 +209,14 @@ namespace zonetool::iw8::converter::backport::common_refs
 					{
 						if (!asset.referenced && is_pullable_type(asset.type))
 						{
+							if (asset.type == ASSET_TYPE_XMODEL_SURFS)
+							{
+								const auto* surfs = static_cast<const XModelSurfs*>(asset.header);
+								if (surfs->shared && (surfs->shared->flags & XSURFACE_SHARED_STREAMED))
+								{
+									continue;
+								}
+							}
 							entries.emplace(asset_key(asset.type, get_asset_name(asset.type, asset.header)));
 						}
 					}
@@ -265,7 +276,7 @@ namespace zonetool::iw8::converter::backport::common_refs
 						needed.insert(key);
 					}
 				}
-				else if (all_pullable)
+				else if (all_pullable || *type == ASSET_TYPE_MATERIAL)
 				{
 					owned.insert(asset_key(*type, rest));
 				}
@@ -319,17 +330,40 @@ namespace zonetool::iw8::converter::backport::common_refs
 			const std::unordered_set<std::string>& owned, const std::unordered_set<std::string>& resident,
 			const std::unordered_set<std::string>& pulled, std::unordered_set<std::string>& needed)
 		{
-			if (type != ASSET_TYPE_MATERIAL)
+			if (type == ASSET_TYPE_MATERIAL)
 			{
-				return;
-			}
-
-			const auto* mat = static_cast<const Material*>(header);
-			for (auto i = 0; mat->textureTable && i < mat->textureCount; ++i)
-			{
-				if (const auto* img = mat->textureTable[i].image)
+				const auto* mat = static_cast<const Material*>(header);
+				for (auto i = 0; mat->textureTable && i < mat->textureCount; ++i)
 				{
-					add_dependency(ASSET_TYPE_IMAGE, img->name, owned, resident, pulled, needed);
+					if (const auto* img = mat->textureTable[i].image)
+					{
+						add_dependency(ASSET_TYPE_IMAGE, img->name, owned, resident, pulled, needed);
+					}
+				}
+			}
+			else if (type == ASSET_TYPE_XMODEL)
+			{
+				const auto* model = static_cast<const XModel*>(header);
+				for (auto i = 0; model->materialHandles && i < model->numsurfs; ++i)
+				{
+					if (const auto* mat = model->materialHandles[i])
+					{
+						add_dependency(ASSET_TYPE_MATERIAL, mat->name, owned, resident, pulled, needed);
+					}
+				}
+				for (const auto& lod : model->lodInfo)
+				{
+					if (lod.modelSurfsStaging)
+					{
+						add_dependency(ASSET_TYPE_XMODEL_SURFS, lod.modelSurfsStaging->name, owned, resident, pulled, needed);
+					}
+				}
+				for (auto i = 0; model->mdaoVolumes && i < model->mdaoVolumeCount; ++i)
+				{
+					if (const auto* img = model->mdaoVolumes[i].volumeData)
+					{
+						add_dependency(ASSET_TYPE_IMAGE, img->name, owned, resident, pulled, needed);
+					}
 				}
 			}
 		}
@@ -391,8 +425,35 @@ namespace zonetool::iw8::converter::backport::common_refs
 		}
 	}
 
+	void note_streaming_info(const StreamingInfo* info)
+	{
+		if (!info || !info->transientInfo)
+		{
+			return;
+		}
+
+		for (auto i = 0u; info->transientInfo->transientFiles && i < info->transientInfo->transientFileCount; ++i)
+		{
+			const auto* name = info->transientInfo->transientFiles[i].name;
+			if (!name || !name[0])
+			{
+				continue;
+			}
+
+			const std::string_view sv(name);
+			if (sv.ends_with("_tr") && sv.find("_cg_") == std::string_view::npos)
+			{
+				if (std::ranges::find(map_transient_zones, sv) == map_transient_zones.end())
+				{
+					map_transient_zones.emplace_back(sv);
+				}
+			}
+		}
+	}
+
 	void dump_missing(const std::string& zone_name)
 	{
+		const auto transients = std::exchange(map_transient_zones, {});
 		if (!is_map_zone(zone_name))
 		{
 			return;
@@ -412,13 +473,35 @@ namespace zonetool::iw8::converter::backport::common_refs
 			return;
 		}
 
+		std::vector<const char*> transient_ptrs;
+		const auto prefix = zone_name + "_";
+		for (const auto& name : transients)
+		{
+			if (name.starts_with(prefix))
+			{
+				transient_ptrs.push_back(name.c_str());
+			}
+		}
+
 		std::unordered_set<std::string> pulled;
 		std::map<std::string, std::size_t> pulled_counts;
 
-		scan_164_zones(source_164_material_zones, owned, resident, needed, pulled, pulled_counts);
-		if (!needed.empty())
+		for (auto pass = 0; pass < 3 && !needed.empty(); ++pass)
 		{
-			scan_164_zones(source_164_asset_zones, owned, resident, needed, pulled, pulled_counts);
+			const auto before = pulled.size();
+			scan_164_zones(source_164_material_zones, owned, resident, needed, pulled, pulled_counts);
+			if (!needed.empty())
+			{
+				scan_164_zones(source_164_asset_zones, owned, resident, needed, pulled, pulled_counts);
+			}
+			if (!needed.empty() && !transient_ptrs.empty())
+			{
+				scan_164_zones(transient_ptrs, owned, resident, needed, pulled, pulled_counts);
+			}
+			if (pulled.size() == before)
+			{
+				break;
+			}
 		}
 
 		if (!pulled_counts.empty())

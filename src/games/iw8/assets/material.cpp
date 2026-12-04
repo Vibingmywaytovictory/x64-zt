@@ -102,7 +102,7 @@ namespace zonetool::iw8
 			for (auto i = 0; i < count; i++)
 			{
 				auto& index = textures[i].index;
-				if (index >= 148)
+				if (index >= 147)
 				{
 					index -= 3;
 				}

@@ -3,6 +3,12 @@
 
 namespace zonetool::iw8
 {
+	struct xmodel_surfs_164_resident
+	{
+		std::string data;
+		std::vector<XSurface> surfs;
+	};
+
 	class xmodel_surfs : public asset_interface
 	{
 	private:
@@ -23,6 +29,7 @@ namespace zonetool::iw8
 		static void read(zone_reader& reader, XModelSurfs* asset);
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
+		static std::optional<xmodel_surfs_164_resident> read_streamed_164(const XModelSurfs* asset);
 		static void dump(XModelSurfs* asset);
 	};
 }

@@ -174,7 +174,7 @@ namespace zonetool::iw8::converter::backport::stterrain
 				clutter.streamKey->xpakInfo.key && clutter.wordCount && surface.clutterTileCount)
 			{
 				const auto* sk = clutter.streamKey;
-				const auto addr_bytes = align_up(static_cast<std::size_t>(surface.clutterTileCount) * sizeof(unsigned int), 16);
+				const auto addr_bytes = static_cast<std::size_t>(surface.clutterTileCount) * sizeof(unsigned int);
 				const auto sparse_bytes = static_cast<std::size_t>(clutter.wordCount) * sizeof(unsigned int);
 				if (auto data = xpak::read(sk->xpakInfo.key, sk->dataSize); data && data->size() >= addr_bytes + sparse_bytes)
 				{

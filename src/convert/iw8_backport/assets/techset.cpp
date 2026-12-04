@@ -445,7 +445,7 @@ namespace zonetool::iw8::converter::backport::techset
 			const auto textures = get_texture_indices(material);
 			const auto constants = get_constant_indices(material);
 
-			using score = std::tuple<std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::string>;
+			using score = std::tuple<std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::string>;
 			std::optional<score> best;
 			auto allow_missing_textures = false;
 			const auto consider = [&](const std::string& candidate_name)
@@ -459,9 +459,14 @@ namespace zonetool::iw8::converter::backport::techset
 				}
 
 				const auto missing_constants = std::ranges::count_if(candidate.constants, [&](const std::uint16_t index) { return !constants.contains(index); });
+				const auto drops_clutter_tint = textures.contains(144) &&
+					std::ranges::find(candidate.textures, std::uint16_t{144}) == candidate.textures.end();
+				const auto cull_mismatch = ((source->masks[0] ^ other->masks[0]) & 0x8000ull) != 0;
 				const score value
 				{
 					static_cast<std::size_t>(missing_textures),
+					static_cast<std::size_t>(drops_clutter_tint ? 1 : 0),
+					static_cast<std::size_t>(cull_mismatch ? 1 : 0),
 					static_cast<std::size_t>(tail_token(*source, 1) == tail_token(*other, 1) ? 0 : 100),
 					tail_distance(*source, *other),
 					static_cast<std::size_t>(std::popcount(source->masks[0] ^ other->masks[0]) + std::popcount(source->masks[1] ^ other->masks[1])),
@@ -510,10 +515,10 @@ namespace zonetool::iw8::converter::backport::techset
 
 			if (std::get<0>(*best))
 			{
-				ZONETOOL_WARNING("Material \"%s\": techset \"%s\" reads %zu textures that the material does not have", material->name, std::get<6>(*best).data(), std::get<0>(*best));
+				ZONETOOL_WARNING("Material \"%s\": techset \"%s\" reads %zu textures that the material does not have", material->name, std::get<8>(*best).data(), std::get<0>(*best));
 			}
 
-			return std::get<6>(*best);
+			return std::get<8>(*best);
 		}
 
 		bool is_usable(const std::string& name, const std::unordered_set<std::uint16_t>& textures)

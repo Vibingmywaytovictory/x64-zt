@@ -10,7 +10,7 @@ namespace zonetool::iw8::converter::backport::material
 {
 	namespace
 	{
-		constexpr auto ocean_water_techset = "tw/lit_3_lit_rpl_ta1_801000_1002000000010012_0_1_1_0_0_113810015b_0_0_1_0_0";
+		constexpr auto ocean_water_techset = "tw/lit_3_lit_bad_ta1_81006_1002000000010002_0_1_1_0_0_193810015b_0_0_1_0_0";
 		constexpr auto ocean_water_color_img = "cp_rave_water_lake_01_c&defaultspec~3601129516368716619";
 		constexpr auto ocean_water_normal_img = "cp_rave_water_lake_01_n&white~9191466797735456734";
 
@@ -71,6 +71,7 @@ namespace zonetool::iw8::converter::backport::material
 			}
 
 			auto converted = *asset;
+			converted.flags = 0x1e03;
 			auto techset = *asset->techniqueSet;
 			techset.name = ocean_water_techset;
 			converted.techniqueSet = &techset;
@@ -79,13 +80,16 @@ namespace zonetool::iw8::converter::backport::material
 			color_img.name = ocean_water_color_img;
 			GfxImage normal_img{};
 			normal_img.name = ocean_water_normal_img;
+			GfxImage white_img{};
+			white_img.name = "$white";
 			GfxImage black_img{};
 			black_img.name = "$black";
 
-			std::array<MaterialTextureDef, 3> textures
+			std::array<MaterialTextureDef, 4> textures
 			{
 				MaterialTextureDef{0, &color_img},
 				MaterialTextureDef{9, &normal_img},
+				MaterialTextureDef{27, &white_img},
 				MaterialTextureDef{59, &black_img},
 			};
 			converted.textureCount = static_cast<unsigned char>(textures.size());
@@ -95,13 +99,30 @@ namespace zonetool::iw8::converter::backport::material
 			for (auto i = 0; asset->constantTable && i < asset->constantCount; ++i)
 			{
 				const auto idx = asset->constantTable[i].index;
-				if (idx == 0 || idx == 9 || idx == 54 || idx == 72)
+				if (idx == 0 || idx == 9 || idx == 72)
 				{
-					constants.emplace_back(asset->constantTable[i]);
+					auto entry = asset->constantTable[i];
+					if (idx == 0)
+					{
+						MaterialLayerFlagsConstant flags{};
+						std::memcpy(&flags, entry.literal, sizeof(flags));
+						flags.uvScale[0] = 0x6100;
+						flags.uvScale[1] = 0x6100;
+						std::memcpy(entry.literal, &flags, sizeof(flags));
+					}
+					constants.emplace_back(entry);
 				}
 			}
-			set_constant(constants, 110, {0.5f, 0.4f, 0.0f, -0.02f});
-			set_constant(constants, 111, {0.5f, 0.6f, -0.0212f, -0.0212f});
+			constexpr std::array<std::uint32_t, 4> water_ranges_raw{0x9u, 0x6300ffu, 0x4f800000u, 0x0u};
+			std::array<float, 4> water_ranges{};
+			std::memcpy(water_ranges.data(), water_ranges_raw.data(), sizeof(water_ranges));
+			set_constant(constants, 54, water_ranges);
+			set_constant(constants, 63, {0.0f, 0.0f, 0.0f, 0.0f});
+			set_constant(constants, 87, {1e14f, 1e-10f, 0.0f, 1.0f});
+			set_constant(constants, 88, {1.0f, 1.0f, 1.0f, 1.0f});
+			set_constant(constants, 89, {0.21404f, 0.21404f, 0.21404f, 0.5f});
+			set_constant(constants, 110, {0.75f, 0.6f, 0.0f, -0.006f});
+			set_constant(constants, 111, {0.5f, 0.7f, 0.0f, -0.014f});
 			std::ranges::sort(constants, {}, &MaterialConstantDef::index);
 			converted.constantCount = static_cast<unsigned char>(constants.size());
 			converted.constantTable = constants.data();
@@ -114,6 +135,8 @@ namespace zonetool::iw8::converter::backport::material
 			pending_target_images.insert(ocean_water_normal_img);
 			add_csv_row("image", ocean_water_color_img);
 			add_csv_row("image", ocean_water_normal_img);
+			add_csv_row("image", ",$white");
+			add_csv_row("image", ",$black");
 
 			techset::use(ocean_water_techset, true);
 			ZONETOOL_INFO("Material \"%s\": converted 1.67 ocean atlas to IW8 1.20 scrolling water \"%s\"", asset->name, ocean_water_techset);
