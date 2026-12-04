@@ -4,6 +4,146 @@
 
 namespace zonetool::iw4
 {
+	typedef unsigned __int16 scr_string_t;
+
+	enum XAssetType : std::int32_t
+	{
+		ASSET_TYPE_PHYSPRESET = 0x0,
+		ASSET_TYPE_PHYSCOLLMAP = 0x1,
+		ASSET_TYPE_XANIMPARTS = 0x2,
+		ASSET_TYPE_XMODEL_SURFS = 0x3,
+		ASSET_TYPE_XMODEL = 0x4,
+		ASSET_TYPE_MATERIAL = 0x5,
+		ASSET_TYPE_PIXELSHADER = 0x6,
+		ASSET_TYPE_VERTEXSHADER = 0x7,
+		ASSET_TYPE_VERTEXDECL = 0x8,
+		ASSET_TYPE_TECHNIQUE_SET = 0x9,
+		ASSET_TYPE_IMAGE = 0xA,
+		ASSET_TYPE_SOUND = 0xB,
+		ASSET_TYPE_SOUND_CURVE = 0xC,
+		ASSET_TYPE_LOADED_SOUND = 0xD,
+		ASSET_TYPE_CLIPMAP_SP = 0xE,
+		ASSET_TYPE_CLIPMAP_MP = 0xF,
+		ASSET_TYPE_COMWORLD = 0x10,
+		ASSET_TYPE_GAMEWORLD_SP = 0x11,
+		ASSET_TYPE_GAMEWORLD_MP = 0x12,
+		ASSET_TYPE_MAP_ENTS = 0x13,
+		ASSET_TYPE_FXWORLD = 0x14,
+		ASSET_TYPE_GFXWORLD = 0x15,
+		ASSET_TYPE_LIGHT_DEF = 0x16,
+		ASSET_TYPE_UI_MAP = 0x17,
+		ASSET_TYPE_FONT = 0x18,
+		ASSET_TYPE_MENULIST = 0x19,
+		ASSET_TYPE_MENU = 0x1A,
+		ASSET_TYPE_LOCALIZE_ENTRY = 0x1B,
+		ASSET_TYPE_WEAPON = 0x1C,
+		ASSET_TYPE_SNDDRIVER_GLOBALS = 0x1D,
+		ASSET_TYPE_FX = 0x1E,
+		ASSET_TYPE_IMPACT_FX = 0x1F,
+		ASSET_TYPE_AITYPE = 0x20,
+		ASSET_TYPE_MPTYPE = 0x21,
+		ASSET_TYPE_CHARACTER = 0x22,
+		ASSET_TYPE_XMODELALIAS = 0x23,
+		ASSET_TYPE_RAWFILE = 0x24,
+		ASSET_TYPE_STRINGTABLE = 0x25,
+		ASSET_TYPE_LEADERBOARD = 0x26,
+		ASSET_TYPE_STRUCTURED_DATA_DEF = 0x27,
+		ASSET_TYPE_TRACER = 0x28,
+		ASSET_TYPE_VEHICLE = 0x29,
+		ASSET_TYPE_ADDON_MAP_ENTS = 0x2A,
+		ASSET_TYPE_COUNT = 0x2B,
+	};
+
+	enum XFileBlock
+	{
+		XFILE_BLOCK_TEMP,
+		XFILE_BLOCK_PHYSICAL,
+		XFILE_BLOCK_RUNTIME,
+		XFILE_BLOCK_VIRTUAL,
+		XFILE_BLOCK_LARGE,
+		XFILE_BLOCK_CALLBACK,
+		XFILE_BLOCK_VERTEX,
+		XFILE_BLOCK_INDEX,
+
+		MAX_XFILE_COUNT
+	};
+
+	union XAssetHeader
+	{
+		x86::pointer<void> data;
+	};
+
+	struct XAsset
+	{
+		XAssetType type;
+		XAssetHeader header;
+	};
+
+	struct ScriptStringList
+	{
+		std::int32_t count;
+		x86::pointer<x86::pointer<const char>> strings;
+	};
+
+	struct XAssetList
+	{
+		ScriptStringList stringList;
+		std::int32_t assetCount;
+		x86::pointer<XAsset> assets;
+	};
+
+	enum TextureSemantic
+	{
+		TS_2D = 0x0,
+		TS_FUNCTION = 0x1,
+		TS_COLOR_MAP = 0x2,
+		TS_UNUSED_1 = 0x3,
+		TS_UNUSED_2 = 0x4,
+		TS_NORMAL_MAP = 0x5,
+		TS_UNUSED_3 = 0x6,
+		TS_UNUSED_4 = 0x7,
+		TS_SPECULAR_MAP = 0x8,
+		TS_UNUSED_5 = 0x9,
+		TS_UNUSED_6 = 0xA,
+		TS_WATER_MAP = 0xB,
+	};
+
+	enum XAnimPartType
+	{
+		PART_TYPE_NO_QUAT = 0x0,
+		PART_TYPE_HALF_QUAT = 0x1,
+		PART_TYPE_FULL_QUAT = 0x2,
+		PART_TYPE_HALF_QUAT_NO_SIZE = 0x3,
+		PART_TYPE_FULL_QUAT_NO_SIZE = 0x4,
+		PART_TYPE_SMALL_TRANS = 0x5,
+		PART_TYPE_TRANS = 0x6,
+		PART_TYPE_TRANS_NO_SIZE = 0x7,
+		PART_TYPE_NO_TRANS = 0x8,
+		PART_TYPE_ALL = 0x9,
+
+		PART_TYPE_COUNT
+	};
+
+	enum MaterialShaderArgumentType
+	{
+		MTL_ARG_MATERIAL_VERTEX_CONST = 0x0,
+		MTL_ARG_LITERAL_VERTEX_CONST = 0x1,
+		MTL_ARG_MATERIAL_PIXEL_SAMPLER = 0x2,
+
+		MTL_ARG_CODE_PRIM_BEGIN = 0x3,
+
+		MTL_ARG_CODE_VERTEX_CONST = 0x3,
+		MTL_ARG_CODE_PIXEL_SAMPLER = 0x4,
+		MTL_ARG_CODE_PIXEL_CONST = 0x5,
+
+		MTL_ARG_CODE_PRIM_END = 0x6,
+
+		MTL_ARG_MATERIAL_PIXEL_CONST = 0x6,
+		MTL_ARG_LITERAL_PIXEL_CONST = 0x7,
+
+		MTL_ARG_COUNT
+	};
+
 	enum FxElemType : char
 	{
 		FX_ELEM_TYPE_SPRITE_BILLBOARD = 0x0,
@@ -660,14 +800,14 @@ namespace zonetool::iw4
 
 	struct XModel
 	{
-		x86::pointer<char> name;
+		x86::pointer<const char> name;
 		char numBones;
 		char numRootBones;
 		unsigned char numSurfaces;
 		char lodRampType;
 		float scale;
 		unsigned int noScalePartBits[6];
-		x86::pointer<short> boneNames;
+		x86::pointer<scr_string_t> boneNames;
 		x86::pointer<unsigned char> parentList;
 		x86::pointer<XModelAngle> tagAngles;
 		x86::pointer<XModelTagPos> tagPositions;
@@ -1536,7 +1676,7 @@ namespace zonetool::iw4
 
 	struct XAnimNotifyInfo
 	{
-		short name;
+		scr_string_t name;
 		float time;
 	};
 
@@ -1549,7 +1689,7 @@ namespace zonetool::iw4
 
 	struct XAnimParts
 	{
-		x86::pointer<char> name; // 0
+		x86::pointer<const char> name; // 0
 		unsigned short dataByteCount; // 4
 		unsigned short dataShortCount; // 6
 		unsigned short dataIntCount; // 8
@@ -1859,9 +1999,15 @@ namespace zonetool::iw4
 		Operand operand;
 	};
 
+	enum expressionEntryType : int
+	{
+		EET_OPERATOR = 0x0,
+		EET_OPERAND = 0x1,
+	};
+
 	struct expressionEntry	// 0xC
 	{
-		int type;
+		expressionEntryType type;
 		entryInternalData data;
 	};
 
@@ -2052,6 +2198,34 @@ namespace zonetool::iw4
 		x86::pointer<void> data;
 	};
 
+	enum ItemDefType
+	{
+		ITEM_TYPE_TEXT = 0x0,
+		ITEM_TYPE_BUTTON = 0x1,
+		ITEM_TYPE_RADIOBUTTON = 0x2,
+		ITEM_TYPE_CHECKBOX = 0x3,
+		ITEM_TYPE_EDITFIELD = 0x4,
+		ITEM_TYPE_COMBO = 0x5,
+		ITEM_TYPE_LISTBOX = 0x6,
+		ITEM_TYPE_MODEL = 0x7,
+		ITEM_TYPE_OWNERDRAW = 0x8,
+		ITEM_TYPE_NUMERICFIELD = 0x9,
+		ITEM_TYPE_SLIDER = 0xA,
+		ITEM_TYPE_YESNO = 0xB,
+		ITEM_TYPE_MULTI = 0xC,
+		ITEM_TYPE_DVARENUM = 0xD,
+		ITEM_TYPE_BIND = 0xE,
+		ITEM_TYPE_MENUMODEL = 0xF,
+		ITEM_TYPE_VALIDFILEFIELD = 0x10,
+		ITEM_TYPE_DECIMALFIELD = 0x11,
+		ITEM_TYPE_UPREDITFIELD = 0x12,
+		ITEM_TYPE_GAME_MESSAGE_WINDOW = 0x13,
+		ITEM_TYPE_NEWS_TICKER = 0x14,
+		ITEM_TYPE_TEXT_SCROLL = 0x15,
+		ITEM_TYPE_EMAILFIELD = 0x16,
+		ITEM_TYPE_PASSWORDFIELD = 0x17,
+	};
+
 	struct itemDef_t
 	{
 		windowDef_t window;
@@ -2084,7 +2258,7 @@ namespace zonetool::iw4
 		x86::pointer<const char> enableDvar;
 		x86::pointer<const char> localVar;
 		int dvarFlags;
-		x86::pointer<const char> focusSound;
+		x86::pointer<snd_alias_list_t> focusSound;
 		float special;
 		int cursorPos[1];
 		itemDefData_t typeData;
@@ -2118,7 +2292,7 @@ namespace zonetool::iw4
 	struct menuDef_t
 	{
 		windowDef_t window;
-		int font;
+		x86::pointer<const char> font;
 		int fullscreen;
 		int itemCount;
 		int fontIndex;
@@ -2150,6 +2324,16 @@ namespace zonetool::iw4
 		menuTransition xTransition[1];
 		menuTransition yTransition[1];
 		x86::pointer<ExpressionSupportingData> expressionData;
+	};
+
+	static_assert(sizeof(itemDef_t) == 0x17C);
+	static_assert(sizeof(menuDef_t) == 0x190);
+
+	struct MenuList
+	{
+		x86::pointer<const char> name;
+		int menuCount;
+		x86::pointer<x86::pointer<menuDef_t>> menus;
 	};
 
 	struct StringTableCell
@@ -2184,7 +2368,7 @@ namespace zonetool::iw4
 		x86::pointer<const void> anonymous;
 		x86::pointer<Material> material;
 		x86::pointer<XModel> xmodel;
-		x86::pointer<FxEffectDefRef> effectDef;
+		FxEffectDefRef effectDef;
 		x86::pointer<const char> soundName;
 	};
 
@@ -2445,14 +2629,17 @@ namespace zonetool::iw4
 	struct GfxAabbTree
 	{
 		Bounds bounds;
-		int unkn;
-		unsigned __int16 childCount; // 2
-		unsigned __int16 surfaceCount; // 2
-		unsigned __int16 startSurfIndex; // 2
-		unsigned __int16 smodelIndexCount; // 2
-		x86::pointer<unsigned __int16> smodelIndexes; // 4
-		int childrenOffset; // 4
-	}; // Size: 0x2C
+		unsigned __int16 childCount;
+		unsigned __int16 surfaceCount;
+		unsigned __int16 startSurfIndex;
+		unsigned __int16 surfaceCountNoDecal;
+		unsigned __int16 startSurfIndexNoDecal;
+		unsigned __int16 smodelIndexCount;
+		x86::pointer<unsigned __int16> smodelIndexes;
+		int childrenOffset;
+	};
+
+	static_assert(sizeof(GfxAabbTree) == 0x2C);
 
 	struct GfxCellTree
 	{
@@ -3096,6 +3283,679 @@ namespace zonetool::iw4
 		float origin[3];
 		float invScaledAxis[3][3];
 		Bounds absBounds;
+	};
+
+	struct FxImpactEntry
+	{
+		x86::pointer<FxEffectDef> nonflesh[31];
+		x86::pointer<FxEffectDef> flesh[4];
+	};
+
+	struct FxImpactTable
+	{
+		x86::pointer<const char> name;
+		x86::pointer<FxImpactEntry> table;
+	};
+
+	struct snd_alias_list_name
+	{
+		x86::pointer<const char> soundName;
+	};
+
+	union SndAliasCustom
+	{
+		x86::pointer<snd_alias_list_name> name;
+		x86::pointer<snd_alias_list_t> sound;
+	};
+
+	struct TracerDef
+	{
+		x86::pointer<const char> name;
+		x86::pointer<Material> material;
+		unsigned int drawInterval;
+		float speed;
+		float beamLength;
+		float beamWidth;
+		float screwRadius;
+		float screwDist;
+		float colors[5][4];
+	};
+
+	struct WeaponDef
+	{
+		x86::pointer<const char> szOverlayName;
+		x86::pointer<x86::pointer<XModel>> gunXModel;
+		x86::pointer<XModel> handXModel;
+		x86::pointer<x86::pointer<const char>> szXAnimsRightHanded;
+		x86::pointer<x86::pointer<const char>> szXAnimsLeftHanded;
+		x86::pointer<const char> szModeName;
+		x86::pointer<scr_string_t> notetrackSoundMapKeys;
+		x86::pointer<scr_string_t> notetrackSoundMapValues;
+		x86::pointer<scr_string_t> notetrackRumbleMapKeys;
+		x86::pointer<scr_string_t> notetrackRumbleMapValues;
+		playerAnimType_t playerAnimType;
+		weapType_t weapType;
+		weapClass_t weapClass;
+		PenetrateType penetrateType;
+		weapInventoryType_t inventoryType;
+		weapFireType_t fireType;
+		OffhandClass offhandClass;
+		weapStance_t stance;
+		x86::pointer<FxEffectDef> viewFlashEffect;
+		x86::pointer<FxEffectDef> worldFlashEffect;
+		SndAliasCustom pickupSound;
+		SndAliasCustom pickupSoundPlayer;
+		SndAliasCustom ammoPickupSound;
+		SndAliasCustom ammoPickupSoundPlayer;
+		SndAliasCustom projectileSound;
+		SndAliasCustom pullbackSound;
+		SndAliasCustom pullbackSoundPlayer;
+		SndAliasCustom fireSound;
+		SndAliasCustom fireSoundPlayer;
+		SndAliasCustom fireSoundPlayerAkimbo;
+		SndAliasCustom fireLoopSound;
+		SndAliasCustom fireLoopSoundPlayer;
+		SndAliasCustom fireStopSound;
+		SndAliasCustom fireStopSoundPlayer;
+		SndAliasCustom fireLastSound;
+		SndAliasCustom fireLastSoundPlayer;
+		SndAliasCustom emptyFireSound;
+		SndAliasCustom emptyFireSoundPlayer;
+		SndAliasCustom meleeSwipeSound;
+		SndAliasCustom meleeSwipeSoundPlayer;
+		SndAliasCustom meleeHitSound;
+		SndAliasCustom meleeMissSound;
+		SndAliasCustom rechamberSound;
+		SndAliasCustom rechamberSoundPlayer;
+		SndAliasCustom reloadSound;
+		SndAliasCustom reloadSoundPlayer;
+		SndAliasCustom reloadEmptySound;
+		SndAliasCustom reloadEmptySoundPlayer;
+		SndAliasCustom reloadStartSound;
+		SndAliasCustom reloadStartSoundPlayer;
+		SndAliasCustom reloadEndSound;
+		SndAliasCustom reloadEndSoundPlayer;
+		SndAliasCustom detonateSound;
+		SndAliasCustom detonateSoundPlayer;
+		SndAliasCustom nightVisionWearSound;
+		SndAliasCustom nightVisionWearSoundPlayer;
+		SndAliasCustom nightVisionRemoveSound;
+		SndAliasCustom nightVisionRemoveSoundPlayer;
+		SndAliasCustom altSwitchSound;
+		SndAliasCustom altSwitchSoundPlayer;
+		SndAliasCustom raiseSound;
+		SndAliasCustom raiseSoundPlayer;
+		SndAliasCustom firstRaiseSound;
+		SndAliasCustom firstRaiseSoundPlayer;
+		SndAliasCustom putawaySound;
+		SndAliasCustom putawaySoundPlayer;
+		SndAliasCustom scanSound;
+		x86::pointer<SndAliasCustom> bounceSound;
+		x86::pointer<FxEffectDef> viewShellEjectEffect;
+		x86::pointer<FxEffectDef> worldShellEjectEffect;
+		x86::pointer<FxEffectDef> viewLastShotEjectEffect;
+		x86::pointer<FxEffectDef> worldLastShotEjectEffect;
+		x86::pointer<Material> reticleCenter;
+		x86::pointer<Material> reticleSide;
+		int iReticleCenterSize;
+		int iReticleSideSize;
+		int iReticleMinOfs;
+		activeReticleType_t activeReticleType;
+		float vStandMove[3];
+		float vStandRot[3];
+		float strafeMove[3];
+		float strafeRot[3];
+		float vDuckedOfs[3];
+		float vDuckedMove[3];
+		float vDuckedRot[3];
+		float vProneOfs[3];
+		float vProneMove[3];
+		float vProneRot[3];
+		float fPosMoveRate;
+		float fPosProneMoveRate;
+		float fStandMoveMinSpeed;
+		float fDuckedMoveMinSpeed;
+		float fProneMoveMinSpeed;
+		float fPosRotRate;
+		float fPosProneRotRate;
+		float fStandRotMinSpeed;
+		float fDuckedRotMinSpeed;
+		float fProneRotMinSpeed;
+		x86::pointer<x86::pointer<XModel>> worldModel;
+		x86::pointer<XModel> worldClipModel;
+		x86::pointer<XModel> rocketModel;
+		x86::pointer<XModel> knifeModel;
+		x86::pointer<XModel> worldKnifeModel;
+		x86::pointer<Material> hudIcon;
+		weaponIconRatioType_t hudIconRatio;
+		x86::pointer<Material> pickupIcon;
+		weaponIconRatioType_t pickupIconRatio;
+		x86::pointer<Material> ammoCounterIcon;
+		weaponIconRatioType_t ammoCounterIconRatio;
+		ammoCounterClipType_t ammoCounterClip;
+		int iStartAmmo;
+		x86::pointer<const char> szAmmoName;
+		int iAmmoIndex;
+		x86::pointer<const char> szClipName;
+		int iClipIndex;
+		int iMaxAmmo;
+		int shotCount;
+		x86::pointer<const char> szSharedAmmoCapName;
+		int iSharedAmmoCapIndex;
+		int iSharedAmmoCap;
+		int damage;
+		int playerDamage;
+		int iMeleeDamage;
+		int iDamageType;
+		int iFireDelay;
+		int iMeleeDelay;
+		int meleeChargeDelay;
+		int iDetonateDelay;
+		int iRechamberTime;
+		int rechamberTimeOneHanded;
+		int iRechamberBoltTime;
+		int iHoldFireTime;
+		int iDetonateTime;
+		int iMeleeTime;
+		int meleeChargeTime;
+		int iReloadTime;
+		int reloadShowRocketTime;
+		int iReloadEmptyTime;
+		int iReloadAddTime;
+		int iReloadStartTime;
+		int iReloadStartAddTime;
+		int iReloadEndTime;
+		int iDropTime;
+		int iRaiseTime;
+		int iAltDropTime;
+		int quickDropTime;
+		int quickRaiseTime;
+		int iBreachRaiseTime;
+		int iEmptyRaiseTime;
+		int iEmptyDropTime;
+		int sprintInTime;
+		int sprintLoopTime;
+		int sprintOutTime;
+		int stunnedTimeBegin;
+		int stunnedTimeLoop;
+		int stunnedTimeEnd;
+		int nightVisionWearTime;
+		int nightVisionWearTimeFadeOutEnd;
+		int nightVisionWearTimePowerUp;
+		int nightVisionRemoveTime;
+		int nightVisionRemoveTimePowerDown;
+		int nightVisionRemoveTimeFadeInStart;
+		int fuseTime;
+		int aiFuseTime;
+		float autoAimRange;
+		float aimAssistRange;
+		float aimAssistRangeAds;
+		float aimPadding;
+		float enemyCrosshairRange;
+		float moveSpeedScale;
+		float adsMoveSpeedScale;
+		float sprintDurationScale;
+		float fAdsZoomInFrac;
+		float fAdsZoomOutFrac;
+		x86::pointer<Material> overlayMaterial;
+		x86::pointer<Material> overlayMaterialLowRes;
+		x86::pointer<Material> overlayMaterialEMP;
+		x86::pointer<Material> overlayMaterialEMPLowRes;
+		weapOverlayReticle_t overlayReticle;
+		weapOverlayInterface_t overlayInterface;
+		float overlayWidth;
+		float overlayHeight;
+		float overlayWidthSplitscreen;
+		float overlayHeightSplitscreen;
+		float fAdsBobFactor;
+		float fAdsViewBobMult;
+		float fHipSpreadStandMin;
+		float fHipSpreadDuckedMin;
+		float fHipSpreadProneMin;
+		float hipSpreadStandMax;
+		float hipSpreadDuckedMax;
+		float hipSpreadProneMax;
+		float fHipSpreadDecayRate;
+		float fHipSpreadFireAdd;
+		float fHipSpreadTurnAdd;
+		float fHipSpreadMoveAdd;
+		float fHipSpreadDuckedDecay;
+		float fHipSpreadProneDecay;
+		float fHipReticleSidePos;
+		float fAdsIdleAmount;
+		float fHipIdleAmount;
+		float adsIdleSpeed;
+		float hipIdleSpeed;
+		float fIdleCrouchFactor;
+		float fIdleProneFactor;
+		float fGunMaxPitch;
+		float fGunMaxYaw;
+		float swayMaxAngle;
+		float swayLerpSpeed;
+		float swayPitchScale;
+		float swayYawScale;
+		float swayHorizScale;
+		float swayVertScale;
+		float swayShellShockScale;
+		float adsSwayMaxAngle;
+		float adsSwayLerpSpeed;
+		float adsSwayPitchScale;
+		float adsSwayYawScale;
+		float adsSwayHorizScale;
+		float adsSwayVertScale;
+		float adsViewErrorMin;
+		float adsViewErrorMax;
+		x86::pointer<PhysCollmap> physCollmap;
+		float dualWieldViewModelOffset;
+		weaponIconRatioType_t killIconRatio;
+		int iReloadAmmoAdd;
+		int iReloadStartAdd;
+		int ammoDropStockMin;
+		int ammoDropClipPercentMin;
+		int ammoDropClipPercentMax;
+		int iExplosionRadius;
+		int iExplosionRadiusMin;
+		int iExplosionInnerDamage;
+		int iExplosionOuterDamage;
+		float damageConeAngle;
+		float bulletExplDmgMult;
+		float bulletExplRadiusMult;
+		int iProjectileSpeed;
+		int iProjectileSpeedUp;
+		int iProjectileSpeedForward;
+		int iProjectileActivateDist;
+		float projLifetime;
+		float timeToAccelerate;
+		float projectileCurvature;
+		x86::pointer<XModel> projectileModel;
+		weapProjExplosion_t projExplosion;
+		x86::pointer<FxEffectDef> projExplosionEffect;
+		x86::pointer<FxEffectDef> projDudEffect;
+		SndAliasCustom projExplosionSound;
+		SndAliasCustom projDudSound;
+		WeapStickinessType stickiness;
+		float lowAmmoWarningThreshold;
+		float ricochetChance;
+		x86::pointer<float> parallelBounce;
+		x86::pointer<float> perpendicularBounce;
+		x86::pointer<FxEffectDef> projTrailEffect;
+		x86::pointer<FxEffectDef> projBeaconEffect;
+		float vProjectileColor[3];
+		guidedMissileType_t guidedMissileType;
+		float maxSteeringAccel;
+		int projIgnitionDelay;
+		x86::pointer<FxEffectDef> projIgnitionEffect;
+		SndAliasCustom projIgnitionSound;
+		float fAdsAimPitch;
+		float fAdsCrosshairInFrac;
+		float fAdsCrosshairOutFrac;
+		int adsGunKickReducedKickBullets;
+		float adsGunKickReducedKickPercent;
+		float fAdsGunKickPitchMin;
+		float fAdsGunKickPitchMax;
+		float fAdsGunKickYawMin;
+		float fAdsGunKickYawMax;
+		float fAdsGunKickAccel;
+		float fAdsGunKickSpeedMax;
+		float fAdsGunKickSpeedDecay;
+		float fAdsGunKickStaticDecay;
+		float fAdsViewKickPitchMin;
+		float fAdsViewKickPitchMax;
+		float fAdsViewKickYawMin;
+		float fAdsViewKickYawMax;
+		float fAdsViewScatterMin;
+		float fAdsViewScatterMax;
+		float fAdsSpread;
+		int hipGunKickReducedKickBullets;
+		float hipGunKickReducedKickPercent;
+		float fHipGunKickPitchMin;
+		float fHipGunKickPitchMax;
+		float fHipGunKickYawMin;
+		float fHipGunKickYawMax;
+		float fHipGunKickAccel;
+		float fHipGunKickSpeedMax;
+		float fHipGunKickSpeedDecay;
+		float fHipGunKickStaticDecay;
+		float fHipViewKickPitchMin;
+		float fHipViewKickPitchMax;
+		float fHipViewKickYawMin;
+		float fHipViewKickYawMax;
+		float fHipViewScatterMin;
+		float fHipViewScatterMax;
+		float fightDist;
+		float maxDist;
+		x86::pointer<const char> accuracyGraphName[2];
+		x86::pointer<vec2_t> originalAccuracyGraphKnots[2];
+		unsigned __int16 originalAccuracyGraphKnotCount[2];
+		int iPositionReloadTransTime;
+		float leftArc;
+		float rightArc;
+		float topArc;
+		float bottomArc;
+		float accuracy;
+		float aiSpread;
+		float playerSpread;
+		float minTurnSpeed[2];
+		float maxTurnSpeed[2];
+		float pitchConvergenceTime;
+		float yawConvergenceTime;
+		float suppressTime;
+		float maxRange;
+		float fAnimHorRotateInc;
+		float fPlayerPositionDist;
+		x86::pointer<const char> szUseHintString;
+		x86::pointer<const char> dropHintString;
+		int iUseHintStringIndex;
+		int dropHintStringIndex;
+		float horizViewJitter;
+		float vertViewJitter;
+		float scanSpeed;
+		float scanAccel;
+		int scanPauseTime;
+		x86::pointer<const char> szScript;
+		float fOOPosAnimLength[2];
+		int minDamage;
+		int minPlayerDamage;
+		float fMaxDamageRange;
+		float fMinDamageRange;
+		float destabilizationRateTime;
+		float destabilizationCurvatureMax;
+		int destabilizeDistance;
+		x86::pointer<float> locationDamageMultipliers;
+		x86::pointer<const char> fireRumble;
+		x86::pointer<const char> meleeImpactRumble;
+		x86::pointer<TracerDef> tracerType;
+		float turretScopeZoomRate;
+		float turretScopeZoomMin;
+		float turretScopeZoomMax;
+		float turretOverheatUpRate;
+		float turretOverheatDownRate;
+		float turretOverheatPenalty;
+		SndAliasCustom turretOverheatSound;
+		x86::pointer<FxEffectDef> turretOverheatEffect;
+		x86::pointer<const char> turretBarrelSpinRumble;
+		float turretBarrelSpinSpeed;
+		float turretBarrelSpinUpTime;
+		float turretBarrelSpinDownTime;
+		SndAliasCustom turretBarrelSpinMaxSnd;
+		SndAliasCustom turretBarrelSpinUpSnd[4];
+		SndAliasCustom turretBarrelSpinDownSnd[4];
+		SndAliasCustom missileConeSoundAlias;
+		SndAliasCustom missileConeSoundAliasAtBase;
+		float missileConeSoundRadiusAtTop;
+		float missileConeSoundRadiusAtBase;
+		float missileConeSoundHeight;
+		float missileConeSoundOriginOffset;
+		float missileConeSoundVolumescaleAtCore;
+		float missileConeSoundVolumescaleAtEdge;
+		float missileConeSoundVolumescaleCoreSize;
+		float missileConeSoundPitchAtTop;
+		float missileConeSoundPitchAtBottom;
+		float missileConeSoundPitchTopSize;
+		float missileConeSoundPitchBottomSize;
+		float missileConeSoundCrossfadeTopSize;
+		float missileConeSoundCrossfadeBottomSize;
+		bool sharedAmmo;
+		bool lockonSupported;
+		bool requireLockonToFire;
+		bool bigExplosion;
+		bool noAdsWhenMagEmpty;
+		bool avoidDropCleanup;
+		bool inheritsPerks;
+		bool crosshairColorChange;
+		bool bRifleBullet;
+		bool armorPiercing;
+		bool bBoltAction;
+		bool aimDownSight;
+		bool bRechamberWhileAds;
+		bool bBulletExplosiveDamage;
+		bool bCookOffHold;
+		bool bClipOnly;
+		bool noAmmoPickup;
+		bool adsFireOnly;
+		bool cancelAutoHolsterWhenEmpty;
+		bool disableSwitchToWhenEmpty;
+		bool suppressAmmoReserveDisplay;
+		bool laserSightDuringNightvision;
+		bool markableViewmodel;
+		bool noDualWield;
+		bool flipKillIcon;
+		bool bNoPartialReload;
+		bool bSegmentedReload;
+		bool blocksProne;
+		bool silenced;
+		bool isRollingGrenade;
+		bool projExplosionEffectForceNormalUp;
+		bool bProjImpactExplode;
+		bool stickToPlayers;
+		bool hasDetonator;
+		bool disableFiring;
+		bool timedDetonation;
+		bool rotate;
+		bool holdButtonToThrow;
+		bool freezeMovementWhenFiring;
+		bool thermalScope;
+		bool altModeSameWeapon;
+		bool turretBarrelSpinEnabled;
+		bool missileConeSoundEnabled;
+		bool missileConeSoundPitchshiftEnabled;
+		bool missileConeSoundCrossfadeEnabled;
+		bool offhandHoldIsCancelable;
+	};
+
+#pragma pack(push, 4)
+	struct WeaponCompleteDef
+	{
+		x86::pointer<const char> szInternalName;
+		x86::pointer<WeaponDef> weapDef;
+		x86::pointer<const char> szDisplayName;
+		x86::pointer<scr_string_t> hideTags;
+		x86::pointer<x86::pointer<const char>> szXAnims;
+		float fAdsZoomFov;
+		int iAdsTransInTime;
+		int iAdsTransOutTime;
+		int iClipSize;
+		ImpactType impactType;
+		int iFireTime;
+		weaponIconRatioType_t dpadIconRatio;
+		float penetrateMultiplier;
+		float fAdsViewKickCenterSpeed;
+		float fHipViewKickCenterSpeed;
+		x86::pointer<const char> szAltWeaponName;
+		unsigned int altWeaponIndex;
+		int iAltRaiseTime;
+		x86::pointer<Material> killIcon;
+		x86::pointer<Material> dpadIcon;
+		int fireAnimLength;
+		int iFirstRaiseTime;
+		int ammoDropStockMax;
+		float adsDofStart;
+		float adsDofEnd;
+		unsigned __int16 accuracyGraphKnotCount[2];
+		x86::pointer<vec2_t> accuracyGraphKnots[2];
+		bool motionTracker;
+		bool enhanced;
+		bool dpadIconShowsAmmo;
+	};
+#pragma pack(pop)
+
+	static_assert(sizeof(WeaponDef) == 0x684);
+	static_assert(sizeof(WeaponCompleteDef) == 0x74);
+
+	enum VehicleAxleType
+	{
+		VEH_AXLE_FRONT = 0x0,
+		VEH_AXLE_REAR = 0x1,
+		VEH_AXLE_ALL = 0x2,
+		VEH_AXLE_COUNT = 0x3,
+	};
+
+	struct VehiclePhysDef
+	{
+		int physicsEnabled;
+		x86::pointer<const char> physPresetName;
+		x86::pointer<PhysPreset> physPreset;
+		x86::pointer<const char> accelGraphName;
+		VehicleAxleType steeringAxle;
+		VehicleAxleType powerAxle;
+		VehicleAxleType brakingAxle;
+		float topSpeed;
+		float reverseSpeed;
+		float maxVelocity;
+		float maxPitch;
+		float maxRoll;
+		float suspensionTravelFront;
+		float suspensionTravelRear;
+		float suspensionStrengthFront;
+		float suspensionDampingFront;
+		float suspensionStrengthRear;
+		float suspensionDampingRear;
+		float frictionBraking;
+		float frictionCoasting;
+		float frictionTopSpeed;
+		float frictionSide;
+		float frictionSideRear;
+		float velocityDependentSlip;
+		float rollStability;
+		float rollResistance;
+		float pitchResistance;
+		float yawResistance;
+		float uprightStrengthPitch;
+		float uprightStrengthRoll;
+		float targetAirPitch;
+		float airYawTorque;
+		float airPitchTorque;
+		float minimumMomentumForCollision;
+		float collisionLaunchForceScale;
+		float wreckedMassScale;
+		float wreckedBodyFriction;
+		float minimumJoltForNotify;
+		float slipThresholdFront;
+		float slipThresholdRear;
+		float slipFricScaleFront;
+		float slipFricScaleRear;
+		float slipFricRateFront;
+		float slipFricRateRear;
+		float slipYawTorque;
+	};
+
+	enum VehicleType
+	{
+		VEH_WHEELS_4 = 0x0,
+		VEH_TANK = 0x1,
+		VEH_PLANE = 0x2,
+		VEH_BOAT = 0x3,
+		VEH_ARTILLERY = 0x4,
+		VEH_HELICOPTER = 0x5,
+		VEH_SNOWMOBILE = 0x6,
+		VEH_TYPE_COUNT = 0x7,
+	};
+
+	struct VehicleDef
+	{
+		x86::pointer<const char> name;
+		VehicleType type;
+		x86::pointer<const char> useHintString;
+		int health;
+		int quadBarrel;
+		float texScrollScale;
+		float topSpeed;
+		float accel;
+		float rotRate;
+		float rotAccel;
+		float maxBodyPitch;
+		float maxBodyRoll;
+		float fakeBodyAccelPitch;
+		float fakeBodyAccelRoll;
+		float fakeBodyVelPitch;
+		float fakeBodyVelRoll;
+		float fakeBodySideVelPitch;
+		float fakeBodyPitchStrength;
+		float fakeBodyRollStrength;
+		float fakeBodyPitchDampening;
+		float fakeBodyRollDampening;
+		float fakeBodyBoatRockingAmplitude;
+		float fakeBodyBoatRockingPeriod;
+		float fakeBodyBoatRockingRotationPeriod;
+		float fakeBodyBoatRockingFadeoutSpeed;
+		float boatBouncingMinForce;
+		float boatBouncingMaxForce;
+		float boatBouncingRate;
+		float boatBouncingFadeinSpeed;
+		float boatBouncingFadeoutSteeringAngle;
+		float collisionDamage;
+		float collisionSpeed;
+		float killcamOffset[3];
+		int playerProtected;
+		int bulletDamage;
+		int armorPiercingDamage;
+		int grenadeDamage;
+		int projectileDamage;
+		int projectileSplashDamage;
+		int heavyExplosiveDamage;
+		VehiclePhysDef vehPhysDef;
+		float boostDuration;
+		float boostRechargeTime;
+		float boostAcceleration;
+		float suspensionTravel;
+		float maxSteeringAngle;
+		float steeringLerp;
+		float minSteeringScale;
+		float minSteeringSpeed;
+		int camLookEnabled;
+		float camLerp;
+		float camPitchInfluence;
+		float camRollInfluence;
+		float camFovIncrease;
+		float camFovOffset;
+		float camFovSpeed;
+		x86::pointer<const char> turretWeaponName;
+		x86::pointer<WeaponCompleteDef> turretWeapon;
+		float turretHorizSpanLeft;
+		float turretHorizSpanRight;
+		float turretVertSpanUp;
+		float turretVertSpanDown;
+		float turretRotRate;
+		SndAliasCustom turretSpinSnd;
+		SndAliasCustom turretStopSnd;
+		int trophyEnabled;
+		float trophyRadius;
+		float trophyInactiveRadius;
+		int trophyAmmoCount;
+		float trophyReloadTime;
+		scr_string_t trophyTags[4];
+		x86::pointer<Material> compassFriendlyIcon;
+		x86::pointer<Material> compassEnemyIcon;
+		int compassIconWidth;
+		int compassIconHeight;
+		SndAliasCustom idleLowSnd;
+		SndAliasCustom idleHighSnd;
+		SndAliasCustom engineLowSnd;
+		SndAliasCustom engineHighSnd;
+		float engineSndSpeed;
+		SndAliasCustom engineStartUpSnd;
+		int engineStartUpLength;
+		SndAliasCustom engineShutdownSnd;
+		SndAliasCustom engineIdleSnd;
+		SndAliasCustom engineSustainSnd;
+		SndAliasCustom engineRampUpSnd;
+		int engineRampUpLength;
+		SndAliasCustom engineRampDownSnd;
+		int engineRampDownLength;
+		SndAliasCustom suspensionSoftSnd;
+		float suspensionSoftCompression;
+		SndAliasCustom suspensionHardSnd;
+		float suspensionHardCompression;
+		SndAliasCustom collisionSnd;
+		float collisionBlendSpeed;
+		SndAliasCustom speedSnd;
+		float speedSndBlendSpeed;
+		x86::pointer<const char> surfaceSndPrefix;
+		SndAliasCustom surfaceSnds[31];
+		float surfaceSndBlendSpeed;
+		float slideVolume;
+		float slideBlendSpeed;
+		float inAirPitch;
 	};
 
 	struct clipMap_t

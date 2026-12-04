@@ -94,8 +94,8 @@ namespace zonetool::iw4::converter::iw5
 							tree_destination.childCount = source_tree.childCount;
 							tree_destination.surfaceCount = source_tree.surfaceCount;
 							tree_destination.startSurfIndex = source_tree.startSurfIndex;
-							tree_destination.surfaceCountNoDecal = static_cast<unsigned short>(source_tree.unkn & 0xFFFF); // parked by the IW3 stage
-							tree_destination.startSurfIndexNoDecal = static_cast<unsigned short>((static_cast<unsigned int>(source_tree.unkn) >> 16) & 0xFFFF);
+							tree_destination.surfaceCountNoDecal = source_tree.surfaceCountNoDecal;
+							tree_destination.startSurfIndexNoDecal = source_tree.startSurfIndexNoDecal;
 							tree_destination.smodelIndexCount = source_tree.smodelIndexCount;
 							tree_destination.smodelIndexes.value = source_tree.smodelIndexes.value;
 							tree_destination.childrenOffset = source_tree.childrenOffset;

@@ -1,5 +1,5 @@
 games = {
-	known = {"h1", "h2", "iw3", "iw5", "iw6", "iw7", "iw8", "s1", "s2", "s4", "t9", "iw9", "jup"},
+	known = {"h1", "h2", "iw3", "iw4", "iw5", "iw6", "iw7", "iw8", "s1", "s2", "s4", "t9", "iw9", "jup"},
 	enabled = {},
 	dependencies = {
 		h1 = function()
@@ -19,6 +19,9 @@ games = {
 			gsc_tool.import_engine("s2")
 		end,
 		iw3 = function()
+			dependencies.use(zlib)
+		end,
+		iw4 = function()
 			dependencies.use(zlib)
 		end,
 		iw5 = function()
@@ -57,7 +60,12 @@ games = {
 		s1_s2 = {"h1"},
 	},
 	converter_stages = {
+		iw3_h1 = {"iw3_iw4", "iw4_iw5", "iw5_h1"},
+		iw3_iw6 = {"iw3_iw4", "iw4_iw5", "iw5_iw6"},
 		iw3_iw7 = {"iw3_iw4", "iw4_iw5", "iw5_iw7"},
+		iw4_h1 = {"iw4_iw5", "iw5_h1"},
+		iw4_iw6 = {"iw4_iw5", "iw5_iw6"},
+		iw4_iw7 = {"iw4_iw5", "iw5_iw7"},
 	},
 	converter_dependencies = {
 		s1_s2 = function()
@@ -80,13 +88,35 @@ games = {
 			gsc_tool.import_engine("iw8")
 			gsc_tool.import_engine("iw7")
 		end,
+		iw3_h1 = function()
+			gsc_tool.import_engine("iw5")
+		end,
+		iw3_iw6 = function()
+			gsc_tool.import_engine("iw5")
+		end,
 		iw3_iw7 = function()
+			gsc_tool.import_engine("iw5")
+			gsc_tool.import_engine("iw7")
+		end,
+		iw4_h1 = function()
+			gsc_tool.import_engine("iw5")
+		end,
+		iw4_iw6 = function()
+			gsc_tool.import_engine("iw5")
+		end,
+		iw4_iw7 = function()
 			gsc_tool.import_engine("iw5")
 			gsc_tool.import_engine("iw7")
 		end,
 		s4_iw8 = function()
 			gsc_tool.import_engine("s4")
 			gsc_tool.import_engine("iw8")
+		end,
+		iw5_h1 = function()
+			gsc_tool.import_engine("iw5")
+		end,
+		iw5_iw6 = function()
+			gsc_tool.import_engine("iw5")
 		end,
 		iw5_iw7 = function()
 			gsc_tool.import_engine("iw5")
@@ -141,7 +171,7 @@ function games.converters()
 		if games.converter_games[name] then
 			source, target = table.unpack(games.converter_games[name])
 		end
-		if source and table.contains(games.enabled, source) and table.contains(games.enabled, target) and games.requirements_met(name) then
+		if source and os.isfile(path.join(dir, "converter.cpp")) and table.contains(games.enabled, source) and table.contains(games.enabled, target) and games.requirements_met(name) then
 			table.insert(converters, {name = name, source = source, target = target})
 		end
 	end

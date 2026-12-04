@@ -44,14 +44,14 @@ namespace zonetool::iw3::converter::iw4
 				std::memcpy(&destination, &source, sizeof(Destination));
 			}
 
-			// The IW4 aabb tree has no no-decal pair, so it is parked in the unknown field for the IW5 stage.
 			void convert_aabb_tree(zonetool::iw4::GfxAabbTree& destination, const zonetool::iw3::GfxAabbTree& source)
 			{
 				compute_bounds(destination.bounds, source.mins, source.maxs);
-				destination.unkn = static_cast<int>(source.surfaceCountNoDecal | (static_cast<unsigned int>(source.startSurfIndexNoDecal) << 16));
 				destination.childCount = source.childCount;
 				destination.surfaceCount = source.surfaceCount;
 				destination.startSurfIndex = source.startSurfIndex;
+				destination.surfaceCountNoDecal = source.surfaceCountNoDecal;
+				destination.startSurfIndexNoDecal = source.startSurfIndexNoDecal;
 				destination.smodelIndexCount = source.smodelIndexCount;
 				destination.smodelIndexes.value = source.smodelIndexes.value;
 				destination.childrenOffset = source.childrenOffset;
