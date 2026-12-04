@@ -3,6 +3,7 @@
 #include "../include.hpp"
 #include "gfxworld.hpp"
 #include "gfx_image.hpp"
+#include "material.hpp"
 #include "xmodel.hpp"
 
 namespace zonetool::iw4::converter::iw5
@@ -206,7 +207,22 @@ namespace zonetool::iw4::converter::iw5
 
 				static_assert(sizeof(zonetool::iw5::GfxSurface) == sizeof(zonetool::iw4::GfxSurface));
 				static_assert(sizeof(zonetool::iw5::GfxSurfaceLightingAndFlagsFields) == 4);
-				dpvs.surfaces.value = source.surfaces.value; // the four lighting bytes sit where the IW5 union expects them
+				const auto surfaces = allocator.allocate<zonetool::iw5::GfxSurface>(asset->surfaceCount);
+				std::unordered_map<zonetool::iw4::Material*, zonetool::iw5::Material*> surface_materials;
+				for (unsigned int i = 0; i < asset->surfaceCount; i++)
+				{
+					copy_layout(surfaces[i], source.surfaces[i]);
+					if (const auto material = source.surfaces[i].material.get())
+					{
+						auto& new_material = surface_materials[material];
+						if (!new_material)
+						{
+							new_material = material::convert_surface(material, allocator);
+						}
+						surfaces[i].material = new_material;
+					}
+				}
+				dpvs.surfaces = surfaces;
 
 				const auto materials = allocator.allocate<zonetool::iw5::GfxDrawSurf>(asset->surfaceCount);
 				for (unsigned int i = 0; i < asset->surfaceCount; i++)

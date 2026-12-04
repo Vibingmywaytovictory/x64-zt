@@ -21,6 +21,21 @@ namespace zonetool::iw4::converter::iw5
 				reference->name.value = image->name.value;
 				return reference;
 			}
+
+			void copy_state_bits(const zonetool::iw4::Material* asset, zonetool::iw5::Material* new_asset, x86::allocator& allocator)
+			{
+				std::memset(new_asset->stateBitsEntry, 0xFF, sizeof(new_asset->stateBitsEntry));
+				std::memcpy(new_asset->stateBitsEntry, asset->stateBitsEntry, sizeof(asset->stateBitsEntry));
+				new_asset->stateBitsCount = asset->stateBitsCount;
+
+				if (const auto source = asset->stateBitsTable.get(); source && asset->stateBitsCount > 0)
+				{
+					static_assert(sizeof(zonetool::iw5::GfxStateBits) == sizeof(zonetool::iw4::GfxStateBits));
+					const auto bits = allocator.allocate<zonetool::iw5::GfxStateBits>(asset->stateBitsCount);
+					std::memcpy(bits, source, sizeof(zonetool::iw5::GfxStateBits) * asset->stateBitsCount);
+					new_asset->stateBitsTable = bits;
+				}
+			}
 		}
 
 		zonetool::iw5::Material* convert(zonetool::iw4::Material* asset, x86::allocator& allocator)
@@ -34,11 +49,10 @@ namespace zonetool::iw4::converter::iw5
 			new_asset->info.textureAtlasColumnCount = asset->textureAtlasColumnCount;
 			new_asset->info.surfaceTypeBits = asset->surfaceTypeBits;
 
-			std::memset(new_asset->stateBitsEntry, 0xFF, sizeof(new_asset->stateBitsEntry));
+			copy_state_bits(asset, new_asset, allocator);
 
 			new_asset->textureCount = asset->textureCount;
 			new_asset->constantCount = asset->constantCount;
-			new_asset->stateBitsCount = asset->stateBitsCount;
 			new_asset->stateFlags = asset->stateFlags;
 			new_asset->cameraRegion = asset->cameraRegion;
 
@@ -81,6 +95,16 @@ namespace zonetool::iw4::converter::iw5
 				new_asset->constantTable = constants;
 			}
 
+			return new_asset;
+		}
+
+		zonetool::iw5::Material* convert_surface(zonetool::iw4::Material* asset, x86::allocator& allocator)
+		{
+			const auto new_asset = allocator.allocate<zonetool::iw5::Material>();
+			new_asset->info.name.value = asset->name.value;
+			new_asset->stateFlags = asset->stateFlags;
+			new_asset->cameraRegion = asset->cameraRegion;
+			copy_state_bits(asset, new_asset, allocator);
 			return new_asset;
 		}
 	}

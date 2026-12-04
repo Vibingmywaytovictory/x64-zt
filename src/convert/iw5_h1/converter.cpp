@@ -13,6 +13,7 @@
 #include "assets/gfxlightdef.hpp"
 #include "assets/gfxworld.hpp"
 #include "assets/glassworld.hpp"
+#include "assets/loadedsound.hpp"
 #include "assets/mapents.hpp"
 #include "assets/material.hpp"
 #include "assets/physcollmap.hpp"
@@ -66,6 +67,9 @@ namespace zonetool::convert::iw5_h1
 				break;
 			case source::ASSET_TYPE_SOUND:
 				target::sound::dump(header_as<source::snd_alias_list_t>(header));
+				break;
+			case source::ASSET_TYPE_LOADED_SOUND:
+				target::loadedsound::dump(header_as<source::LoadedSound>(header));
 				break;
 			case source::ASSET_TYPE_SOUND_CURVE:
 				target::soundcurve::dump(header_as<source::SndCurve>(header));

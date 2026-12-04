@@ -1,7 +1,6 @@
 #include <std_include.hpp>
 #include "../include.hpp"
 #include "clipmap.hpp"
-#include "physworld.hpp"
 
 #include <h1/assets/clipmap.hpp>
 #include <h1/assets/physworld.hpp>
@@ -403,7 +402,7 @@ namespace zonetool::iw6
 				const auto converted_asset = convert(asset, allocator);
 				zonetool::h1::clip_map::dump(converted_asset);
 
-				const auto physworld = physworld::generate(converted_asset, asset->mapEnts, allocator);
+				const auto physworld = zonetool::h1::phys_world::generate(converted_asset, asset->mapEnts ? asset->mapEnts->entityString : nullptr, allocator);
 				zonetool::h1::phys_world::dump(physworld);
 				add_csv_row("phys_worldmap", physworld->name);
 			}

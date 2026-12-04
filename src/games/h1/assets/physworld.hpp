@@ -3,6 +3,21 @@
 
 namespace zonetool::h1
 {
+	struct triangle_t
+	{
+		int verts[3];
+		int material;
+	};
+
+	struct position_hash
+	{
+		std::size_t operator()(const std::array<int, 3>& position) const
+		{
+			return (static_cast<std::size_t>(position[0]) * 73856093) ^ (static_cast<std::size_t>(position[1]) * 19349663)
+				^ (static_cast<std::size_t>(position[2]) * 83492791);
+		}
+	};
+
 	class phys_world : public asset_interface
 	{
 	private:
@@ -29,5 +44,6 @@ namespace zonetool::h1
 		void write(zone_base* zone, zone_buffer* buffer) override;
 
 		static void dump(PhysWorld* asset);
+		static PhysWorld* generate(clipMap_t* asset, const char* entity_string, utils::memory::allocator& allocator);
 	};
 }

@@ -6,21 +6,29 @@
 #include <iw4_iw5/assets/clipmap.hpp>
 #include <iw4_iw5/assets/comworld.hpp>
 #include <iw4_iw5/assets/fx.hpp>
+#include <iw4_iw5/assets/fxworld.hpp>
 #include <iw4_iw5/assets/game_world.hpp>
+#include <iw4_iw5/assets/gfxlightdef.hpp>
 #include <iw4_iw5/assets/gfx_image.hpp>
 #include <iw4_iw5/assets/gfxworld.hpp>
 #include <iw4_iw5/assets/mapents.hpp>
 #include <iw4_iw5/assets/material.hpp>
+#include <iw4_iw5/assets/physcollmap.hpp>
+#include <iw4_iw5/assets/physpreset.hpp>
 #include <iw4_iw5/assets/xanim_parts.hpp>
 #include <iw4_iw5/assets/xmodel.hpp>
 #include <iw5_h1/assets/clipmap.hpp>
 #include <iw5_h1/assets/comworld.hpp>
 #include <iw5_h1/assets/fxeffectdef.hpp>
+#include <iw5_h1/assets/fxworld.hpp>
+#include <iw5_h1/assets/gfxlightdef.hpp>
 #include <iw5_h1/assets/gfximage.hpp>
 #include <iw5_h1/assets/gfxworld.hpp>
 #include <iw5_h1/assets/glassworld.hpp>
 #include <iw5_h1/assets/mapents.hpp>
 #include <iw5_h1/assets/material.hpp>
+#include <iw5_h1/assets/physcollmap.hpp>
+#include <iw5_h1/assets/physpreset.hpp>
 #include <iw5_h1/assets/xanim.hpp>
 #include <iw5_h1/assets/xmodel.hpp>
 #include <iw5_h1/assets/xsurface.hpp>
@@ -120,6 +128,18 @@ namespace zonetool::convert::iw4_h1
 				target::fxeffectdef::dump(stage::fx::convert(iw4_asset, allocator));
 				break;
 			}
+			case source::ASSET_TYPE_FXWORLD:
+				target::fxworld::dump(stage::fxworld::convert(header_as<source::FxWorld>(header), allocator));
+				break;
+			case source::ASSET_TYPE_PHYSPRESET:
+				target::physpreset::dump(stage::physpreset::convert(header_as<source::PhysPreset>(header), allocator));
+				break;
+			case source::ASSET_TYPE_PHYSCOLLMAP:
+				target::physcollmap::dump(stage::physcollmap::convert(header_as<source::PhysCollmap>(header), allocator));
+				break;
+			case source::ASSET_TYPE_LIGHT_DEF:
+				target::gfxlightdef::dump(stage::gfxlightdef::convert(header_as<source::GfxLightDef>(header), allocator));
+				break;
 			case source::ASSET_TYPE_RAWFILE:
 				source::rawfile::dump(header_as<source::RawFile>(header));
 				break;

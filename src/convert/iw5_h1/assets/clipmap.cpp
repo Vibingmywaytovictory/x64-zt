@@ -353,6 +353,9 @@ namespace zonetool::iw5::converter::h1
 			utils::memory::allocator allocator;
 			const auto converted_asset = convert(asset, allocator);
 			zonetool::h1::clip_map::dump(converted_asset);
+
+			const auto physworld = zonetool::h1::phys_world::generate(converted_asset, asset->mapEnts ? asset->mapEnts->entityString.get() : nullptr, allocator);
+			zonetool::h1::phys_world::dump(physworld);
 		}
 	}
 }

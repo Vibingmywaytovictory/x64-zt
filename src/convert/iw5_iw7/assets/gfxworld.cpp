@@ -1083,42 +1083,6 @@ namespace zonetool::iw5::converter::iw7
 				normalize_vector(v);
 			}
 
-			std::unordered_map<unsigned int, light_cell_box> collect_light_boxes(source::GfxWorld* asset)
-			{
-				std::unordered_map<unsigned int, light_cell_box> boxes;
-				const auto& grid = asset->lightGrid;
-				if (!grid.entries.value || !grid.rowDataStart.value || !grid.rawRowData.value)
-				{
-					return boxes;
-				}
-
-				const auto references = lightgrid_tree::enumerate_row_data(grid.mins, grid.maxs,
-					grid.rowAxis, grid.colAxis, grid.rowDataStart.get(), grid.rawRowData.get());
-				for (const auto& reference : references)
-				{
-					if (reference.entry_index >= grid.entryCount)
-					{
-						continue;
-					}
-
-					const float world[3] =
-					{
-						(static_cast<float>(reference.pos[0]) - 4096.0f) * 32.0f,
-						(static_cast<float>(reference.pos[1]) - 4096.0f) * 32.0f,
-						(static_cast<float>(reference.pos[2]) - 2048.0f) * 64.0f,
-					};
-
-					auto& box = boxes[grid.entries.get()[reference.entry_index].primaryLightIndex];
-					box.cells++;
-					for (auto k = 0; k < 3; k++)
-					{
-						box.lo[k] = std::min(box.lo[k], world[k]);
-						box.hi[k] = std::max(box.hi[k], world[k]);
-					}
-				}
-				return boxes;
-			}
-
 			bool find_sun_direction(float* direction)
 			{
 				for (const auto& light : comworld::last_primary_lights())
@@ -1681,16 +1645,12 @@ namespace zonetool::iw5::converter::iw7
 				return packed;
 			}
 
-			void convert_frustum_lights(source::GfxWorld* asset, target::GfxWorld* new_asset,
-				const std::unordered_map<unsigned int, light_cell_box>& light_boxes, utils::memory::allocator& allocator)
+			void convert_frustum_lights(source::GfxWorld* asset, target::GfxWorld* new_asset, utils::memory::allocator& allocator)
 			{
-				constexpr float cell_margin[3] = {32.0f, 32.0f, 64.0f};
-
 				const auto& lights = comworld::last_primary_lights();
 				const auto count = std::min<std::size_t>(new_asset->primaryLightCount, lights.size());
 
 				unsigned int proxy_count = 0;
-				unsigned int clipped_count = 0;
 				for (std::size_t i = 0; i < count; i++)
 				{
 					const auto& light = lights[i];
@@ -1713,23 +1673,6 @@ namespace zonetool::iw5::converter::iw7
 						build_omni_proxy(mesh, light.origin, light.radius);
 					}
 
-					const auto box = light_boxes.find(static_cast<unsigned int>(i));
-					if (box != light_boxes.end() && box->second.cells)
-					{
-						for (std::size_t vertex = 0; vertex + 2 < mesh.vertices.size(); vertex += 3)
-						{
-							for (auto k = 0; k < 3; k++)
-							{
-								mesh.vertices[vertex + k] = std::max(box->second.lo[k] - cell_margin[k], std::min(box->second.hi[k] + cell_margin[k], mesh.vertices[vertex + k]));
-							}
-						}
-						clipped_count++;
-					}
-					else
-					{
-						ZONETOOL_WARNING("GfxWorld \"%s\": light %zu has no light grid cells, its proxy hull is unclipped", asset->name.get(), i);
-					}
-
 					auto& frustum = new_asset->frustumLights[i];
 					frustum.vertexCount = static_cast<unsigned int>(mesh.vertices.size() / 3);
 					frustum.vertices = allocator.allocate_array<char>(32ull * frustum.vertexCount);
@@ -1746,8 +1689,8 @@ namespace zonetool::iw5::converter::iw7
 					proxy_count++;
 				}
 
-				ZONETOOL_INFO("GfxWorld \"%s\": %u frustum light proxies over %u primary lights, %u clipped to their light grid cells",
-					asset->name.get(), proxy_count, new_asset->primaryLightCount, clipped_count);
+				ZONETOOL_INFO("GfxWorld \"%s\": %u unclipped frustum light proxies over %u primary lights",
+					asset->name.get(), proxy_count, new_asset->primaryLightCount);
 			}
 
 			void convert_light_lists(source::GfxWorld* asset, target::GfxWorld* new_asset, const grid_occupancy& occupancy, utils::memory::allocator& allocator)
@@ -2452,7 +2395,7 @@ namespace zonetool::iw5::converter::iw7
 			new_asset->frustumLights = allocator.allocate_array<target::GfxFrustumLights>(new_asset->primaryLightCount);
 			new_asset->lightViewFrustums = allocator.allocate_array<target::GfxLightViewFrustum>(new_asset->primaryLightCount);
 			convert_light_view_frustums(asset, new_asset, allocator);
-			convert_frustum_lights(asset, new_asset, collect_light_boxes(asset), allocator);
+			convert_frustum_lights(asset, new_asset, allocator);
 			convert_voxel_trees(asset, new_asset, allocator);
 
 			new_asset->modelCount = asset->modelCount;

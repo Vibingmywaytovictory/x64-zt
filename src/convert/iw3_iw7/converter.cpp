@@ -350,9 +350,19 @@ zt_trace_state()
 
 		void dump_level_vision(const char* world_name)
 		{
-			const auto name = std::format("vision/{}.vision", utils::string::to_lower(std::filesystem::path(world_name).stem().string()));
+			const auto map = utils::string::to_lower(std::filesystem::path(world_name).stem().string());
+			const auto name = std::format("vision/{}.vision", map);
 			const auto zone_vision = zone_visions.find(name);
-			zonetool::iw5::converter::iw7::level::dump_vision(name, zone_vision != zone_visions.end() ? zone_vision->second : iwd::read_file(name));
+			const auto db_vision = zone_vision == zone_visions.end()
+				? static_cast<zonetool::iw3::RawFile*>(zonetool::db_find_asset(zonetool::iw3::ASSET_TYPE_RAWFILE, name))
+				: nullptr;
+			const auto vision_text = zone_vision != zone_visions.end() ? zone_vision->second
+				: (db_vision && db_vision->buffer.value ? std::string(db_vision->buffer.get(), static_cast<std::size_t>(db_vision->len)) : iwd::read_file(name));
+			const auto art_it = level_script_sources.find(std::format("maps/createart/{}_art.gsc", map));
+			const auto gsc_it = level_script_sources.find(std::format("maps/mp/{}.gsc", map));
+			const auto& art_script = art_it != level_script_sources.end() ? art_it->second
+				: (gsc_it != level_script_sources.end() ? gsc_it->second : std::string{});
+			zonetool::iw5::converter::iw7::level::dump_vision(name, vision_text, art_script);
 		}
 
 		void dump_asset(const std::int32_t type, void* header)
@@ -503,6 +513,10 @@ zt_trace_state()
 					if (!level_script_world.empty() && is_level_script)
 					{
 						dump_level_script(level_script_world.data());
+					}
+					else if (!level_script_world.empty() && name == std::format("maps/createart/{}_art.gsc", world))
+					{
+						dump_level_vision(level_script_world.data());
 					}
 				}
 				break;

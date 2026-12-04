@@ -191,6 +191,11 @@ namespace zonetool::iw5
 			else if (type == ASSET_TYPE_XMODEL)
 			{
 				const auto model = static_cast<XModel*>(header);
+				for (auto i = 0; i < model->numLods; i++)
+				{
+					dump_required_asset(ASSET_TYPE_XMODEL_SURFS, model->lodInfo[i].modelSurfs.get(), required_headers, dumped, converter);
+				}
+
 				const auto materials = model->materialHandles.get();
 				for (auto i = 0; materials && i < model->numsurfs; i++)
 				{

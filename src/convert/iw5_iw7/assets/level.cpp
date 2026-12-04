@@ -285,6 +285,63 @@ namespace zonetool::iw5::converter::iw7
 					*find_vision_key(result, "lmhHighSaturation") = saturation;
 				}
 			}
+
+			void map_art_fog(const std::string& art_script, vision_values& result)
+			{
+				if (art_script.empty())
+				{
+					return;
+				}
+
+				const auto clean = strip_script_comments(art_script);
+				const std::regex fog_disable(R"(set(?:dev)?dvar\s*\(\s*"scr_fog_disable"\s*,\s*"?1"?\s*\))", std::regex_constants::icase);
+				if (std::regex_search(clean, fog_disable))
+				{
+					return;
+				}
+
+				std::smatch match;
+				const std::regex exp_fog(R"(setExpFog\s*\(([^)]+)\))", std::regex_constants::icase);
+				if (!std::regex_search(clean, match, exp_fog))
+				{
+					return;
+				}
+
+				std::vector<float> args;
+				std::istringstream stream(match[1].str());
+				std::string token;
+				while (std::getline(stream, token, ','))
+				{
+					char* end = nullptr;
+					const auto value = std::strtof(token.data(), &end);
+					if (end == token.data())
+					{
+						return;
+					}
+					args.push_back(value);
+				}
+
+				if (args.size() < 6)
+				{
+					return;
+				}
+
+				const auto start_dist = args[0];
+				const auto half_dist = args[1];
+				const auto r = args[2];
+				const auto g = args[3];
+				const auto b = args[4];
+				const auto max_opacity = args.size() >= 7 ? args[5] : 1.0f;
+
+				if (half_dist > 0.0f && max_opacity > 0.0f)
+				{
+					*find_vision_key(result, "fogStartDist") = std::format("{}", start_dist);
+					*find_vision_key(result, "fogDensity") = std::format("{}", std::clamp(half_dist, 1.0f, 70000.0f));
+					*find_vision_key(result, "fogColor") = std::format("{} {} {}", r, g, b);
+					*find_vision_key(result, "fogColorIntensity") = "1";
+					*find_vision_key(result, "fogMaxOpacity") = std::format("{}", std::clamp(max_opacity, 0.0f, 1.0f));
+				}
+			}
 		}
 
 		void dump_net_const_strings()
@@ -391,7 +448,7 @@ namespace zonetool::iw5::converter::iw7
 			return body;
 		}
 
-		void dump_vision(const std::string& name, const std::string& source_text)
+		void dump_vision(const std::string& name, const std::string& source_text, const std::string& art_script)
 		{
 			auto source = parse_vision(source_text);
 
@@ -402,6 +459,7 @@ namespace zonetool::iw5::converter::iw7
 			}
 
 			map_film(source, result);
+			map_art_fog(art_script, result);
 			for (const auto& [key, value] : source)
 			{
 				if (auto* target = find_vision_key(result, key.data()))

@@ -3,6 +3,7 @@
 #include "../include.hpp"
 #include "gfxworld.hpp"
 #include "gfx_image.hpp"
+#include "material.hpp"
 #include "xmodel.hpp"
 
 namespace zonetool::iw3::converter::iw4
@@ -282,12 +283,21 @@ namespace zonetool::iw3::converter::iw4
 
 				const auto surfaces = allocator.allocate<zonetool::iw4::GfxSurface>(surface_count);
 				const auto surface_bounds = allocator.allocate<zonetool::iw4::GfxSurfaceBounds>(surface_count);
+				std::unordered_map<zonetool::iw3::Material*, zonetool::iw4::Material*> surface_materials;
 				auto base_index = 0u;
 				for (auto i = 0; i < surface_count; i++)
 				{
 					const auto& surface = source.surfaces[i];
 					copy_layout(surfaces[i].tris, surface.tris);
-					surfaces[i].material.value = surface.material.value;
+					if (const auto material = surface.material.get())
+					{
+						auto& new_material = surface_materials[material];
+						if (!new_material)
+						{
+							new_material = material::convert_surface(material, allocator);
+						}
+						surfaces[i].material = new_material;
+					}
 					surfaces[i].lightmapIndex = surface.lightmapIndex;
 					surfaces[i].reflectionProbeIndex = surface.reflectionProbeIndex;
 					surfaces[i].primaryLightIndex = surface.primaryLightIndex;

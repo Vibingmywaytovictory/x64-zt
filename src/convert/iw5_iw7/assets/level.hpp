@@ -10,6 +10,6 @@ namespace zonetool::iw5::converter::iw7
 		void dump_empty_fx_world(const char* name);
 		void dump_script(const std::string& name, const std::string& source);
 		std::string port_fx(const std::string& fx_source, const std::string& createfx_source);
-		void dump_vision(const std::string& name, const std::string& source_text);
+		void dump_vision(const std::string& name, const std::string& source_text, const std::string& art_script = {});
 	}
 }

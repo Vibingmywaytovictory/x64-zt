@@ -20,18 +20,17 @@ x64-zt is a standalone fastfile unlinker and linker for x64 Call of Duty titles.
 | **IW7** | Infinite Warfare |
 | **IW8** | Modern Warfare (2019) |
 | **IW9** | Modern Warfare II (2022) |
-| **JUP** | Modern Warfare III (2023) *(experimental)* |
-| **T9** | Black Ops Cold War *(extremely experimental)* |
+| **JUP** | Modern Warfare III (2023) |
+| **T9** | Black Ops Cold War *(experimental)* |
 | **S4** | Vanguard |
 
 <details>
-<summary>Standalone modding support</summary>
-
-What x64-zt can do inside one game, without conversion.
+<summary>Specific features games offer</summary>
 
 | Game | Dump | Build | Maps | Weapons |
 |---|:-:|:-:|:-:|:-:|
 | **IW3** | ✅ | ❌ | ❌ | ❌ |
+| **IW4** | ✅ | ❌ | ❌ | ❌ |
 | **IW5** | ✅ | ❌ | ❌ | ❌ |
 | **IW6** | ✅ | ✅ | ✅ | ✅ |
 | **S1** | ✅ | ✅ | ✅ | ✅ |
@@ -40,12 +39,12 @@ What x64-zt can do inside one game, without conversion.
 | **S2** | ✅ | ✅ | ✅ | ✅ |
 | **IW7** | ✅ | ✅ | ✅ | ✅ |
 | **IW8** | ✅ | ✅ | ✅ | ✅ |
-| **IW9** | ✅ | ⚠️ | ⚠️ | ⚠️ |
-| **JUP** | ✅ | 🧪 | 🧪 | 🧪 |
+| **IW9** | ✅ | ✅ | ⚠️ | ❌ |
+| **JUP** | ✅ | ❌ | ❌ | ❌ |
 | **T9** | 🧪 | ❌ | ❌ | ❌ |
-| **S4** | ✅ | ✅ | ✅ | ⚠️ |
+| **S4** | ✅ | ✅ | ✅ | ❌ |
 
-✅ works, ⚠️ partial, 🧪 experimental, ❌ no support
+✅ works, ⚠️ partial, 🧪 experimental, ❌ no support [yet]
 
 </details>
 
@@ -53,37 +52,7 @@ What x64-zt can do inside one game, without conversion.
 
 Each arrow is one `--target` port. You can "chain" port stuff, so a IW7 map can go to IW8, build it, then port the IW8 zone to IW9, and so on forward. For example, S1 → S2 works because S1 → H1 and H1 → S2 both work well. S1 → H2 is **S1 → H1 → H2**, a well studied pipeline with no known errors. Other chains can lose data that the source engine has due to being work in progress, but we try our best to minimize data lost and provide accurate conversion.
 
-```mermaid
-flowchart TB
-    IW3["IW3<br/>Call of Duty 4"] --> IW7
-    IW5["IW5<br/>Modern Warfare 3"] --> IW7
-    IW7["IW7<br/>Infinite Warfare"] <--> IW8["IW8<br/>Modern Warfare 2019"]
-    IW8 --> IW9["IW9<br/>Modern Warfare II"]
-    IW9 -.-> JUP["JUP<br/>Modern Warfare III"]
-    IW8 -- backport --> OLD["IW8 1.20.4<br/>developer build"]
-    S4["S4<br/>Vanguard"] --> IW8
-    T9["T9<br/>Black Ops Cold War"] -.-> IW8
-    linkStyle 0 stroke:#3fb950,stroke-width:2px
-    linkStyle 1,2,3,5,6 stroke:#d29922,stroke-width:2px
-    linkStyle 4,7 stroke:#f85149,stroke-width:2px
-```
-
-```mermaid
-flowchart LR
-    IW6["IW6<br/>Ghosts"] --> H1["H1<br/>MW Remastered"]
-    S1["S1<br/>Advanced Warfare"] --> H1
-    H1 <--> IW7["IW7<br/>Infinite Warfare"]
-    H1 <--> H2["H2<br/>MW2 Remastered"]
-    H1 <--> S2["S2<br/>WWII"]
-    linkStyle 0,1,3 stroke:#3fb950,stroke-width:2px
-    linkStyle 2,4 stroke:#d29922,stroke-width:2px
-```
-
-| Arrow | Status |
-|:-:|---|
-| 🟩 | Supported |
-| 🟨 | Partial |
-| 🟥 | Experimental (dotted) |
+![x64-zt conversion graph](.github/assets/conversion.svg)
 
 The [x64-zt documentation](https://docs.auroramod.dev/x64-zt#game-conversion-support) has more information about asset conversion ([this includes IW8 backporting](https://docs.auroramod.dev/iw8-backport))
 

@@ -4,7 +4,6 @@
 #include "gfxworld_umbra.hpp"
 #include "comworld.hpp"
 
-#include <iw3/iw3.hpp>
 #include <utils/umbra/tome.hpp>
 
 namespace zonetool::iw5::converter::iw7
@@ -92,9 +91,12 @@ namespace zonetool::iw5::converter::iw7
 				return names[static_cast<int>(value)];
 			}
 
-			// Surface materials are still CoD4 materials here: the earlier stages pass the pointer through.
-			verdict judge_material(const zonetool::iw3::Material* material)
+			verdict judge_material(const zonetool::iw5::Material* material)
 			{
+				constexpr unsigned int blendop_disabled = 0;
+				constexpr unsigned int blend_zero = 1;
+				constexpr unsigned int blend_one = 2;
+
 				if (!material || !material->info.name.get())
 				{
 					return verdict::no_material;
@@ -106,14 +108,14 @@ namespace zonetool::iw5::converter::iw7
 					return verdict::no_state_bits;
 				}
 
-				if (material->cameraRegion != zonetool::iw3::CAMERA_REGION_LIT)
+				if (material->cameraRegion != zonetool::iw5::CAMERA_REGION_LIT_OPAQUE)
 				{
 					return verdict::camera_region;
 				}
 
 				auto base_passes = 0u;
-				for (const auto technique : {zonetool::iw3::TECHNIQUE_UNLIT, zonetool::iw3::TECHNIQUE_EMISSIVE,
-					zonetool::iw3::TECHNIQUE_LIT, zonetool::iw3::TECHNIQUE_LIT_SUN, zonetool::iw3::TECHNIQUE_LIT_SUN_SHADOW})
+				for (const auto technique : {zonetool::iw5::TECHNIQUE_UNLIT, zonetool::iw5::TECHNIQUE_EMISSIVE,
+					zonetool::iw5::TECHNIQUE_LIT, zonetool::iw5::TECHNIQUE_LIT_SUN, zonetool::iw5::TECHNIQUE_LIT_SUN_SHADOW})
 				{
 					const auto entry = static_cast<unsigned char>(material->stateBitsEntry[technique]);
 					if (entry == 0xFF || entry >= material->stateBitsCount)
@@ -122,29 +124,29 @@ namespace zonetool::iw5::converter::iw7
 					}
 
 					base_passes++;
-					const auto bits0 = state_bits[entry].loadBits.raw[0];
-					const auto bits1 = state_bits[entry].loadBits.raw[1];
+					const auto bits0 = state_bits[entry].loadBits[0];
+					const auto bits1 = state_bits[entry].loadBits[1];
 
-					const auto blend_op = (bits0 & zonetool::iw3::GFXS0_BLENDOP_RGB_MASK) >> zonetool::iw3::GFXS0_BLENDOP_RGB_SHIFT;
-					const auto source_blend = (bits0 & zonetool::iw3::GFXS0_SRCBLEND_RGB_MASK) >> zonetool::iw3::GFXS0_SRCBLEND_RGB_SHIFT;
-					const auto destination_blend = (bits0 & zonetool::iw3::GFXS0_DSTBLEND_RGB_MASK) >> zonetool::iw3::GFXS0_DSTBLEND_RGB_SHIFT;
-					if (blend_op != zonetool::iw3::GFXS_BLENDOP_DISABLED
-						&& !(source_blend == zonetool::iw3::GFXS_BLEND_ONE && destination_blend == zonetool::iw3::GFXS_BLEND_ZERO))
+					const auto blend_op = (bits0 & zonetool::iw5::GFXS0_BLENDOP_RGB_MASK) >> zonetool::iw5::GFXS0_BLENDOP_RGB_SHIFT;
+					const auto source_blend = (bits0 & zonetool::iw5::GFXS0_SRCBLEND_RGB_MASK) >> zonetool::iw5::GFXS0_SRCBLEND_RGB_SHIFT;
+					const auto destination_blend = (bits0 & zonetool::iw5::GFXS0_DSTBLEND_RGB_MASK) >> zonetool::iw5::GFXS0_DSTBLEND_RGB_SHIFT;
+					if (blend_op != blendop_disabled
+						&& !(source_blend == blend_one && destination_blend == blend_zero))
 					{
 						return verdict::blend;
 					}
 
-					if (!(bits0 & zonetool::iw3::GFXS0_ATEST_DISABLE))
+					if (!(bits0 & zonetool::iw5::GFXS0_ATEST_DISABLE))
 					{
 						return verdict::alpha_test;
 					}
 
-					if (!(bits1 & zonetool::iw3::GFXS1_DEPTHWRITE))
+					if (!(bits1 & zonetool::iw5::GFXS1_DEPTHWRITE))
 					{
 						return verdict::no_depth_write;
 					}
 
-					if (bits1 & zonetool::iw3::GFXS1_POLYGON_OFFSET_MASK)
+					if (bits1 & zonetool::iw5::GFXS1_POLYGON_OFFSET_MASK)
 					{
 						return verdict::polygon_offset;
 					}
@@ -285,7 +287,7 @@ namespace zonetool::iw5::converter::iw7
 					input.models.emplace_back(std::move(model));
 					const auto model_index = static_cast<unsigned int>(input.models.size() - 1);
 
-					const auto material = reinterpret_cast<const zonetool::iw3::Material*>(asset->dpvs.surfaces[surface].material.get());
+					const auto material = asset->dpvs.surfaces[surface].material.get();
 					const auto result = judge_material(material);
 					out.verdicts[static_cast<int>(result)]++;
 					auto& examples = out.examples[static_cast<int>(result)];

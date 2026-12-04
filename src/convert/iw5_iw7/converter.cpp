@@ -27,6 +27,7 @@ namespace zonetool::convert::iw5_iw7
 		}
 
 		std::unordered_map<std::string, std::string> level_script_sources;
+		std::unordered_map<std::string, std::string> zone_visions;
 		std::string level_script_world;
 
 		std::string level_script_source(const std::string& map)
@@ -48,6 +49,25 @@ namespace zonetool::convert::iw5_iw7
 )", fx, map);
 		}
 
+		void dump_level_vision(const char* world_name)
+		{
+			namespace stage = zonetool::iw5::converter::iw7;
+
+			const auto map = utils::string::to_lower(std::filesystem::path(world_name).stem().string());
+			const auto name = std::format("vision/{}.vision", map);
+			const auto zone_vision = zone_visions.find(name);
+			const auto db_vision = zone_vision == zone_visions.end()
+				? static_cast<zonetool::iw5::RawFile*>(zonetool::db_find_asset(zonetool::iw5::ASSET_TYPE_RAWFILE, name))
+				: nullptr;
+			const auto vision_text = zone_vision != zone_visions.end() ? zone_vision->second
+				: (db_vision && db_vision->buffer ? zonetool::iw5::rawfile::text(db_vision) : iwd::read_file(name));
+			const auto art_it = level_script_sources.find(std::format("maps/createart/{}_art.gsc", map));
+			const auto gsc_it = level_script_sources.find(std::format("maps/mp/{}.gsc", map));
+			const auto& art_script = art_it != level_script_sources.end() ? art_it->second
+				: (gsc_it != level_script_sources.end() ? gsc_it->second : std::string{});
+			stage::level::dump_vision(name, vision_text, art_script);
+		}
+
 		void dump_level(const char* world_name)
 		{
 			namespace stage = zonetool::iw5::converter::iw7;
@@ -57,6 +77,7 @@ namespace zonetool::convert::iw5_iw7
 			stage::level::dump_net_const_strings();
 			stage::level::dump_empty_fx_world(world_name);
 			stage::level::dump_script(std::format("scripts/mp/maps/{}/{}", map, map), level_script_source(map)); // TODO: port the IW5 level threads
+			dump_level_vision(world_name);
 		}
 
 		void dump_asset(const std::int32_t type, void* header)
@@ -105,18 +126,27 @@ namespace zonetool::convert::iw5_iw7
 				const auto name = utils::string::to_lower(rawfile->name.get());
 				if (name.ends_with(".vision") && rawfile->buffer)
 				{
-					stage::level::dump_vision(name, source::rawfile::text(rawfile));
+					zone_visions[name] = source::rawfile::text(rawfile);
+					stage::level::dump_vision(name, zone_visions[name]);
 					break;
 				}
 
 				source::rawfile::dump(rawfile);
-				if (name.ends_with("_fx.gsc") && rawfile->buffer)
+				if (name.ends_with(".gsc") && rawfile->buffer)
 				{
 					level_script_sources[name] = source::rawfile::text(rawfile);
 					if (!level_script_world.empty())
 					{
-						const auto world = level_script_world;
-						dump_level(world.data());
+						const auto map = utils::string::to_lower(std::filesystem::path(level_script_world).stem().string());
+						if (name.ends_with("_fx.gsc"))
+						{
+							const auto world = level_script_world;
+							dump_level(world.data());
+						}
+						else if (name == std::format("maps/createart/{}_art.gsc", map) || name == std::format("maps/mp/{}.gsc", map))
+						{
+							dump_level_vision(level_script_world.data());
+						}
 					}
 				}
 				break;

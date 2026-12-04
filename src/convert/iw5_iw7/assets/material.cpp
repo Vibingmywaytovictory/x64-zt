@@ -290,8 +290,8 @@ namespace zonetool::iw5::converter::iw7
 
 			{"mc_ambient_r0c0",             {"mo_l_sm_replace_i0c0"}},
 			{"mc_ambient_t0c0",             {"mo_l_sm_atest_i0c0"}},
-			{"wc_ambient_r0c0",             {"wc_l_sm_replace_i0c0"}},
-			{"wc_ambient_t0c0",             {"wc_l_sm_atest_i0c0"}},
+			{"wc_ambient_r0c0",             {"wc_unlit_replace_lin"}},
+			{"wc_ambient_t0c0",             {"wc_unlit_atest_lin"}},
 			{"mc_effect_falloff_add_nofog",				make_techset_map("mcopw_effect_falloff_add_lin_nofog_ndw_nocast")},
 			{"mc_effect_zfeather_falloff_add_nofog",	make_techset_map("mcopw_effect_zfeather_falloff_add_lin_nofog_ndw_nocast")},
 			{"mc_effect_zfeather_falloff_add_nofog_eyeoffset",	make_techset_map("mcopw_effect_zfeather_falloff_add_lin_nofog_eyeoffset_ndw_nocast")},
@@ -320,8 +320,9 @@ namespace zonetool::iw5::converter::iw7
 			{"wc_unlit_falloff_add",					make_techset_map("wc_unlit_add_lin_ndw", "wc_unlit_add_lin_ct_ndw")}, // iw7 has no wc falloff add
 			{"wc_unlit_add_lin",                    make_techset_map("wc_unlit_add_lin_ndw")},
 			{"wc_unlit_add_lin_ua",                 make_techset_map("wc_unlit_add_lin_ndw_ua")},
+			{"wc_unlit_blend_lin",                  make_techset_map("wc_unlit_blend_lin_ndw")},
 			{"wc_unlit_blend_lin_ua",               make_techset_map("wc_unlit_blend_lin_ndw_ua")},
-			{"wc_unlit_falloff_add_lin_ua",         make_techset_map("wc_unlit_add_lin_ndw_ua", "wc_unlit_falloff_add_lin_ct_ndw_ua")},
+			{"wc_unlit_falloff_add_lin_ua",         make_techset_map("wc_unlit_add_lin_ndw_ua")},
 			{"wc_unlit_falloff_blend_lin_ua",       make_techset_map("wc_unlit_blend_lin_ndw_ua", "wc_unlit_blend_lin_ct_ndw_ua")},
 			{"wc_unlit_screen_lin",                 make_techset_map("wc_unlit_blend_lin_ndw")},
 			{"wc_unlit_blend_lin_custom_objective", make_techset_map("wc_unlit_blend_lin_ndw_custom_objective")},
@@ -507,9 +508,13 @@ namespace zonetool::iw5::converter::iw7
 				{
 					techset.replace(du_dm, 12, "_l_sm_");
 				}
-				else if (techset.starts_with("wc_l_sm_ua_"))
+				else if (const auto ua = techset.find("_l_sm_ua_"); ua != std::string::npos)
 				{
-					techset.erase(7, 3);
+					techset.erase(ua + 5, 3);
+				}
+				else if (const auto l_ua = techset.find("_l_ua_"); l_ua != std::string::npos)
+				{
+					techset.erase(l_ua + 2, 3);
 				}
 				else
 				{
@@ -795,6 +800,7 @@ namespace zonetool::iw5::converter::iw7
 				{15, 16},
 				{16, 17},
 				{17, 18},
+				{18, 19},
 				{19, 20},
 				{20, 21},
 				{24, 25},  
@@ -1308,11 +1314,17 @@ namespace zonetool::iw5::converter::iw7
 			ordered_json constant_table = ordered_json::array();
 			const auto constants = asset->constantTable.get();
 			const auto is_lit_techset = iw7_techset.find("_l_sm_") != std::string::npos;
+			const auto is_unlit_techset = iw7_techset.find("_unlit_") != std::string::npos;
 			const auto has_detail_map = iw7_techset.find("d0") != std::string::npos;
+			const auto has_falloff = iw7_techset.find("falloff") != std::string::npos;
+			const auto has_ua = iw7_techset.find("_ua") != std::string::npos;
 			for (auto i = 0; i < asset->constantCount && techset != "2d"; i++)
 			{
 				std::string constant_name(constants[i].name, strnlen(constants[i].name, sizeof(constants[i].name)));
-				if (constants[i].nameHash == 1033475292 || (is_lit_techset && constant_name != "colorTint" && !(has_detail_map && constant_name == "detailScale")))
+				if (constants[i].nameHash == 1033475292
+					|| (is_lit_techset && constant_name != "colorTint" && !(has_detail_map && constant_name == "detailScale"))
+					|| (is_unlit_techset && !has_falloff && (constant_name == "falloffBegin" || constant_name == "falloffEndCo" || constant_name == "falloffParms"))
+					|| (is_unlit_techset && !has_ua && constant_name == "uvAnimParms"))
 				{
 					continue;
 				}
@@ -1337,7 +1349,8 @@ namespace zonetool::iw5::converter::iw7
 			{
 				add_constant(constant_table, "colorIntensi", 3670886770u, 1.0f, 0.0f, 0.0f, 0.0f);
 			}
-			if (iw7_techset.find("_ct") != std::string::npos || iw7_techset == "2d" || iw7_techset == "wc_unlit_blend_lin_ndw")
+			if (iw7_techset.find("_ct") != std::string::npos || iw7_techset == "2d" || iw7_techset == "wc_unlit_blend_lin_ndw"
+				|| iw7_techset == "wc_unlit_atest_lin" || iw7_techset == "wc_unlit_replace_lin" || iw7_techset == "wc_unlit_add_lin_ndw_ua")
 			{
 				add_constant(constant_table, "colorTint", 3054254906u, 1.0f, 1.0f, 1.0f, 1.0f);
 			}

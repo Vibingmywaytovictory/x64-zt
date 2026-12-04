@@ -61,6 +61,28 @@ namespace zonetool::iw3::converter::iw4
 				reference->name.value = image->name.value;
 				return reference;
 			}
+
+			void copy_state_bits(const zonetool::iw3::Material* asset, zonetool::iw4::Material* new_asset, x86::allocator& allocator)
+			{
+				std::memset(new_asset->stateBitsEntry, 0xFF, sizeof(new_asset->stateBitsEntry));
+				new_asset->stateBitsEntry[zonetool::iw4::TECHNIQUE_UNLIT] = asset->stateBitsEntry[zonetool::iw3::TECHNIQUE_UNLIT];
+				new_asset->stateBitsEntry[zonetool::iw4::TECHNIQUE_EMISSIVE] = asset->stateBitsEntry[zonetool::iw3::TECHNIQUE_EMISSIVE];
+				new_asset->stateBitsEntry[zonetool::iw4::TECHNIQUE_LIT] = asset->stateBitsEntry[zonetool::iw3::TECHNIQUE_LIT];
+				new_asset->stateBitsEntry[zonetool::iw4::TECHNIQUE_LIT_SUN] = asset->stateBitsEntry[zonetool::iw3::TECHNIQUE_LIT_SUN];
+				new_asset->stateBitsEntry[zonetool::iw4::TECHNIQUE_LIT_SUN_SHADOW] = asset->stateBitsEntry[zonetool::iw3::TECHNIQUE_LIT_SUN_SHADOW];
+				new_asset->stateBitsCount = asset->stateBitsCount;
+
+				if (const auto source = asset->stateBitsTable.get(); source && asset->stateBitsCount > 0)
+				{
+					const auto bits = allocator.allocate<zonetool::iw4::GfxStateBits>(asset->stateBitsCount);
+					for (auto i = 0; i < asset->stateBitsCount; i++)
+					{
+						bits[i].loadBits[0] = source[i].loadBits.raw[0];
+						bits[i].loadBits[1] = source[i].loadBits.raw[1];
+					}
+					new_asset->stateBitsTable = bits;
+				}
+			}
 		}
 
 		zonetool::iw4::Material* convert(zonetool::iw3::Material* asset, x86::allocator& allocator)
@@ -86,11 +108,10 @@ namespace zonetool::iw3::converter::iw4
 			new_asset->surfaceTypeBits = asset->info.surfaceTypeBits;
 			new_asset->hashIndex = asset->info.hashIndex;
 
-			std::memset(new_asset->stateBitsEntry, 0xFF, sizeof(new_asset->stateBitsEntry));
+			copy_state_bits(asset, new_asset, allocator);
 
 			new_asset->textureCount = asset->textureCount;
 			new_asset->constantCount = asset->constantCount;
-			new_asset->stateBitsCount = asset->stateBitsCount;
 			new_asset->stateFlags = asset->stateFlags;
 			new_asset->cameraRegion = asset->cameraRegion >= zonetool::iw3::CAMERA_REGION_NONE
 				? static_cast<char>(zonetool::iw4::CAMERA_REGION_NONE)
@@ -136,6 +157,18 @@ namespace zonetool::iw3::converter::iw4
 				new_asset->constantTable = constants;
 			}
 
+			return new_asset;
+		}
+
+		zonetool::iw4::Material* convert_surface(zonetool::iw3::Material* asset, x86::allocator& allocator)
+		{
+			const auto new_asset = allocator.allocate<zonetool::iw4::Material>();
+			new_asset->name.value = asset->info.name.value;
+			new_asset->stateFlags = asset->stateFlags;
+			new_asset->cameraRegion = asset->cameraRegion >= zonetool::iw3::CAMERA_REGION_NONE
+				? static_cast<char>(zonetool::iw4::CAMERA_REGION_NONE)
+				: static_cast<char>(asset->cameraRegion);
+			copy_state_bits(asset, new_asset, allocator);
 			return new_asset;
 		}
 	}

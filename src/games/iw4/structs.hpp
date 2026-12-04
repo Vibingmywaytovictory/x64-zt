@@ -1439,19 +1439,20 @@ namespace zonetool::iw4
 		__int16 anonymous[2];
 	};
 
-	struct FxGlassInitPieceState //Note, on MW3 this is missing 4 bytes, just not sure whats missing yet
+	struct FxGlassInitPieceState
 	{
 		FxSpatialFrame frame;
 		float radius;
 		float texCoordOrigin[2];
 		unsigned int supportMask;
-		//float areaX2; // Commented out a random thing so the size fits. Most probably wrong since it was random.
-		unsigned __int16 lightingIndex;
-		char defIndex;
-		char vertCount;
-		char fanDataCount;
-		char pad[1];
+		float areaX2;
+		unsigned char defIndex;
+		unsigned char vertCount;
+		unsigned char fanDataCount;
+		unsigned char pad[1];
 	};
+
+	static_assert(sizeof(FxGlassInitPieceState) == 0x34);
 
 	struct FxGlassSystem
 	{

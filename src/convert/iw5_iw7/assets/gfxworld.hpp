@@ -5,13 +5,6 @@ namespace zonetool::iw5::converter::iw7
 {
 	namespace gfxworld
 	{
-		struct light_cell_box
-		{
-			unsigned int cells = 0;
-			float lo[3] = {std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
-			float hi[3] = {std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
-		};
-
 		struct proxy_mesh
 		{
 			std::vector<float> vertices;

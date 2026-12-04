@@ -15,7 +15,6 @@
 #include "assets/netconststrings.hpp"
 #include "assets/physcollmap.hpp"
 #include "assets/physpreset.hpp"
-#include "assets/physworld.hpp"
 #include "assets/rawfile.hpp"
 #include "assets/scriptabledef.hpp"
 #include "assets/scriptfile.hpp"

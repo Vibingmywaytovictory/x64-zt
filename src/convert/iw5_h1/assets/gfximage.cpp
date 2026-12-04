@@ -4,6 +4,8 @@
 
 #include <h1/assets/gfximage.hpp>
 
+#include <formats/iwd.hpp>
+
 namespace zonetool::iw5::converter::h1
 {
 	namespace gfximage
@@ -120,6 +122,22 @@ namespace zonetool::iw5::converter::h1
 			return mipCount;
 		}
 
+		void dump_iwi(const std::string& name)
+		{
+			const auto path = "images/" + name + ".iwi";
+			const auto data = iwd::read_file(path);
+			if (data.empty())
+			{
+				ZONETOOL_WARNING("Image \"%s\" has no .iwi in the iwd files", name.data());
+				return;
+			}
+
+			auto file = filesystem::file(path);
+			file.open("wb");
+			file.write(data.data(), data.size(), 1);
+			file.close();
+		}
+
 		zonetool::h1::GfxImage* GenerateH1GfxImage(GfxImage* asset, utils::memory::allocator& mem)
 		{
 			// allocate H1 GfxImage structure
@@ -177,6 +195,10 @@ namespace zonetool::iw5::converter::h1
 			const std::string name = asset->name.get();
 			if (!name.starts_with("*light") && !name.starts_with("*refle") && name != "$outdoor")
 			{
+				if (!asset->texture.loadDef || !asset->texture.loadDef->resourceSize)
+				{
+					dump_iwi(name);
+				}
 				return;
 			}
 
