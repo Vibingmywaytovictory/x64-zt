@@ -2,6 +2,10 @@
 
 #include "include.hpp"
 
+#include "assets/animset.hpp"
+#include "assets/animtree.hpp"
 #include "assets/gfximage.hpp"
 #include "assets/material.hpp"
+#include "assets/scriptfile.hpp"
 #include "assets/techset.hpp"
+#include "assets/weapon.hpp"

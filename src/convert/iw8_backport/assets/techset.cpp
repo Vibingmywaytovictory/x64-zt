@@ -7,7 +7,6 @@
 #include <io/game_files.hpp>
 #include <utils/io.hpp>
 #include <utils/string.hpp>
-#include <xfile/oodle.hpp>
 
 #include <bit>
 
@@ -165,18 +164,6 @@ namespace zonetool::iw8::converter::backport::techset
 			}
 
 			return {indices.begin(), indices.end()};
-		}
-
-		std::unique_ptr<game_files::source> open_target_files()
-		{
-			const auto& folder = target_folder();
-			xfile::oodle::load(folder);
-			if (std::filesystem::is_directory(folder / "Data"))
-			{
-				return game_files::open_casc(folder);
-			}
-
-			return game_files::open_folder(folder / "zone");
 		}
 
 		template <typename Callback>
@@ -458,13 +445,15 @@ namespace zonetool::iw8::converter::backport::techset
 			const auto textures = get_texture_indices(material);
 			const auto constants = get_constant_indices(material);
 
-			using score = std::tuple<std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::string>;
+			using score = std::tuple<std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::size_t, std::string>;
 			std::optional<score> best;
+			auto allow_missing_textures = false;
 			const auto consider = [&](const std::string& candidate_name)
 			{
 				const auto& candidate = techsets.techsets.at(candidate_name);
 				const auto other = parse_name(candidate_name);
-				if (!other || !has_textures(candidate, textures))
+				const auto missing_textures = std::ranges::count_if(candidate.textures, [&](const std::uint16_t index) { return !textures.contains(index); });
+				if (!other || (missing_textures && !allow_missing_textures))
 				{
 					return;
 				}
@@ -472,6 +461,7 @@ namespace zonetool::iw8::converter::backport::techset
 				const auto missing_constants = std::ranges::count_if(candidate.constants, [&](const std::uint16_t index) { return !constants.contains(index); });
 				const score value
 				{
+					static_cast<std::size_t>(missing_textures),
 					static_cast<std::size_t>(tail_token(*source, 1) == tail_token(*other, 1) ? 0 : 100),
 					tail_distance(*source, *other),
 					static_cast<std::size_t>(std::popcount(source->masks[0] ^ other->masks[0]) + std::popcount(source->masks[1] ^ other->masks[1])),
@@ -486,21 +476,31 @@ namespace zonetool::iw8::converter::backport::techset
 				}
 			};
 
-			if (const auto candidates = techsets.by_prefix.find(source->prefix); candidates != techsets.by_prefix.end())
+			const auto search = [&]
 			{
-				std::ranges::for_each(candidates->second, consider);
-			}
-
-			if (!best)
-			{
-				const auto folder = name.substr(0, name.find('/') + 1);
-				for (const auto& [prefix, candidates] : techsets.by_prefix)
+				if (const auto candidates = techsets.by_prefix.find(source->prefix); candidates != techsets.by_prefix.end())
 				{
-					if (prefix.substr(0, prefix.find('/') + 1) == folder)
+					std::ranges::for_each(candidates->second, consider);
+				}
+
+				if (!best)
+				{
+					const auto folder = name.substr(0, name.find('/') + 1);
+					for (const auto& [prefix, candidates] : techsets.by_prefix)
 					{
-						std::ranges::for_each(candidates, consider);
+						if (prefix.substr(0, prefix.find('/') + 1) == folder)
+						{
+							std::ranges::for_each(candidates, consider);
+						}
 					}
 				}
+			};
+
+			search();
+			if (!best)
+			{
+				allow_missing_textures = true;
+				search();
 			}
 
 			if (!best)
@@ -508,7 +508,12 @@ namespace zonetool::iw8::converter::backport::techset
 				return {};
 			}
 
-			return std::get<5>(*best);
+			if (std::get<0>(*best))
+			{
+				ZONETOOL_WARNING("Material \"%s\": techset \"%s\" reads %zu textures that the material does not have", material->name, std::get<6>(*best).data(), std::get<0>(*best));
+			}
+
+			return std::get<6>(*best);
 		}
 
 		bool is_usable(const std::string& name, const std::unordered_set<std::uint16_t>& textures)

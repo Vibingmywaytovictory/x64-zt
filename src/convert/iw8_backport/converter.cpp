@@ -2,20 +2,30 @@
 #include "converter.hpp"
 
 #include <game.hpp>
+#include <iw8/zone/loader.hpp>
 
 #include <utils/io.hpp>
 #include <utils/string.hpp>
+#include <xfile/oodle.hpp>
 
 namespace zonetool::iw8::converter::backport
 {
 	namespace
 	{
 		std::vector<std::string> csv_rows;
+		std::unordered_set<std::string> removed_csv_rows;
+		std::unordered_map<std::string, std::string> renamed_csv_rows;
 		std::filesystem::path game_folder;
 
 		std::string row_type(const std::string& row)
 		{
 			return row.substr(0, row.find(','));
+		}
+
+		std::string unreferenced_row(const std::string& row)
+		{
+			const auto type = row_type(row);
+			return row.starts_with(type + ",,") ? type + "," + row.substr(type.size() + 2) : row;
 		}
 
 		bool is_target_row(const std::string& row)
@@ -40,6 +50,44 @@ namespace zonetool::iw8::converter::backport
 		game_folder = folder;
 	}
 
+	std::unique_ptr<game_files::source> open_target_files()
+	{
+		const auto& folder = target_folder();
+		xfile::oodle::load(folder);
+		if (std::filesystem::is_directory(folder / "Data"))
+		{
+			return game_files::open_casc(folder);
+		}
+
+		return game_files::open_folder(folder / "zone");
+	}
+
+	void for_each_zone_asset(const std::string& zone_name, const XAssetType type, const std::function<void(void*)>& callback)
+	{
+		const auto path = game_files::find_zone(zone_name);
+		if (!path)
+		{
+			ZONETOOL_WARNING("Zone \"%s\" is missing", zone_name.data());
+			return;
+		}
+
+		const auto database = db_create();
+		db_scope scope(*database);
+		const auto zone = load_zone(*path);
+		for (const auto& asset : zone->assets)
+		{
+			if (!asset.referenced && asset.type == type)
+			{
+				callback(asset.header);
+			}
+		}
+	}
+
+	void rename_csv_row(const std::string_view type, const std::string_view from, const std::string_view to)
+	{
+		renamed_csv_rows[std::format("{},{}", type, from)] = std::format("{},{}", type, to);
+	}
+
 	void add_csv_row(const std::string_view type, const std::string_view name)
 	{
 		auto row = std::format("{},{}", type, name);
@@ -47,6 +95,11 @@ namespace zonetool::iw8::converter::backport
 		{
 			csv_rows.emplace_back(std::move(row));
 		}
+	}
+
+	void remove_csv_row(const std::string_view type, const std::string_view name)
+	{
+		removed_csv_rows.insert(std::format("{},{}", type, name));
 	}
 
 	void write_csv(const std::string& zone_name)
@@ -81,7 +134,7 @@ namespace zonetool::iw8::converter::backport
 				row.pop_back();
 			}
 
-			if (row.empty())
+			if (row.empty() || removed_csv_rows.contains(row) || std::ranges::find(csv_rows, row) != csv_rows.end() || std::ranges::find(csv_rows, unreferenced_row(row)) != csv_rows.end())
 			{
 				continue;
 			}
@@ -89,6 +142,11 @@ namespace zonetool::iw8::converter::backport
 			if (!inserted && (is_target_row(row) || row_type(row) == "material"))
 			{
 				append_target_rows();
+			}
+
+			if (const auto renamed = renamed_csv_rows.find(row); renamed != renamed_csv_rows.end())
+			{
+				row = renamed->second;
 			}
 
 			if (!is_target_row(row))
@@ -107,6 +165,8 @@ namespace zonetool::iw8::converter::backport
 		csv.write(text);
 		csv.close();
 		csv_rows.clear();
+		removed_csv_rows.clear();
+		renamed_csv_rows.clear();
 	}
 }
 
@@ -132,6 +192,31 @@ namespace zonetool::convert::iw8_backport
 			case zonetool::iw8::ASSET_TYPE_IMAGE:
 				target::gfximage::dump(header_as<zonetool::iw8::GfxImage>(header));
 				break;
+			case zonetool::iw8::ASSET_TYPE_AI_ANIM_SET:
+				target::animset::dump(header_as<zonetool::iw8::Animset>(header));
+				break;
+			case zonetool::iw8::ASSET_TYPE_SCRIPTFILE:
+				target::scriptfile::dump(header_as<zonetool::iw8::ScriptFile>(header));
+				break;
+			case zonetool::iw8::ASSET_TYPE_XANIMPARTS:
+				target::animtree::dump_anim(header_as<zonetool::iw8::XAnimParts>(header));
+				break;
+			case zonetool::iw8::ASSET_TYPE_SCRIPTABLE:
+				target::animtree::dump_scriptable(header_as<zonetool::iw8::ScriptableDef>(header));
+				break;
+			case zonetool::iw8::ASSET_TYPE_WEAPON:
+				target::weapon::dump(header_as<zonetool::iw8::WeaponCompleteDef>(header));
+				break;
+			case zonetool::iw8::ASSET_TYPE_NET_CONST_STRINGS:
+				if (header_as<zonetool::iw8::NetConstStrings>(header)->stringType == zonetool::iw8::NETCONSTSTRINGTYPE_WEAPON)
+				{
+					target::weapon::dump_net_const_strings(header_as<zonetool::iw8::NetConstStrings>(header));
+				}
+				else
+				{
+					target::animtree::dump_net_const_strings(header_as<zonetool::iw8::NetConstStrings>(header));
+				}
+				break;
 			case zonetool::iw8::ASSET_TYPE_TECHNIQUE_SET:
 			case zonetool::iw8::ASSET_TYPE_VERTEXSHADER:
 			case zonetool::iw8::ASSET_TYPE_HULLSHADER:
@@ -152,6 +237,10 @@ namespace zonetool::convert::iw8_backport
 
 		void finish(const std::string& zone_name)
 		{
+			zonetool::iw8::converter::backport::scriptfile::dump_pending();
+			zonetool::iw8::converter::backport::animtree::dump_pending();
+			zonetool::iw8::converter::backport::animset::dump_pending();
+			zonetool::iw8::converter::backport::weapon::dump_pending();
 			zonetool::iw8::converter::backport::techset::dump_used();
 			zonetool::iw8::converter::backport::write_csv(zone_name);
 		}

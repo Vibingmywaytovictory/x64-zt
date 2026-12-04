@@ -583,3 +583,9 @@ namespace zonetool::iw8
 		}
 	}
 }
+
+#define COPY_164_FIELDS(dst, src, first, last) \
+	static_assert(offsetof(std::remove_cvref_t<decltype(dst)>, last) - offsetof(std::remove_cvref_t<decltype(dst)>, first) \
+		== offsetof(std::remove_cvref_t<decltype(src)>, last) - offsetof(std::remove_cvref_t<decltype(src)>, first)); \
+	std::memcpy(&(dst).first, &(src).first, \
+		offsetof(std::remove_cvref_t<decltype(dst)>, last) + sizeof((dst).last) - offsetof(std::remove_cvref_t<decltype(dst)>, first))

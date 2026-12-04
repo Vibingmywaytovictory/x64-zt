@@ -541,14 +541,20 @@ namespace zonetool::iw8
 			if (asset->m_Mode == ASM_MODE_AI)
 			{
 				auto* extra = reinterpret_cast<ASM_AIExtra_164*>(asset->u.m_AIASM);
+				asset->u.m_AIASM = nullptr;
 				if (reader.read_single(extra, 7))
 				{
 					reader.read_array(extra->data0, 3, extra->count8);
 					reader.push_stream(XFILE_BLOCK_RUNTIME);
 					reader.read_single(extra->runtime10, 3);
 					reader.pop_stream();
+
+					auto* ai = reader.allocate<AI_ASM>();
+					ai->m_Services = extra->data0;
+					ai->m_NumServices = extra->count8;
+					ai->m_ScriptHandler = 0;
+					asset->u.m_AIASM = ai;
 				}
-				asset->u.m_AIASM = nullptr;
 			}
 			else if (asset->m_Mode == ASM_MODE_PLAYER)
 			{

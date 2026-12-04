@@ -7116,6 +7116,7 @@ namespace zonetool::iw8
 
 	enum ScriptableDefFlags : std::int32_t
 	{
+		SCRIPTABLE_DEF_FLAG_ANIM_TREE = 0x20,
 		SCRIPTABLE_DEF_FLAG_NO_ENTITY = 0x2000,
 	};
 

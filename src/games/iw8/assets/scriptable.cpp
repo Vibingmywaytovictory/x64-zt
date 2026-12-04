@@ -297,7 +297,7 @@ namespace zonetool::iw8
 				}
 			}
 		}
-		void read_events_164(zone_reader& reader, ScriptableEventDef*& field, unsigned int count);
+		void read_events_164(zone_reader& reader, ScriptableEventDef*& field, unsigned int& count);
 
 		void read_event_data_164(zone_reader& reader, ScriptableEventDef& event)
 		{
@@ -383,7 +383,6 @@ namespace zonetool::iw8
 				default:
 					break;
 				}
-				event.type = static_cast<decltype(event.type)>(0);
 				return;
 			}
 
@@ -456,15 +455,33 @@ namespace zonetool::iw8
 			walk_event_data(read_walk{reader}, event);
 		}
 
-		void read_events_164(zone_reader& reader, ScriptableEventDef*& field, const unsigned int count)
+		void read_events_164(zone_reader& reader, ScriptableEventDef*& field, unsigned int& count)
 		{
-			if (const auto events = reader.read_array(field, 7, count))
+			const auto events = reader.read_array(field, 7, count);
+			if (!events)
 			{
-				for (auto i = 0u; i < count; i++)
+				return;
+			}
+
+			for (auto i = 0u; i < count; i++)
+			{
+				reader.read_string(events[i].base.name);
+				read_event_data_164(reader, events[i]);
+			}
+
+			auto kept = 0u;
+			for (auto i = 0u; i < count; i++)
+			{
+				if (static_cast<unsigned int>(events[i].type) < 0x2C)
 				{
-					reader.read_string(events[i].base.name);
-					read_event_data_164(reader, events[i]);
+					events[kept++] = events[i];
 				}
+			}
+
+			count = kept;
+			if (count == 0)
+			{
+				field = nullptr;
 			}
 		}
 
