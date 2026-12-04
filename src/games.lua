@@ -119,6 +119,7 @@ games = {
 			gsc_tool.import_engine("iw5")
 		end,
 		iw5_iw7 = function()
+			dependencies.use(flac)
 			gsc_tool.import_engine("iw5")
 			gsc_tool.import_engine("iw7")
 		end,

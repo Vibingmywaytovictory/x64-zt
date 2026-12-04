@@ -27,6 +27,7 @@
 #include <iw5_h1/assets/glassworld.hpp>
 #include <iw5_h1/assets/mapents.hpp>
 #include <iw5_h1/assets/material.hpp>
+#include <iw5_h1/assets/techset.hpp>
 #include <iw5_h1/assets/physcollmap.hpp>
 #include <iw5_h1/assets/physpreset.hpp>
 #include <iw5_h1/assets/xanim.hpp>
@@ -155,6 +156,16 @@ namespace zonetool::convert::iw4_h1
 		{
 			return {"common_mp"};
 		}
+
+		void setup(const std::filesystem::path& target_game_path)
+		{
+			zonetool::iw5::converter::h1::techset::set_h1_folder(target_game_path);
+		}
+
+		void finish(const std::string&)
+		{
+			zonetool::iw5::converter::h1::techset::dump_used();
+		}
 	}
 
 	const converter& definition()
@@ -164,6 +175,8 @@ namespace zonetool::convert::iw4_h1
 			.source = "iw4",
 			.target = "h1",
 			.dump_asset = dump_asset,
+			.setup = setup,
+			.finish = finish,
 			.required_zones = required_zones,
 		};
 

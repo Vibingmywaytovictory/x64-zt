@@ -15,6 +15,7 @@
 #include "assets/gfxworld.hpp"
 #include "assets/glass_world.hpp"
 #include "assets/level.hpp"
+#include "assets/sound.hpp"
 
 namespace zonetool::convert::iw5_iw7
 {
@@ -28,25 +29,30 @@ namespace zonetool::convert::iw5_iw7
 
 		std::unordered_map<std::string, std::string> level_script_sources;
 		std::unordered_map<std::string, std::string> zone_visions;
+		std::set<std::string> wanted_map_sounds;
 		std::string level_script_world;
 
-		std::string level_script_source(const std::string& map)
+		std::string level_script_source(const std::string& map,
+			const zonetool::iw5::converter::iw7::level::animated_models_port& animated,
+			const zonetool::iw5::converter::iw7::level::map_sounds_port& map_sounds)
 		{
 			namespace stage = zonetool::iw5::converter::iw7;
 
 			const auto fx = stage::level::port_fx(level_script_sources[std::format("maps/mp/{}_fx.gsc", map)],
 				level_script_sources[std::format("maps/createfx/{}_fx.gsc", map)]);
+			const auto animated_call = animated.function.empty() ? std::string{} : "\n    level thread zt_play_animated_models();";
+			const auto sounds_call = map_sounds.function.empty() ? std::string{} : "\n    level thread zt_play_map_sounds();";
 
 			return std::format(R"(main()
-{{{}
-    scripts\mp\load::main();
+{{{}{}{}
+    scripts\mp\load::main();{}{}
     scripts\mp\compass::setupminimap( "compass_map_{}" );
     game["attackers"] = "allies";
     game["defenders"] = "axis";
     game["allies_outfit"] = "urban";
     game["axis_outfit"] = "woodland";
 }}
-)", fx, map);
+{}{})", fx, animated.precache, map_sounds.precache, animated_call, sounds_call, map, animated.function, map_sounds.function);
 		}
 
 		void dump_level_vision(const char* world_name)
@@ -74,9 +80,15 @@ namespace zonetool::convert::iw5_iw7
 
 			const auto map = utils::string::to_lower(std::filesystem::path(world_name).stem().string());
 			level_script_world = world_name;
-			stage::level::dump_net_const_strings();
+			const auto& createfx = level_script_sources[std::format("maps/createfx/{}_fx.gsc", map)];
+			wanted_map_sounds = stage::level::port_map_sounds(createfx).aliases;
+			wanted_map_sounds.insert("airconditioner_running_loop");
+			const auto available_sounds = stage::sound::dump_bank(map, wanted_map_sounds);
+			const auto animated = stage::level::port_animated_models(level_script_sources, available_sounds);
+			const auto map_sounds = stage::level::port_map_sounds(createfx, available_sounds);
+			stage::level::dump_net_const_strings(animated.anims);
 			stage::level::dump_empty_fx_world(world_name);
-			stage::level::dump_script(std::format("scripts/mp/maps/{}/{}", map, map), level_script_source(map)); // TODO: port the IW5 level threads
+			stage::level::dump_script(std::format("scripts/mp/maps/{}/{}", map, map), level_script_source(map, animated, map_sounds)); // TODO: port the IW5 level threads
 			dump_level_vision(world_name);
 		}
 
@@ -138,7 +150,7 @@ namespace zonetool::convert::iw5_iw7
 					if (!level_script_world.empty())
 					{
 						const auto map = utils::string::to_lower(std::filesystem::path(level_script_world).stem().string());
-						if (name.ends_with("_fx.gsc"))
+						if (name.ends_with("_fx.gsc") || name.starts_with("maps/animated_models/") || name.starts_with("common_scripts/_destructible_types_anim_"))
 						{
 							const auto world = level_script_world;
 							dump_level(world.data());
@@ -148,6 +160,18 @@ namespace zonetool::convert::iw5_iw7
 							dump_level_vision(level_script_world.data());
 						}
 					}
+				}
+				break;
+			}
+			case source::ASSET_TYPE_SOUND:
+			{
+				const auto snd = header_as<source::snd_alias_list_t>(header);
+				stage::sound::collect_iw5(snd);
+				if (!level_script_world.empty() && snd && snd->aliasName.get()
+					&& wanted_map_sounds.contains(utils::string::to_lower(snd->aliasName.get())))
+				{
+					const auto world = level_script_world;
+					dump_level(world.data());
 				}
 				break;
 			}

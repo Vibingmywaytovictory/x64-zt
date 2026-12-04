@@ -3,6 +3,7 @@
 #include "../include.hpp"
 #include "xmodel.hpp"
 #include "xsurface.hpp"
+#include "material.hpp"
 #include "clipmap_collision.hpp"
 
 #include <iw7/assets/xmodel.hpp>
@@ -611,7 +612,17 @@ namespace zonetool::iw5::converter::iw7
 					continue;
 				}
 
-				xsurface::dump(surfaces, vertex_lighting_index);
+				std::vector<bool> double_sided(surfaces->numsurfs, false);
+				for (auto j = 0; j < surfaces->numsurfs; j++)
+				{
+					const auto mat_index = asset->lodInfo[i].surfIndex + j;
+					if (mat_index < asset->numsurfs && asset->materialHandles.get())
+					{
+						double_sided[j] = material::needs_front_facing_double_sided(asset->materialHandles.get()[mat_index].get());
+					}
+				}
+
+				xsurface::dump(surfaces, vertex_lighting_index, double_sided);
 				for (auto j = 0; j < surfaces->numsurfs; j++)
 				{
 					vertex_lighting_index += surfaces->surfs.get()[j].vertCount;

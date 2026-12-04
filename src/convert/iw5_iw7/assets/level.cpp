@@ -12,6 +12,10 @@
 #include <utils/compression.hpp>
 #include <utils/string.hpp>
 
+#include <map>
+#include <set>
+#include <unordered_set>
+
 #include <xsk/gsc/engine/iw7.hpp>
 
 namespace zonetool::iw5::converter::iw7
@@ -103,19 +107,19 @@ namespace zonetool::iw5::converter::iw7
 				{"tonemapExposure", "10"},
 				{"tonemapAutoExposureAdjust", "0"},
 				{"tonemapMaxExposure", "9.75"},
-				{"tonemapExposureAdjust", "-0.5"},
+				{"tonemapExposureAdjust", "0"},
 				{"tonemapAdaptSpeed", "0.05"},
 				{"tonemapBlackPoint", "0"},
 				{"tonemapWhitePoint", "512.0"},
 				{"tonemapCrossover", "2"},
 				{"tonemapShoulder", "0.96"},
-				{"tonemapToe", "0"},
+				{"tonemapToe", "0.05"},
 				{"tonemapDarkEv", "2.84"},
 				{"tonemapMidEv", "7.823"},
 				{"tonemapLightEv", "12.81"},
-				{"tonemapDarkExposureAdjust", "-3.17"},
-				{"tonemapMidExposureAdjust", "-0.651"},
-				{"tonemapLightExposureAdjust", "1.47"},
+				{"tonemapDarkExposureAdjust", "-0.1"},
+				{"tonemapMidExposureAdjust", "0"},
+				{"tonemapLightExposureAdjust", "0.1"},
 				{"tonemapMinExposureAdjust", "-3.17"},
 				{"tonemapMaxExposureAdjust", "2.3"},
 				{"tonemapGrainStrength", "0.07"},
@@ -135,7 +139,7 @@ namespace zonetool::iw5::converter::iw7
 				{"analogRollEffectAmount", "0"},
 				{"analogChromaSeparationEffectAmount", "0"},
 				{"toneWhitePoint", "1 1 1"},
-				{"veilStrength", "0.06"},
+				{"veilStrength", "0.02"},
 				{"volumetricAirDensity", "0.02"},
 				{"volumetricAbsorption", "0"},
 				{"volumetricAlbedo", "1 1 1"},
@@ -277,12 +281,26 @@ namespace zonetool::iw5::converter::iw7
 					}
 				}
 
-				if (const auto* desaturation = find_vision_key(source, "r_filmDesaturation"))
+				const auto desat_key = find_vision_key(source, "r_filmDesaturation");
+				const auto contrast_key = find_vision_key(source, "r_filmContrast");
+				const auto brightness_key = find_vision_key(source, "r_filmBrightness");
+				const auto desat = desat_key ? vision_float(*desat_key, 0.0f) : 0.0f;
+				const auto contrast = contrast_key ? vision_float(*contrast_key, 1.0f) : 1.0f;
+				const auto brightness = brightness_key ? vision_float(*brightness_key, 0.0f) : 0.0f;
+
+				if (desat_key || contrast_key)
 				{
-					const auto saturation = std::format("{}", std::clamp(-100.0f * vision_float(*desaturation, 0.0f), -100.0f, 100.0f));
+					const auto net_sat = (1.0f - desat) * contrast;
+					const auto saturation = std::format("{:.1f}", std::clamp((net_sat - 1.0f) * 100.0f, -100.0f, 35.0f));
 					*find_vision_key(result, "lmhLowSaturation") = saturation;
 					*find_vision_key(result, "lmhMidSaturation") = saturation;
 					*find_vision_key(result, "lmhHighSaturation") = saturation;
+				}
+
+				if (brightness != 0.0f)
+				{
+					const auto ev_adjust = std::clamp(brightness * 2.5f, -0.5f, 0.6f);
+					*find_vision_key(result, "tonemapExposureAdjust") = std::format("{:.2f}", ev_adjust);
 				}
 			}
 
@@ -344,7 +362,7 @@ namespace zonetool::iw5::converter::iw7
 			}
 		}
 
-		void dump_net_const_strings()
+		void dump_net_const_strings(const std::vector<std::string>& anims)
 		{
 			namespace target = zonetool::iw7;
 
@@ -354,6 +372,13 @@ namespace zonetool::iw5::converter::iw7
 				"nps", "mic", "wep", "hnt", "anm", "acl", "lui", "sut", "ges", "tgt", "vsn",
 			};
 
+			std::vector<const char*> anim_ptrs;
+			anim_ptrs.reserve(anims.size());
+			for (const auto& anim : anims)
+			{
+				anim_ptrs.push_back(anim.c_str());
+			}
+
 			for (auto type = 0; type <= target::NETCONSTSTRINGTYPE_VISION; type++)
 			{
 				const auto name = std::format("ncs_{}_level", level_tags[type]);
@@ -362,6 +387,11 @@ namespace zonetool::iw5::converter::iw7
 				asset.name = name.data();
 				asset.stringType = static_cast<target::NetConstStringType>(type);
 				asset.sourceType = target::NETCONSTSTRINGSOURCE_MAP;
+				if (type == target::NETCONSTSTRINGTYPE_ANIM && !anim_ptrs.empty())
+				{
+					asset.entryCount = static_cast<unsigned int>(anim_ptrs.size());
+					asset.stringList = anim_ptrs.data();
+				}
 				target::net_const_strings::dump(&asset);
 			}
 		}
@@ -446,6 +476,187 @@ namespace zonetool::iw5::converter::iw7
 			}
 
 			return body;
+		}
+
+		animated_models_port port_animated_models(const std::unordered_map<std::string, std::string>& script_sources,
+			const std::unordered_set<std::string>& available_sounds)
+		{
+			std::map<std::string, std::string> model_anims;
+			const std::regex model_re(R"re(model\s*=\s*"([^"]+)"\s*;)re", std::regex_constants::icase);
+			const std::regex str_anim_re(R"re(level\.anim_prop_models\s*\[\s*model\s*\]\s*\[\s*"[^"]+"\s*\]\s*=\s*"([^"]+)"\s*;)re", std::regex_constants::icase);
+			const std::regex pct_anim_re(R"re(level\.anim_prop_models\s*\[\s*model\s*\]\s*\[\s*"[^"]+"\s*\]\s*=\s*%([A-Za-z0-9_]+)\s*;)re", std::regex_constants::icase);
+
+			for (const auto& [path, raw] : script_sources)
+			{
+				if (path.starts_with("maps/animated_models/") && path.ends_with(".gsc"))
+				{
+					const auto clean = strip_script_comments(raw);
+					std::smatch model_match;
+					if (!std::regex_search(clean, model_match, model_re))
+					{
+						continue;
+					}
+
+					std::smatch anim_match;
+					if (std::regex_search(clean, anim_match, str_anim_re) || std::regex_search(clean, anim_match, pct_anim_re))
+					{
+						model_anims[model_match[1].str()] = anim_match[1].str();
+					}
+				}
+				else if (path.starts_with("common_scripts/_destructible_types_anim_") && path.ends_with(".gsc"))
+				{
+					const auto clean = strip_script_comments(raw);
+					if (clean.find("\"me_fanceil1_spin\"") != std::string::npos)
+					{
+						model_anims["me_fanceil1"] = "me_fanceil1_spin";
+					}
+					if (clean.find("\"ex_airconditioner_fan\"") != std::string::npos)
+					{
+						model_anims["com_ex_airconditioner"] = "ex_airconditioner_fan";
+					}
+				}
+			}
+
+			if (model_anims.empty())
+			{
+				return {};
+			}
+
+			animated_models_port result;
+			std::set<std::string> unique_anims;
+			result.function = "\nzt_play_animated_models()\n{\n    anims = [];";
+			for (const auto& [model, anim] : model_anims)
+			{
+				unique_anims.insert(anim);
+				result.function += std::format("\n    anims[\"{}\"] = \"{}\";", model, anim);
+			}
+			for (const auto& anim : unique_anims)
+			{
+				result.anims.push_back(anim);
+				result.precache += std::format("\n    precachempanim( \"{}\" );", anim);
+			}
+
+			const auto has_ac_sound = model_anims.contains("com_ex_airconditioner")
+				&& available_sounds.contains("airconditioner_running_loop");
+			if (has_ac_sound)
+			{
+				result.precache += "\n    precachesound( \"airconditioner_running_loop\" );";
+			}
+
+			result.function += R"(
+    foreach ( ent in getentarray( "script_model", "classname" ) )
+    {
+        if ( isdefined( ent.model ) && isdefined( anims[ent.model] ) )
+            ent scriptmodelplayanim( anims[ent.model] );)";
+			if (has_ac_sound)
+			{
+				result.function += R"(
+        if ( isdefined( ent.model ) && ent.model == "com_ex_airconditioner" )
+            ent playloopsound( "airconditioner_running_loop" );)";
+			}
+			result.function += R"(
+    }
+}
+)";
+			return result;
+		}
+
+		map_sounds_port port_map_sounds(const std::string& createfx_source,
+			const std::unordered_set<std::string>& available_sounds)
+		{
+			map_sounds_port result;
+			if (createfx_source.empty())
+			{
+				return result;
+			}
+
+			const auto clean = strip_script_comments(createfx_source);
+			const std::regex statement(
+				R"re(ent\s*=\s*(?:[\w\\]+::)?create(\w+)\s*\([^)]*\)\s*;|ent\.v\s*\[\s*"([^"]+)"\s*\]\s*=\s*([^;]+);)re",
+				std::regex_constants::icase);
+
+			struct sound_ent
+			{
+				std::string origin;
+				std::string alias;
+			};
+
+			std::vector<sound_ent> sounds;
+			sound_ent current{};
+			auto in_loop_sound = false;
+			const auto flush = [&]
+			{
+				if (in_loop_sound && !current.origin.empty() && !current.alias.empty())
+				{
+					result.aliases.insert(current.alias);
+					sounds.push_back(current);
+				}
+				current = {};
+				in_loop_sound = false;
+			};
+
+			std::smatch match;
+			for (auto begin = clean.cbegin(); std::regex_search(begin, clean.cend(), match, statement); begin = match[0].second)
+			{
+				if (match[1].matched)
+				{
+					flush();
+					const auto kind = utils::string::to_lower(match[1].str());
+					in_loop_sound = (kind == "loopsound");
+				}
+				else if (in_loop_sound)
+				{
+					const auto key = utils::string::to_lower(match[2].str());
+					auto val = match[3].str();
+					if (key == "origin")
+					{
+						current.origin = val;
+					}
+					else if (key == "soundalias")
+					{
+						const auto q1 = val.find('"');
+						const auto q2 = val.rfind('"');
+						if (q1 != std::string::npos && q2 > q1)
+						{
+							current.alias = val.substr(q1 + 1, q2 - q1 - 1);
+						}
+					}
+				}
+			}
+			flush();
+
+			if (sounds.empty() || available_sounds.empty())
+			{
+				return result;
+			}
+
+			std::set<std::string> used_aliases;
+			std::string body;
+			for (const auto& snd : sounds)
+			{
+				const auto lower = utils::string::to_lower(snd.alias);
+				if (!available_sounds.contains(lower))
+				{
+					continue;
+				}
+
+				used_aliases.insert(snd.alias);
+				body += std::format("\n    e = spawn( \"script_origin\", {} );\n    e playloopsound( \"{}\" );",
+					snd.origin, snd.alias);
+			}
+
+			if (body.empty())
+			{
+				return result;
+			}
+
+			for (const auto& alias : used_aliases)
+			{
+				result.precache += std::format("\n    precachesound( \"{}\" );", alias);
+			}
+
+			result.function = std::format("\nzt_play_map_sounds()\n{{{}\n}}\n", body);
+			return result;
 		}
 
 		void dump_vision(const std::string& name, const std::string& source_text, const std::string& art_script)

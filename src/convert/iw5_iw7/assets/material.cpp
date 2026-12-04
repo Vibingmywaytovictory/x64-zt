@@ -43,74 +43,74 @@ namespace zonetool::iw5::converter::iw7
 
 		std::unordered_map<std::string, techset_map_s> mapped_techsets =
 		{
-			{"mc_l_b0c0",                   {"mo_l_sm_ndw_blend_i0c0s0n0"}},
-			{"mc_l_b0c0d0",                 {"mo_l_sm_ndw_blend_i0c0s0n0"}},
+			{"mc_l_b0c0",                   {"mo_l_sm_ndw_blend_i0c0"}},
+			{"mc_l_b0c0d0",                 {"mo_l_sm_ndw_blend_i0c0"}},
 			{"mc_l_b0c0d0n0",               {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_b0c0d0n0s0",             {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_b0c0d0s0",               {"mo_l_sm_ndw_blend_i0c0s0"}},
 			{"mc_l_b0c0n0",                 {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_b0c0n0s0",               {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_b0c0s0",                 {"mo_l_sm_ndw_blend_i0c0s0"}},
-			{"mc_l_flag_t0c0",              {"mo_l_sm_atest_i0c0s0n0"}},
+			{"mc_l_flag_t0c0",              {"mo_l_sm_atest_i0c0"}},
 			{"mc_l_flag_t0c0n0",            {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_flag_t0c0n0s0",          {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_flag_t0c0s0",            {"mo_l_sm_atest_i0c0s0"}},
-			{"mc_l_r0c0",                   {"mo_l_sm_replace_i0c0s0n0"}},
-			{"mc_l_r0c0d0",                 {"mo_l_sm_replace_i0c0s0n0"}},
+			{"mc_l_r0c0",                   {"mo_l_sm_replace_i0c0"}},
+			{"mc_l_r0c0d0",                 {"mo_l_sm_replace_i0c0"}},
 			{"mc_l_r0c0d0n0",               {"mo_l_sm_replace_i0c0n0d0"}},
 			{"mc_l_r0c0d0n0s0",             {"mo_l_sm_replace_i0c0s0n0d0", "", "mo_l_sm_replace_i0c0s0n0d0p0"}},
 			{"mc_l_r0c0d0s0",               {"mo_l_sm_replace_i0c0s0"}},
 			{"mc_l_r0c0n0",                 {"mo_l_sm_replace_i0c0s0n0"}},
 			{"mc_l_r0c0n0s0",               {"mo_l_sm_replace_i0c0s0n0", "", "mo_l_sm_replace_i0c0s0n0p0"}},
 			{"mc_l_r0c0s0",                 {"mo_l_sm_replace_i0c0s0"}},
-			{"mc_l_scroll_b0c0",            {"mo_l_sm_ndw_blend_i0c0s0n0"}},
-			{"mc_l_scroll_b0c0d0",          {"mo_l_sm_ndw_blend_i0c0s0n0"}},
+			{"mc_l_scroll_b0c0",            {"mo_l_sm_ndw_blend_i0c0"}},
+			{"mc_l_scroll_b0c0d0",          {"mo_l_sm_ndw_blend_i0c0"}},
 			{"mc_l_scroll_b0c0d0n0",        {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_scroll_b0c0d0n0s0",      {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_scroll_b0c0d0s0",        {"mo_l_sm_ndw_blend_i0c0s0"}},
 			{"mc_l_scroll_b0c0n0",          {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_scroll_b0c0n0s0",        {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_scroll_b0c0s0",          {"mo_l_sm_ndw_blend_i0c0s0"}},
-			{"mc_l_scroll_r0c0",            {"mo_l_sm_replace_i0c0s0n0"}},
-			{"mc_l_scroll_r0c0d0",          {"mo_l_sm_replace_i0c0s0n0"}},
+			{"mc_l_scroll_r0c0",            {"mo_l_sm_replace_i0c0"}},
+			{"mc_l_scroll_r0c0d0",          {"mo_l_sm_replace_i0c0"}},
 			{"mc_l_scroll_r0c0d0n0",        {"mo_l_sm_replace_i0c0n0d0"}},
 			{"mc_l_scroll_r0c0d0n0s0",      {"mo_l_sm_replace_i0c0s0n0d0", "", "mo_l_sm_replace_i0c0s0n0d0p0"}},
 			{"mc_l_scroll_r0c0d0s0",        {"mo_l_sm_replace_i0c0s0"}},
 			{"mc_l_scroll_r0c0n0",          {"mo_l_sm_replace_i0c0s0n0"}},
 			{"mc_l_scroll_r0c0n0s0",        {"mo_l_sm_replace_i0c0s0n0", "", "mo_l_sm_replace_i0c0s0n0p0"}},
 			{"mc_l_scroll_r0c0s0",          {"mo_l_sm_replace_i0c0s0"}},
-			{"mc_l_scroll_t0c0",            {"mo_l_sm_atest_i0c0s0n0"}},
-			{"mc_l_scroll_t0c0d0",          {"mo_l_sm_atest_i0c0s0n0"}},
+			{"mc_l_scroll_t0c0",            {"mo_l_sm_atest_i0c0"}},
+			{"mc_l_scroll_t0c0d0",          {"mo_l_sm_atest_i0c0"}},
 			{"mc_l_scroll_t0c0d0n0",        {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_scroll_t0c0d0n0s0",      {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_scroll_t0c0d0s0",        {"mo_l_sm_atest_i0c0s0"}},
 			{"mc_l_scroll_t0c0n0",          {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_scroll_t0c0n0s0",        {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_scroll_t0c0s0",          {"mo_l_sm_atest_i0c0s0"}},
-			{"mc_l_skin_r0c0",              {"mo_l_sm_replace_i0c0s0n0"}},
-			{"mc_l_skin_r0c0d0",            {"mo_l_sm_replace_i0c0s0n0"}},
+			{"mc_l_skin_r0c0",              {"mo_l_sm_replace_i0c0"}},
+			{"mc_l_skin_r0c0d0",            {"mo_l_sm_replace_i0c0"}},
 			{"mc_l_skin_r0c0d0n0",          {"mo_l_sm_replace_i0c0n0d0"}},
 			{"mc_l_skin_r0c0d0n0s0",        {"mo_l_sm_replace_i0c0s0n0d0", "", "mo_l_sm_replace_i0c0s0n0d0p0"}},
 			{"mc_l_skin_r0c0d0s0",          {"mo_l_sm_replace_i0c0s0"}},
 			{"mc_l_skin_r0c0n0",            {"mo_l_sm_replace_i0c0s0n0"}},
 			{"mc_l_skin_r0c0n0s0",          {"mo_l_sm_replace_i0c0s0n0", "", "mo_l_sm_replace_i0c0s0n0p0"}},
 			{"mc_l_skin_r0c0s0",            {"mo_l_sm_replace_i0c0s0"}},
-			{"mc_l_sm_b0c0",                {"mo_l_sm_ndw_blend_i0c0s0n0"}},
-			{"mc_l_sm_b0c0d0",              {"mo_l_sm_ndw_blend_i0c0s0n0"}},
+			{"mc_l_sm_b0c0",                {"mo_l_sm_ndw_blend_i0c0"}},
+			{"mc_l_sm_b0c0d0",              {"mo_l_sm_ndw_blend_i0c0"}},
 			{"mc_l_sm_b0c0d0n0",            {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_sm_b0c0d0n0s0",          {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_sm_b0c0d0s0",            {"mo_l_sm_ndw_blend_i0c0s0"}},
 			{"mc_l_sm_b0c0n0",              {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_sm_b0c0n0s0",            {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_sm_b0c0n0s0p0",          {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
-			{"mc_l_sm_b0c0p0",              {"mo_l_sm_ndw_blend_i0c0s0n0"}},
+			{"mc_l_sm_b0c0p0",              {"mo_l_sm_ndw_blend_i0c0"}},
 			{"mc_l_sm_b0c0s0",              {"mo_l_sm_ndw_blend_i0c0s0"}},
-			{"mc_l_sm_flag_t0c0",           {"mo_l_sm_atest_i0c0s0n0"}},
+			{"mc_l_sm_flag_t0c0",           {"mo_l_sm_atest_i0c0"}},
 			{"mc_l_sm_flag_t0c0n0",         {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_sm_flag_t0c0n0s0",       {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_sm_flag_t0c0s0",         {"mo_l_sm_atest_i0c0s0"}},
-			{"mc_l_sm_r0c0",                {"mo_l_sm_replace_i0c0s0n0"}},
-			{"mc_l_sm_r0c0d0",              {"mo_l_sm_replace_i0c0s0n0"}},
+			{"mc_l_sm_r0c0",                {"mo_l_sm_replace_i0c0"}},
+			{"mc_l_sm_r0c0d0",              {"mo_l_sm_replace_i0c0"}},
 			{"mc_l_sm_r0c0d0n0",            {"mo_l_sm_replace_i0c0n0d0"}},
 			{"mc_l_sm_r0c0d0n0s0",          {"mo_l_sm_replace_i0c0s0n0d0", "", "mo_l_sm_replace_i0c0s0n0d0p0"}},
 			{"mc_l_sm_r0c0d0s0",            {"mo_l_sm_replace_i0c0s0"}},
@@ -119,168 +119,168 @@ namespace zonetool::iw5::converter::iw7
 			{"mc_l_sm_r0c0n0s0p0",          {"mo_l_sm_replace_i0c0s0n0", "", "mo_l_sm_replace_i0c0s0n0p0"}},
 			{"mc_l_sm_r0c0s0",              {"mo_l_sm_replace_i0c0s0"}},
 			{"mc_l_sm_r0c0s0p0",            {"mo_l_sm_replace_i0c0s0"}},
-			{"mc_l_sm_scroll_b0c0",         {"mo_l_sm_ndw_blend_i0c0s0n0"}},
-			{"mc_l_sm_scroll_b0c0d0",       {"mo_l_sm_ndw_blend_i0c0s0n0"}},
+			{"mc_l_sm_scroll_b0c0",         {"mo_l_sm_ndw_blend_i0c0"}},
+			{"mc_l_sm_scroll_b0c0d0",       {"mo_l_sm_ndw_blend_i0c0"}},
 			{"mc_l_sm_scroll_b0c0d0n0",     {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_sm_scroll_b0c0d0n0s0",   {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_sm_scroll_b0c0d0s0",     {"mo_l_sm_ndw_blend_i0c0s0"}},
 			{"mc_l_sm_scroll_b0c0n0",       {"mo_l_sm_ndw_blend_i0c0s0n0"}},
 			{"mc_l_sm_scroll_b0c0n0s0",     {"mo_l_sm_ndw_blend_i0c0s0n0", "", "", "mo_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"mc_l_sm_scroll_b0c0s0",       {"mo_l_sm_ndw_blend_i0c0s0"}},
-			{"mc_l_sm_scroll_r0c0",         {"mo_l_sm_replace_i0c0s0n0"}},
-			{"mc_l_sm_scroll_r0c0d0",       {"mo_l_sm_replace_i0c0s0n0"}},
+			{"mc_l_sm_scroll_r0c0",         {"mo_l_sm_replace_i0c0"}},
+			{"mc_l_sm_scroll_r0c0d0",       {"mo_l_sm_replace_i0c0"}},
 			{"mc_l_sm_scroll_r0c0d0n0",     {"mo_l_sm_replace_i0c0n0d0"}},
 			{"mc_l_sm_scroll_r0c0d0n0s0",   {"mo_l_sm_replace_i0c0s0n0d0", "", "mo_l_sm_replace_i0c0s0n0d0p0"}},
 			{"mc_l_sm_scroll_r0c0d0s0",     {"mo_l_sm_replace_i0c0s0"}},
 			{"mc_l_sm_scroll_r0c0n0",       {"mo_l_sm_replace_i0c0s0n0"}},
 			{"mc_l_sm_scroll_r0c0n0s0",     {"mo_l_sm_replace_i0c0s0n0", "", "mo_l_sm_replace_i0c0s0n0p0"}},
 			{"mc_l_sm_scroll_r0c0s0",       {"mo_l_sm_replace_i0c0s0"}},
-			{"mc_l_sm_scroll_t0c0",         {"mo_l_sm_atest_i0c0s0n0"}},
-			{"mc_l_sm_scroll_t0c0d0",       {"mo_l_sm_atest_i0c0s0n0"}},
+			{"mc_l_sm_scroll_t0c0",         {"mo_l_sm_atest_i0c0"}},
+			{"mc_l_sm_scroll_t0c0d0",       {"mo_l_sm_atest_i0c0"}},
 			{"mc_l_sm_scroll_t0c0d0n0",     {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_sm_scroll_t0c0d0n0s0",   {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_sm_scroll_t0c0d0s0",     {"mo_l_sm_atest_i0c0s0"}},
 			{"mc_l_sm_scroll_t0c0n0",       {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_sm_scroll_t0c0n0s0",     {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_sm_scroll_t0c0s0",       {"mo_l_sm_atest_i0c0s0"}},
-			{"mc_l_sm_skin_r0c0",           {"mo_l_sm_replace_i0c0s0n0"}},
-			{"mc_l_sm_skin_r0c0d0",         {"mo_l_sm_replace_i0c0s0n0"}},
+			{"mc_l_sm_skin_r0c0",           {"mo_l_sm_replace_i0c0"}},
+			{"mc_l_sm_skin_r0c0d0",         {"mo_l_sm_replace_i0c0"}},
 			{"mc_l_sm_skin_r0c0d0n0",       {"mo_l_sm_replace_i0c0n0d0"}},
 			{"mc_l_sm_skin_r0c0d0n0s0",     {"mo_l_sm_replace_i0c0s0n0d0", "", "mo_l_sm_replace_i0c0s0n0d0p0"}},
 			{"mc_l_sm_skin_r0c0d0s0",       {"mo_l_sm_replace_i0c0s0"}},
 			{"mc_l_sm_skin_r0c0n0",         {"mo_l_sm_replace_i0c0s0n0"}},
 			{"mc_l_sm_skin_r0c0n0s0",       {"mo_l_sm_replace_i0c0s0n0", "", "mo_l_sm_replace_i0c0s0n0p0"}},
 			{"mc_l_sm_skin_r0c0s0",         {"mo_l_sm_replace_i0c0s0"}},
-			{"mc_l_sm_t0c0",                {"mo_l_sm_atest_i0c0s0n0"}},
-			{"mc_l_sm_t0c0d0",              {"mo_l_sm_atest_i0c0s0n0"}},
+			{"mc_l_sm_t0c0",                {"mo_l_sm_atest_i0c0"}},
+			{"mc_l_sm_t0c0d0",              {"mo_l_sm_atest_i0c0"}},
 			{"mc_l_sm_t0c0d0n0",            {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_sm_t0c0d0n0s0",          {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_sm_t0c0d0s0",            {"mo_l_sm_atest_i0c0s0"}},
 			{"mc_l_sm_t0c0n0",              {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_sm_t0c0n0s0",            {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_sm_t0c0s0",              {"mo_l_sm_atest_i0c0s0"}},
-			{"mc_l_t0c0",                   {"mo_l_sm_atest_i0c0s0n0"}},
-			{"mc_l_t0c0d0",                 {"mo_l_sm_atest_i0c0s0n0"}},
+			{"mc_l_t0c0",                   {"mo_l_sm_atest_i0c0"}},
+			{"mc_l_t0c0d0",                 {"mo_l_sm_atest_i0c0"}},
 			{"mc_l_t0c0d0n0",               {"mo_l_sm_atest_i0c0s0n0"}},
 			{"mc_l_t0c0d0n0s0",             {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_t0c0d0s0",               {"mo_l_sm_atest_i0c0s0"}},
 			{"mc_l_t0c0n0",                 {"mo_l_sm_atest_i0c0s0n0"}},
-			{"mc_l_t0c0n0s0",               {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
+			{"mc_l_t0c0n0s0",               {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0_nocast"}},
 			{"mc_l_t0c0s0",                 {"mo_l_sm_atest_i0c0s0"}},
-			{"wc_l_b0c0",                   {"wc_l_sm_ndw_blend_i0c0s0n0"}},
-			{"wc_l_b0c0d0",                 {"wc_l_sm_ndw_blend_i0c0s0n0"}},
+			{"wc_l_b0c0",                   {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_b0c0d0",                 {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_b0c0d0n0",               {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_b0c0d0n0s0",             {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_b0c0d0s0",               {"wc_l_sm_ndw_blend_i0c0s0"}},
 			{"wc_l_b0c0n0",                 {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_b0c0n0s0",               {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_b0c0s0",                 {"wc_l_sm_ndw_blend_i0c0s0"}},
-			{"wc_l_flag_t0c0",              {"wc_l_sm_atest_i0c0"}},
+			{"wc_l_flag_t0c0",              {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_flag_t0c0n0",            {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_flag_t0c0n0s0",          {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_flag_t0c0s0",            {"wc_l_sm_atest_i0c0s0"}},
-			{"wc_l_r0c0",                   {"wc_l_sm_replace_i0c0s0n0"}},
-			{"wc_l_r0c0d0",                 {"wc_l_sm_replace_i0c0s0n0"}},
+			{"wc_l_r0c0",                   {"wc_l_sm_replace_i0c0"}},
+			{"wc_l_r0c0d0",                 {"wc_l_sm_replace_i0c0"}},
 			{"wc_l_r0c0d0n0",               {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_r0c0d0n0s0",             {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_r0c0d0s0",               {"wc_l_sm_replace_i0c0s0"}},
 			{"wc_l_r0c0n0",                 {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_r0c0n0s0",               {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_r0c0s0",                 {"wc_l_sm_replace_i0c0s0"}},
-			{"wc_l_scroll_b0c0",            {"wc_l_sm_ndw_blend_i0c0s0n0"}},
-			{"wc_l_scroll_b0c0d0",          {"wc_l_sm_ndw_blend_i0c0s0n0"}},
+			{"wc_l_scroll_b0c0",            {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_scroll_b0c0d0",          {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_scroll_b0c0d0n0",        {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_scroll_b0c0d0n0s0",      {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_scroll_b0c0d0s0",        {"wc_l_sm_ndw_blend_i0c0s0"}},
 			{"wc_l_scroll_b0c0n0",          {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_scroll_b0c0n0s0",        {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_scroll_b0c0s0",          {"wc_l_sm_ndw_blend_i0c0s0"}},
-			{"wc_l_scroll_r0c0",            {"wc_l_sm_replace_i0c0s0n0"}},
-			{"wc_l_scroll_r0c0d0",          {"wc_l_sm_replace_i0c0s0n0"}},
+			{"wc_l_scroll_r0c0",            {"wc_l_sm_replace_i0c0"}},
+			{"wc_l_scroll_r0c0d0",          {"wc_l_sm_replace_i0c0"}},
 			{"wc_l_scroll_r0c0d0n0",        {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_scroll_r0c0d0n0s0",      {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_scroll_r0c0d0s0",        {"wc_l_sm_replace_i0c0s0"}},
 			{"wc_l_scroll_r0c0n0",          {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_scroll_r0c0n0s0",        {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_scroll_r0c0s0",          {"wc_l_sm_replace_i0c0s0"}},
-			{"wc_l_scroll_t0c0",            {"wc_l_sm_atest_i0c0"}},
-			{"wc_l_scroll_t0c0d0",          {"wc_l_sm_atest_i0c0"}},
+			{"wc_l_scroll_t0c0",            {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_scroll_t0c0d0",          {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_scroll_t0c0d0n0",        {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_scroll_t0c0d0n0s0",      {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_scroll_t0c0d0s0",        {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_scroll_t0c0n0",          {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_scroll_t0c0n0s0",        {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_scroll_t0c0s0",          {"wc_l_sm_atest_i0c0s0"}},
-			{"wc_l_skin_r0c0",              {"wc_l_sm_replace_i0c0s0n0"}},
-			{"wc_l_skin_r0c0d0",            {"wc_l_sm_replace_i0c0s0n0"}},
+			{"wc_l_skin_r0c0",              {"wc_l_sm_replace_i0c0"}},
+			{"wc_l_skin_r0c0d0",            {"wc_l_sm_replace_i0c0"}},
 			{"wc_l_skin_r0c0d0n0",          {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_skin_r0c0d0n0s0",        {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_skin_r0c0d0s0",          {"wc_l_sm_replace_i0c0s0"}},
 			{"wc_l_skin_r0c0n0",            {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_skin_r0c0n0s0",          {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_skin_r0c0s0",            {"wc_l_sm_replace_i0c0s0"}},
-			{"wc_l_sm_b0c0",                {"wc_l_sm_ndw_blend_i0c0s0n0"}},
-			{"wc_l_sm_b0c0d0",              {"wc_l_sm_ndw_blend_i0c0s0n0"}},
+			{"wc_l_sm_b0c0",                {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_sm_b0c0d0",              {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_sm_b0c0d0n0",            {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_sm_b0c0d0n0s0",          {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_sm_b0c0d0s0",            {"wc_l_sm_ndw_blend_i0c0s0"}},
 			{"wc_l_sm_b0c0n0",              {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_sm_b0c0n0s0",            {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_sm_b0c0s0",              {"wc_l_sm_ndw_blend_i0c0s0"}},
-			{"wc_l_sm_flag_t0c0",           {"wc_l_sm_atest_i0c0"}},
+			{"wc_l_sm_flag_t0c0",           {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_sm_flag_t0c0n0",         {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_sm_flag_t0c0n0s0",       {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_flag_t0c0s0",         {"wc_l_sm_atest_i0c0s0"}},
-			{"wc_l_sm_r0c0",                {"wc_l_sm_replace_i0c0s0n0"}},
-			{"wc_l_sm_r0c0d0",              {"wc_l_sm_replace_i0c0s0n0"}},
+			{"wc_l_sm_r0c0",                {"wc_l_sm_replace_i0c0"}},
+			{"wc_l_sm_r0c0d0",              {"wc_l_sm_replace_i0c0"}},
 			{"wc_l_sm_r0c0d0n0",            {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_sm_r0c0d0n0s0",          {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_sm_r0c0d0s0",            {"wc_l_sm_replace_i0c0s0"}},
 			{"wc_l_sm_r0c0n0",              {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_sm_r0c0n0s0",            {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_sm_r0c0s0",              {"wc_l_sm_replace_i0c0s0"}},
-			{"wc_l_sm_scroll_b0c0",         {"wc_l_sm_ndw_blend_i0c0s0n0"}},
-			{"wc_l_sm_scroll_b0c0d0",       {"wc_l_sm_ndw_blend_i0c0s0n0"}},
+			{"wc_l_sm_scroll_b0c0",         {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_sm_scroll_b0c0d0",       {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_sm_scroll_b0c0d0n0",     {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_sm_scroll_b0c0d0n0s0",   {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_sm_scroll_b0c0d0s0",     {"wc_l_sm_ndw_blend_i0c0s0"}},
 			{"wc_l_sm_scroll_b0c0n0",       {"wc_l_sm_ndw_blend_i0c0s0n0"}},
 			{"wc_l_sm_scroll_b0c0n0s0",     {"wc_l_sm_ndw_blend_i0c0s0n0", "", "", "wc_l_sm_ndw_blend_i0c0s0n0pa0"}},
 			{"wc_l_sm_scroll_b0c0s0",       {"wc_l_sm_ndw_blend_i0c0s0"}},
-			{"wc_l_sm_scroll_r0c0",         {"wc_l_sm_replace_i0c0s0n0"}},
-			{"wc_l_sm_scroll_r0c0d0",       {"wc_l_sm_replace_i0c0s0n0"}},
+			{"wc_l_sm_scroll_r0c0",         {"wc_l_sm_replace_i0c0"}},
+			{"wc_l_sm_scroll_r0c0d0",       {"wc_l_sm_replace_i0c0"}},
 			{"wc_l_sm_scroll_r0c0d0n0",     {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_sm_scroll_r0c0d0n0s0",   {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_sm_scroll_r0c0d0s0",     {"wc_l_sm_replace_i0c0s0"}},
 			{"wc_l_sm_scroll_r0c0n0",       {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_sm_scroll_r0c0n0s0",     {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_sm_scroll_r0c0s0",       {"wc_l_sm_replace_i0c0s0"}},
-			{"wc_l_sm_scroll_t0c0",         {"wc_l_sm_atest_i0c0"}},
-			{"wc_l_sm_scroll_t0c0d0",       {"wc_l_sm_atest_i0c0"}},
+			{"wc_l_sm_scroll_t0c0",         {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_sm_scroll_t0c0d0",       {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_sm_scroll_t0c0d0n0",     {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_sm_scroll_t0c0d0n0s0",   {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_scroll_t0c0d0s0",     {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_scroll_t0c0n0",       {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_sm_scroll_t0c0n0s0",     {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_scroll_t0c0s0",       {"wc_l_sm_atest_i0c0s0"}},
-			{"wc_l_sm_skin_r0c0",           {"wc_l_sm_replace_i0c0s0n0"}},
-			{"wc_l_sm_skin_r0c0d0",         {"wc_l_sm_replace_i0c0s0n0"}},
+			{"wc_l_sm_skin_r0c0",           {"wc_l_sm_replace_i0c0"}},
+			{"wc_l_sm_skin_r0c0d0",         {"wc_l_sm_replace_i0c0"}},
 			{"wc_l_sm_skin_r0c0d0n0",       {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_sm_skin_r0c0d0n0s0",     {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_sm_skin_r0c0d0s0",       {"wc_l_sm_replace_i0c0s0"}},
 			{"wc_l_sm_skin_r0c0n0",         {"wc_l_sm_replace_i0c0s0n0"}},
 			{"wc_l_sm_skin_r0c0n0s0",       {"wc_l_sm_replace_i0c0s0n0", "", "wc_l_sm_replace_i0c0s0n0p0"}},
 			{"wc_l_sm_skin_r0c0s0",         {"wc_l_sm_replace_i0c0s0"}},
-			{"wc_l_sm_t0c0",                {"wc_l_sm_atest_i0c0"}},
-			{"wc_l_sm_t0c0d0",              {"wc_l_sm_atest_i0c0"}},
+			{"wc_l_sm_t0c0",                {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_sm_t0c0d0",              {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_sm_t0c0d0n0",            {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_sm_t0c0d0n0s0",          {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_t0c0d0s0",            {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_t0c0n0",              {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_sm_t0c0n0s0",            {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_sm_t0c0s0",              {"wc_l_sm_atest_i0c0s0"}},
-			{"wc_l_t0c0",                   {"wc_l_sm_atest_i0c0"}},
-			{"wc_l_t0c0d0",                 {"wc_l_sm_atest_i0c0"}},
+			{"wc_l_t0c0",                   {"wc_l_sm_ndw_blend_i0c0"}},
+			{"wc_l_t0c0d0",                 {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_t0c0d0n0",               {"wc_l_sm_atest_i0c0"}},
 			{"wc_l_t0c0d0n0s0",             {"wc_l_sm_atest_i0c0s0"}},
 			{"wc_l_t0c0d0s0",               {"wc_l_sm_atest_i0c0s0"}},
@@ -309,7 +309,9 @@ namespace zonetool::iw5::converter::iw7
 			{"mc_unlit_multiply_lin",               make_techset_map("mopw_unlit_multiply_lin_ndw")},
 			{"mc_tools_r0c0_nocast",                make_techset_map("mo_tools_r0c0_nocast")},
 			{"mc_threed_cinematic",                 make_techset_map("mo_threed_cinematic|_evc")},
-			{"mc_ambient_t0c0_nocast",              make_techset_map("mo_l_sm_atest_i0c0s0n0_nocast")},
+			{"mc_ambient_t0c0_nocast",              make_techset_map("mo_l_sm_atest_i0c0_nocast")},
+			{"mc_water",                            make_techset_map("mo_l_sm_ndw_blend_i0c0s0")},
+			{"wc_water",                            make_techset_map("wc_l_sm_ndw_blend_i0c0s0")},
 			{"m_l_sm_b0c0s0_sat",                   make_techset_map("m_l_sm_ndw_blend_i0c0s0")},
 			{"m_l_sm_b0c0q0n0s0_sat",               make_techset_map("m_l_sm_ndw_blend_i0c0s0n0")},
 			{"m_l_sm_b0c0n0s0",                     make_techset_map("m_l_sm_ndw_blend_i0c0s0n0")},
@@ -335,8 +337,8 @@ namespace zonetool::iw5::converter::iw7
 			{"wc_distortion_scale_ua",              make_techset_map("wc_distortion_scale_ua")},
 			{"wc_distortion_scale_zfeather",        make_techset_map("wc_distortion_scale")},
 			{"wc_distortion_scale_ua_zfeather",     make_techset_map("wc_distortion_scale_ua")},
-			{"wc_l_sm_t0c0_nocast",                 make_techset_map("wc_l_sm_atest_i0c0_nocast")},
-			{"wc_l_t0c0_nocast",                    make_techset_map("wc_l_sm_atest_i0c0_nocast")},
+			{"wc_l_sm_t0c0_nocast",                 make_techset_map("wc_l_sm_ndw_blend_i0c0")},
+			{"wc_l_t0c0_nocast",                    make_techset_map("wc_l_sm_ndw_blend_i0c0")},
 			{"wc_l_sm_b0c0nf0s0",                   make_techset_map("wc_l_sm_ndw_blend_i0c0s0n0")},
 			{"wc_tools_r0c0",                       make_techset_map("wc_tools_r0c0")},
 			{"tools_b0c0",                          make_techset_map("tools_b0c0")},
@@ -855,7 +857,7 @@ namespace zonetool::iw5::converter::iw7
 				{1, 3},
 				{2, 4},
 				{3, 4},
-				{4, 4},
+				{4, 11},
 			};
 
 			std::unordered_map<std::string, std::uint8_t> mapped_camera_regions_by_techset =
@@ -1121,6 +1123,7 @@ namespace zonetool::iw5::converter::iw7
 			const std::unordered_map<std::string, std::vector<required_slot>> required_slots =
 			{
 				{"mo_l_sm_atest_i0c0",                    {slot_colour, slot_normal}},
+				{"mo_l_sm_atest_i0c0_nocast",             {slot_colour, slot_normal}},
 				{"mo_l_sm_atest_i0c0n0",                  {slot_colour, slot_normal}},
 				{"mo_l_sm_atest_i0c0s0",                  {slot_colour, slot_normal, slot_spec}},
 				{"mo_l_sm_atest_i0c0s0n0",                {slot_colour, slot_normal, slot_spec}},
@@ -1192,6 +1195,33 @@ namespace zonetool::iw5::converter::iw7
 			}
 		}
 
+		bool needs_front_facing_double_sided(const zonetool::iw5::Material* asset)
+		{
+			if (!asset || !asset->techniqueSet.get() || !asset->techniqueSet.get()->name.get())
+			{
+				return false;
+			}
+
+			if ((asset->stateFlags & zonetool::iw7::STATE_FLAG_CULL_BACK) != 0)
+			{
+				return false;
+			}
+
+			const auto canonical = canonical_iw5_techset(asset->techniqueSet.get()->name.get());
+			const auto it = mapped_techsets.find(canonical);
+			if (it == mapped_techsets.end())
+			{
+				return false;
+			}
+
+			const auto is_lit_model_atest = [](const std::string& ts)
+			{
+				return ts.starts_with("mo_l_") && ts.find("_atest") != std::string::npos;
+			};
+			return is_lit_model_atest(it->second.techset[techset_map_type_e::regular])
+				|| is_lit_model_atest(it->second.techset[techset_map_type_e::packed_alpha]);
+		}
+
 		void dump(zonetool::iw5::Material* asset)
 		{
 			if (!asset)
@@ -1226,6 +1256,17 @@ namespace zonetool::iw5::converter::iw7
 				if (alpha_tested != alpha_tested_unlit_techsets.end() && uses_alpha_test(asset))
 				{
 					iw7_techset = alpha_tested->second;
+				}
+				if (asset->cameraRegion != 0)
+				{
+					if (iw7_techset == "wc_l_sm_atest_i0c0")
+					{
+						iw7_techset = "wc_l_sm_ndw_blend_i0c0";
+					}
+					else if (iw7_techset == "wc_l_sm_atest_i0c0s0")
+					{
+						iw7_techset = "wc_l_sm_ndw_blend_i0c0s0";
+					}
 				}
 				matdata["techniqueSet->original"] = techset;
 			}
@@ -1278,6 +1319,29 @@ namespace zonetool::iw5::converter::iw7
 
 			const auto unpacked_sg = packed ? ""s : dump_unpacked_sg(spec);
 
+			if (!packed && !normal && iw7_techset.find("n0") != std::string::npos)
+			{
+				if (iw7_techset == "mo_l_sm_atest_i0c0s0n0_nocast")
+				{
+					iw7_techset = "mo_l_sm_atest_i0c0_nocast";
+				}
+				else
+				{
+					auto candidate = iw7_techset;
+					candidate.erase(candidate.find("n0"), 2);
+					if (required_slots.contains(candidate))
+					{
+						iw7_techset = candidate;
+					}
+				}
+			}
+
+			const auto is_sun_2d = (techset == "2d" && (name == "sun" || name.starts_with("sun_flare")));
+			if (is_sun_2d)
+			{
+				iw7_techset = "unlit_add_lin_nofog_ndw";
+			}
+
 			if (asset->techniqueSet.get())
 			{
 				matdata["techniqueSet->name"] = iw7_techset;
@@ -1289,10 +1353,44 @@ namespace zonetool::iw5::converter::iw7
 				game_flags = static_cast<decltype(game_flags)>((game_flags & ~0x40) | 0x80);
 			}
 
+			auto sort_key = get_IW7_sortkey(asset->info.sortKey, name, iw7_techset);
+			auto camera_region = get_IW7_camera_region(asset->cameraRegion, name, iw7_techset);
+			if (iw7_techset.find("wc_l_sm_ndw_blend_") != std::string::npos)
+			{
+				if (camera_region == 0)
+				{
+					camera_region = 3;
+				}
+				if (sort_key < 10)
+				{
+					sort_key = 24;
+				}
+			}
+
+			auto render_flags = get_render_flags_by_techset(iw7_techset);
+			auto state_flags = asset->stateFlags & ~(zonetool::iw7::STATE_FLAG_CULL_FRONT | zonetool::iw7::STATE_FLAG_UNK_2D_ONLY);
+			if (iw7_techset == "2d")
+			{
+				state_flags |= zonetool::iw7::STATE_FLAG_UNK_2D_ONLY;
+			}
+
+			if (needs_front_facing_double_sided(asset))
+			{
+				state_flags |= zonetool::iw7::STATE_FLAG_CULL_BACK;
+			}
+
+			if (is_sun_2d)
+			{
+				sort_key = 30;
+				camera_region = 3;
+				render_flags = 0;
+				state_flags = 17;
+			}
+
 			matdata["gameFlags"] = game_flags;
 			matdata["unkFlags"] = 0;
-			matdata["sortKey"] = get_IW7_sortkey(asset->info.sortKey, name, iw7_techset);
-			matdata["renderFlags"] = get_render_flags_by_techset(iw7_techset);
+			matdata["sortKey"] = sort_key;
+			matdata["renderFlags"] = render_flags;
 
 			matdata["textureAtlasRowCount"] = asset->info.textureAtlasRowCount;
 			matdata["textureAtlasColumnCount"] = asset->info.textureAtlasColumnCount;
@@ -1300,19 +1398,27 @@ namespace zonetool::iw5::converter::iw7
 			matdata["textureAtlasAsArray"] = 0;
 			matdata["surfaceTypeBits"] = asset->info.surfaceTypeBits;
 
-			auto state_flags = asset->stateFlags & ~(zonetool::iw7::STATE_FLAG_CULL_FRONT | zonetool::iw7::STATE_FLAG_UNK_2D_ONLY);
-			if (iw7_techset == "2d")
-			{
-				state_flags |= zonetool::iw7::STATE_FLAG_UNK_2D_ONLY;
-			}
-
 			matdata["stateFlags"] = state_flags;
-			matdata["cameraRegion"] = get_IW7_camera_region(asset->cameraRegion, name, iw7_techset);
+			matdata["cameraRegion"] = camera_region;
 			matdata["materialType"] = get_material_type_from_techset(iw7_techset);
 			matdata["assetFlags"] = 0;
 
-			ordered_json constant_table = ordered_json::array();
+			const auto is_water = (techset == "wc_water" || techset == "mc_water");
+			float water_color[4]{ 1.0f, 1.0f, 1.0f, 1.0f };
 			const auto constants = asset->constantTable.get();
+			if (is_water)
+			{
+				for (auto i = 0; i < asset->constantCount; i++)
+				{
+					if (constants[i].nameHash == 3089781224u)
+					{
+						std::memcpy(water_color, constants[i].literal, sizeof(water_color));
+						break;
+					}
+				}
+			}
+
+			ordered_json constant_table = ordered_json::array();
 			const auto is_lit_techset = iw7_techset.find("_l_sm_") != std::string::npos;
 			const auto is_unlit_techset = iw7_techset.find("_unlit_") != std::string::npos;
 			const auto has_detail_map = iw7_techset.find("d0") != std::string::npos;
@@ -1332,8 +1438,20 @@ namespace zonetool::iw5::converter::iw7
 				ordered_json entry;
 				entry["name"] = constant_name;
 				entry["nameHash"] = constants[i].nameHash;
-				entry["literal"] = { constants[i].literal[0], constants[i].literal[1], constants[i].literal[2], constants[i].literal[3] };
+				if (is_water && constant_name == "colorTint")
+				{
+					entry["literal"] = { water_color[0], water_color[1], water_color[2], 1.0f };
+				}
+				else
+				{
+					entry["literal"] = { constants[i].literal[0], constants[i].literal[1], constants[i].literal[2], constants[i].literal[3] };
+				}
 				constant_table.push_back(entry);
+			}
+
+			if (is_water)
+			{
+				add_constant(constant_table, "colorTint", 3054254906u, water_color[0], water_color[1], water_color[2], 1.0f);
 			}
 
 			if (iw7_techset.find("s0") != std::string::npos)
@@ -1350,7 +1468,8 @@ namespace zonetool::iw5::converter::iw7
 				add_constant(constant_table, "colorIntensi", 3670886770u, 1.0f, 0.0f, 0.0f, 0.0f);
 			}
 			if (iw7_techset.find("_ct") != std::string::npos || iw7_techset == "2d" || iw7_techset == "wc_unlit_blend_lin_ndw"
-				|| iw7_techset == "wc_unlit_atest_lin" || iw7_techset == "wc_unlit_replace_lin" || iw7_techset == "wc_unlit_add_lin_ndw_ua")
+				|| iw7_techset == "wc_unlit_atest_lin" || iw7_techset == "wc_unlit_replace_lin" || iw7_techset == "wc_unlit_add_lin_ndw_ua"
+				|| iw7_techset == "unlit_add_lin_nofog_ndw")
 			{
 				add_constant(constant_table, "colorTint", 3054254906u, 1.0f, 1.0f, 1.0f, 1.0f);
 			}
@@ -1390,7 +1509,16 @@ namespace zonetool::iw5::converter::iw7
 				default: semantic = convert_semantic(texture.semantic); break;
 				}
 
-				if (packed && texture.nameHash == slot_hash_colour)
+				if (is_water && texture.semantic == 11)
+				{
+					image_name = "$identitynormalmap";
+					semantic = iw7_types::TS_NORMAL_MAP;
+				}
+				else if (is_water && texture.nameHash == slot_hash_colour)
+				{
+					image_name = "$white";
+				}
+				else if (packed && texture.nameHash == slot_hash_colour)
 				{
 					image_name = packed_cs;
 				}
@@ -1406,11 +1534,16 @@ namespace zonetool::iw5::converter::iw7
 				ordered_json image;
 				image["image"] = image_name;
 				image["semantic"] = semantic;
-				image["samplerState"] = texture.samplerState == 11 ? 19 : texture.samplerState;
+				image["samplerState"] = (is_water && texture.semantic == 11) ? 1 : (texture.samplerState == 11 ? 19 : texture.samplerState);
 				image["lastCharacter"] = texture.nameEnd;
 				image["firstCharacter"] = texture.nameStart;
 				image["typeHash"] = texture.nameHash;
 				images.push_back(image);
+			}
+
+			if (is_water)
+			{
+				add_image(images, { "$gray", iw7_types::TS_SPECULAR_MAP, 19, 112, 115, slot_hash_spec });
 			}
 
 			const auto required = required_slots.find(iw7_techset);

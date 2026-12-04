@@ -277,6 +277,10 @@ namespace zonetool::iw4
 
 		dump_required_references(*zone, required_zones, converter);
 		write_asset_csv(*zone);
+		if (converter && converter->finish)
+		{
+			converter->finish(zone->name);
+		}
 		ZONETOOL_INFO("Zone \"%s\" dumped to %s", zone->name.data(), filesystem::get_dump_path().data());
 	}
 
@@ -304,6 +308,11 @@ namespace zonetool::iw4
 				dump_loaded(asset, converter);
 				found = true;
 			}
+		}
+
+		if (converter && converter->finish)
+		{
+			converter->finish(zone->name);
 		}
 
 		if (!found)

@@ -20,6 +20,7 @@
 #include "assets/physpreset.hpp"
 #include "assets/sound.hpp"
 #include "assets/soundcurve.hpp"
+#include "assets/techset.hpp"
 #include "assets/tracerdef.hpp"
 #include "assets/weaponattachment.hpp"
 #include "assets/weapondef.hpp"
@@ -122,6 +123,16 @@ namespace zonetool::convert::iw5_h1
 		{
 			return {"common_mp"};
 		}
+
+		void setup(const std::filesystem::path& target_game_path)
+		{
+			zonetool::iw5::converter::h1::techset::set_h1_folder(target_game_path);
+		}
+
+		void finish(const std::string&)
+		{
+			zonetool::iw5::converter::h1::techset::dump_used();
+		}
 	}
 
 	const converter& definition()
@@ -131,6 +142,8 @@ namespace zonetool::convert::iw5_h1
 			.source = "iw5",
 			.target = "h1",
 			.dump_asset = dump_asset,
+			.setup = setup,
+			.finish = finish,
 			.required_zones = required_zones,
 		};
 

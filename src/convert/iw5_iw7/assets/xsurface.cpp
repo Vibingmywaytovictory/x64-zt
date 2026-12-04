@@ -120,7 +120,7 @@ namespace zonetool::iw5::converter::iw7
 			}
 
 			void convert_rigid_vert_lists(const zonetool::iw5::XSurface* source, zonetool::iw7::XSurface* target,
-				utils::memory::allocator& allocator)
+				const bool double_sided, utils::memory::allocator& allocator)
 			{
 				if (!source->vertListCount)
 				{
@@ -130,13 +130,14 @@ namespace zonetool::iw5::converter::iw7
 				const auto lists = source->vertList.get();
 				const auto new_lists = allocator.allocate_array<zonetool::iw7::XRigidVertList>(source->vertListCount);
 				target->rigidVertLists = new_lists;
+				const auto interleaved = double_sided && source->vertListCount > 1;
 
 				for (unsigned int i = 0; i < source->vertListCount; i++)
 				{
 					new_lists[i].boneOffsetIndex = lists[i].boneOffset >> 6;
 					new_lists[i].vertCount = lists[i].vertCount;
-					new_lists[i].triOffset = lists[i].triOffset;
-					new_lists[i].triCount = lists[i].triCount;
+					new_lists[i].triOffset = interleaved ? static_cast<unsigned short>(lists[i].triOffset * 2) : lists[i].triOffset;
+					new_lists[i].triCount = double_sided ? static_cast<unsigned short>(lists[i].triCount * 2) : lists[i].triCount;
 
 					if (!lists[i].collisionTree)
 					{
@@ -166,13 +167,48 @@ namespace zonetool::iw5::converter::iw7
 					new_tree->leafs = allocator.allocate_array<zonetool::iw7::XSurfaceCollisionLeaf>(tree->leafCount);
 					for (unsigned int leaf = 0; leaf < tree->leafCount; leaf++)
 					{
-						new_tree->leafs[leaf].triangleBeginIndex = tree->leafs.get()[leaf].triangleBeginIndex;
+						const auto begin = tree->leafs.get()[leaf].triangleBeginIndex;
+						new_tree->leafs[leaf].triangleBeginIndex = interleaved ? static_cast<unsigned short>(begin * 2) : begin;
+					}
+				}
+			}
+
+			void convert_triangles(const zonetool::iw5::XSurface* source, zonetool::iw7::XSurface* target,
+				const bool double_sided, utils::memory::allocator& allocator)
+			{
+				const auto src_faces = reinterpret_cast<const zonetool::iw7::Face*>(source->triIndices.get());
+				if (!double_sided || source->triCount == 0 || source->triCount > 32767 || !src_faces)
+				{
+					target->triCount = source->triCount;
+					target->triIndices = const_cast<zonetool::iw7::Face*>(src_faces);
+					return;
+				}
+
+				const auto tri_count = static_cast<unsigned int>(source->triCount);
+				const auto dst_faces = allocator.allocate_array<zonetool::iw7::Face>(tri_count * 2);
+				target->triCount = static_cast<unsigned short>(tri_count * 2);
+				target->triIndices = dst_faces;
+
+				if (source->vertListCount <= 1)
+				{
+					std::memcpy(dst_faces, src_faces, tri_count * sizeof(zonetool::iw7::Face));
+					for (unsigned int t = 0; t < tri_count; t++)
+					{
+						dst_faces[tri_count + t] = {src_faces[t].v1, src_faces[t].v3, src_faces[t].v2};
+					}
+				}
+				else
+				{
+					for (unsigned int t = 0; t < tri_count; t++)
+					{
+						dst_faces[2 * t] = src_faces[t];
+						dst_faces[2 * t + 1] = {src_faces[t].v1, src_faces[t].v3, src_faces[t].v2};
 					}
 				}
 			}
 
 			void convert_surface(const zonetool::iw5::XSurface* source, zonetool::iw7::XSurface* target,
-				utils::memory::allocator& allocator)
+				const bool double_sided, utils::memory::allocator& allocator)
 			{
 				target->flags = zonetool::iw7::SURF_FLAG_SELF_VISIBILITY;
 				if (source->flags & zonetool::iw5::SURF_FLAG_VERTCOL_GREY)
@@ -191,23 +227,23 @@ namespace zonetool::iw5::converter::iw7
 				}
 
 				target->vertCount = source->vertCount;
-				target->triCount = source->triCount;
 				target->rigidVertListCount = static_cast<unsigned char>(source->vertListCount);
 
 				static_assert(sizeof(source->vertInfo.vertCount) <= sizeof(target->blendVertCounts));
 				std::memcpy(target->blendVertCounts, source->vertInfo.vertCount, sizeof(source->vertInfo.vertCount));
 				convert_blend_verts(source, target, allocator);
 
-				target->triIndices = reinterpret_cast<zonetool::iw7::Face*>(source->triIndices.get());
+				const auto can_double = double_sided && source->triCount > 0 && source->triCount <= 32767 && source->triIndices.get();
+				convert_triangles(source, target, can_double, allocator);
 				convert_vertices(source, target, allocator);
-				convert_rigid_vert_lists(source, target, allocator);
+				convert_rigid_vert_lists(source, target, can_double, allocator);
 
 				std::memcpy(target->partBits, source->partBits, sizeof(source->partBits));
 			}
 		}
 
 		zonetool::iw7::XModelSurfs* convert(zonetool::iw5::XModelSurfs* asset, unsigned int vertex_lighting_index,
-			utils::memory::allocator& allocator)
+			utils::memory::allocator& allocator, const std::vector<bool>& double_sided)
 		{
 			const auto new_asset = allocator.allocate<zonetool::iw7::XModelSurfs>();
 
@@ -218,7 +254,8 @@ namespace zonetool::iw5::converter::iw7
 			new_asset->surfs = allocator.allocate_array<zonetool::iw7::XSurface>(asset->numsurfs);
 			for (unsigned short i = 0; i < asset->numsurfs; i++)
 			{
-				convert_surface(&asset->surfs.get()[i], &new_asset->surfs[i], allocator);
+				const auto ds = i < double_sided.size() && double_sided[i];
+				convert_surface(&asset->surfs.get()[i], &new_asset->surfs[i], ds, allocator);
 				new_asset->surfs[i].vertexLightingIndex = vertex_lighting_index;
 				vertex_lighting_index += new_asset->surfs[i].vertCount;
 			}
@@ -226,10 +263,11 @@ namespace zonetool::iw5::converter::iw7
 			return new_asset;
 		}
 
-		void dump(zonetool::iw5::XModelSurfs* asset, const unsigned int vertex_lighting_index)
+		void dump(zonetool::iw5::XModelSurfs* asset, const unsigned int vertex_lighting_index,
+			const std::vector<bool>& double_sided)
 		{
 			utils::memory::allocator allocator;
-			zonetool::iw7::xsurface::dump(convert(asset, vertex_lighting_index, allocator));
+			zonetool::iw7::xsurface::dump(convert(asset, vertex_lighting_index, allocator, double_sided));
 		}
 	}
 }

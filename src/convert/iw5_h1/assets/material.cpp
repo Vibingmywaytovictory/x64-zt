@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "../include.hpp"
 #include "material.hpp"
+#include "techset.hpp"
 
 namespace zonetool::iw5::converter::h1
 {
@@ -1008,6 +1009,13 @@ namespace zonetool::iw5::converter::h1
 					//}
 					matdata["techniqueSet->name"] = h1_techset;
 					matdata["techniqueSet->og_name"] = techset;
+
+					std::set<std::uint16_t> source_blends;
+					for (auto i = 0; asset->stateBitsTable && i < asset->stateBitsCount; i++)
+					{
+						source_blends.insert(static_cast<std::uint16_t>(asset->stateBitsTable[i].loadBits[0] & GFXS0_BLEND_RGB_MASK));
+					}
+					techset::use(h1_techset, c_name, {source_blends.begin(), source_blends.end()});
 				}
 
 				matdata["gameFlags"] = asset->info.gameFlags; // convert

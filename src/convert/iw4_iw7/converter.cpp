@@ -22,6 +22,7 @@
 #include <iw5_iw7/assets/level.hpp>
 #include <iw5_iw7/assets/material.hpp>
 #include <iw5_iw7/assets/particle_system.hpp>
+#include <iw5_iw7/assets/sound.hpp>
 #include <iw5_iw7/assets/xanim_parts.hpp>
 #include <iw5_iw7/assets/xmodel.hpp>
 
@@ -37,25 +38,118 @@ namespace zonetool::convert::iw4_iw7
 
 		std::unordered_map<std::string, std::string> level_script_sources;
 		std::unordered_map<std::string, std::string> zone_visions;
+		std::set<std::string> wanted_map_sounds;
 		std::string level_script_world;
 
-		std::string level_script_source(const std::string& map)
+		bool is_iw4_channel_3d(const unsigned int channel)
+		{
+			switch (channel)
+			{
+			case 6: case 20: case 22: case 24: case 34: case 35: case 37: case 39:
+			case 43: case 47: case 49: case 50: case 51: case 52: case 53: case 54:
+			case 55: case 56: case 57: case 60: case 61:
+				return false;
+			default:
+				return true;
+			}
+		}
+
+		void collect_iw4_sound(const zonetool::iw4::snd_alias_list_t* asset)
+		{
+			namespace target = zonetool::iw5::converter::iw7;
+			if (!asset || !asset->aliasName.get() || asset->count <= 0 || !asset->head.get())
+			{
+				return;
+			}
+
+			std::vector<target::sound::source_alias> entries;
+			entries.reserve(asset->count);
+
+			const auto* head = asset->head.get();
+			for (int i = 0; i < asset->count; i++)
+			{
+				const auto& src = head[i];
+				const auto* sf = src.soundFile.get();
+				if (!sf)
+				{
+					continue;
+				}
+
+				const auto looping = (src.flags & 1) != 0;
+				const auto random_looping = (src.flags & 0x20) != 0;
+				const auto channel = static_cast<unsigned int>((src.flags >> 9) & 0x3F);
+
+				target::sound::source_alias entry{};
+				entry.alias_name = src.aliasName.get() ? src.aliasName.get() : asset->aliasName.get();
+				entry.secondary_alias_name = src.secondaryAliasName.get() ? src.secondaryAliasName.get() : "";
+				entry.subtitle = src.subtitle.get() ? src.subtitle.get() : "";
+				entry.vol_min = src.volMin;
+				entry.vol_max = src.volMax;
+				entry.pitch_min = src.pitchMin;
+				entry.pitch_max = src.pitchMax;
+				entry.dist_min = src.distMin;
+				entry.dist_max = src.distMax;
+				entry.probability = src.probability;
+				entry.looping = looping;
+				entry.random_looping = random_looping;
+				entry.streamed = sf->type != zonetool::iw4::SAT_LOADED;
+				entry.channel = channel;
+				entry.is_3d = is_iw4_channel_3d(channel);
+
+				if (sf->type == zonetool::iw4::SAT_LOADED)
+				{
+					const auto* loaded = sf->sound.loadSnd.get();
+					if (!loaded || !loaded->sound.data.get() || loaded->sound.info.format != 1)
+					{
+						continue;
+					}
+
+					entry.asset_file = loaded->name.get() ? loaded->name.get() : "";
+					entry.pcm_channels = static_cast<std::uint16_t>(loaded->sound.info.channels);
+					entry.pcm_rate = loaded->sound.info.rate;
+					entry.pcm_bits = static_cast<std::uint16_t>(loaded->sound.info.bits);
+					const auto* raw = reinterpret_cast<const std::uint8_t*>(loaded->sound.data.get());
+					entry.pcm_data.assign(raw, raw + loaded->sound.info.data_len);
+				}
+				else
+				{
+					const auto* dir = sf->sound.streamSnd.dir.get();
+					const auto* name = sf->sound.streamSnd.name.get();
+					if (!name || !*name)
+					{
+						continue;
+					}
+
+					entry.asset_file = dir && *dir ? (std::string(dir) + "/" + name) : std::string(name);
+				}
+
+				entries.push_back(std::move(entry));
+			}
+
+			target::sound::collect(asset->aliasName.get(), std::move(entries));
+		}
+
+		std::string level_script_source(const std::string& map,
+			const zonetool::iw5::converter::iw7::level::animated_models_port& animated,
+			const zonetool::iw5::converter::iw7::level::map_sounds_port& map_sounds)
 		{
 			namespace target = zonetool::iw5::converter::iw7;
 
 			const auto fx = target::level::port_fx(level_script_sources[std::format("maps/mp/{}_fx.gsc", map)],
 				level_script_sources[std::format("maps/createfx/{}_fx.gsc", map)]);
+			const auto animated_call = animated.function.empty() ? std::string{} : "\n    level thread zt_play_animated_models();";
+			const auto sounds_call = map_sounds.function.empty() ? std::string{} : "\n    level thread zt_play_map_sounds();";
 
 			return std::format(R"(main()
-{{{}
-    scripts\mp\load::main();
+{{{}{}{}
+    scripts\mp\load::main();{}{}
     scripts\mp\compass::setupminimap( "compass_map_{}" );
     game["attackers"] = "allies";
     game["defenders"] = "axis";
     game["allies_outfit"] = "urban";
     game["axis_outfit"] = "woodland";
 }}
-)", fx, map);
+{}{})", fx, animated.precache, map_sounds.precache, animated_call, sounds_call, map, animated.function, map_sounds.function);
 		}
 
 		void dump_level_vision(const char* world_name)
@@ -83,9 +177,15 @@ namespace zonetool::convert::iw4_iw7
 
 			const auto map = utils::string::to_lower(std::filesystem::path(world_name).stem().string());
 			level_script_world = world_name;
-			target::level::dump_net_const_strings();
+			const auto& createfx = level_script_sources[std::format("maps/createfx/{}_fx.gsc", map)];
+			wanted_map_sounds = target::level::port_map_sounds(createfx).aliases;
+			wanted_map_sounds.insert("airconditioner_running_loop");
+			const auto available_sounds = target::sound::dump_bank(map, wanted_map_sounds);
+			const auto animated = target::level::port_animated_models(level_script_sources, available_sounds);
+			const auto map_sounds = target::level::port_map_sounds(createfx, available_sounds);
+			target::level::dump_net_const_strings(animated.anims);
 			target::level::dump_empty_fx_world(world_name);
-			target::level::dump_script(std::format("scripts/mp/maps/{}/{}", map, map), level_script_source(map)); // TODO: port the IW4 level threads
+			target::level::dump_script(std::format("scripts/mp/maps/{}/{}", map, map), level_script_source(map, animated, map_sounds)); // TODO: port the IW4 level threads
 			dump_level_vision(world_name);
 		}
 
@@ -200,7 +300,7 @@ namespace zonetool::convert::iw4_iw7
 					if (!level_script_world.empty())
 					{
 						const auto map = utils::string::to_lower(std::filesystem::path(level_script_world).stem().string());
-						if (name.ends_with("_fx.gsc"))
+						if (name.ends_with("_fx.gsc") || name.starts_with("maps/animated_models/") || name.starts_with("common_scripts/_destructible_types_anim_"))
 						{
 							const auto world = level_script_world;
 							dump_level(world.data());
@@ -210,6 +310,18 @@ namespace zonetool::convert::iw4_iw7
 							dump_level_vision(level_script_world.data());
 						}
 					}
+				}
+				break;
+			}
+			case source::ASSET_TYPE_SOUND:
+			{
+				const auto snd = header_as<source::snd_alias_list_t>(header);
+				collect_iw4_sound(snd);
+				if (!level_script_world.empty() && snd && snd->aliasName.get()
+					&& wanted_map_sounds.contains(utils::string::to_lower(snd->aliasName.get())))
+				{
+					const auto world = level_script_world;
+					dump_level(world.data());
 				}
 				break;
 			}

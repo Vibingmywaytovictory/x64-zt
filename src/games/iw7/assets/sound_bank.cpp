@@ -3852,7 +3852,7 @@ namespace zonetool::iw7
 
 		if (data->aliasIndex)
 		{
-			buf->align(7);
+			buf->align(3);
 			buf->write(data->aliasIndex, data->aliasCount);
 			buf->clear_pointer(&dest->aliasIndex);
 		}

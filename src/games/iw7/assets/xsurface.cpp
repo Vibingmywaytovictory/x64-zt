@@ -486,7 +486,7 @@ namespace zonetool::iw7
 
 		if (data->surfs)
 		{
-			buf->align(3);
+			buf->align(15);
 			dest->surfs = buf->write(data->surfs, data->numsurfs);
 			for (unsigned short surf = 0; surf < data->numsurfs; surf++)
 			{
