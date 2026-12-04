@@ -17,6 +17,7 @@ namespace zonetool::iw8::converter::backport::techset
 
 	void load_catalog();
 	std::optional<mapping> map(const Material* material);
+	std::vector<std::uint16_t> required_textures(const std::string& name);
 	void use(const std::string& name, bool needs_file);
 	void dump_used();
 }

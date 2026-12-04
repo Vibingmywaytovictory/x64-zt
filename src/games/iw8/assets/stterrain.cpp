@@ -139,7 +139,12 @@ namespace zonetool::iw8
 						auto* dst_clutter = reader.allocate<StTerrainClutterLayer>(d.clutterLayerCount);
 						for (auto j = 0u; j < d.clutterLayerCount; j++)
 						{
-							std::memcpy(&dst_clutter[j], raw_clutter[j].data, sizeof(raw_clutter[j].data));
+							const auto& src = raw_clutter[j];
+							auto& dst = dst_clutter[j];
+							dst.sampleOffset = src.sampleOffset;
+							dst.bitmaskOffset = src.tileInstanceCountOffset * 64;
+							std::memcpy(dst.tileCount, src.tileCount, sizeof(StTerrainClutterLayer_164) - offsetof(StTerrainClutterLayer_164, tileCount));
+							dst.useSurfaceNormal = src.useSurfaceNormal & 1u;
 						}
 						d.clutterLayers = dst_clutter;
 					}
@@ -150,22 +155,22 @@ namespace zonetool::iw8
 
 					auto& cb = s.clutterBlock;
 					reader.read_asset(ASSET_TYPE_STREAM_KEY, cb.streamKey);
-					reader.read_array(cb.tileDataA, 3, cb.tileCount);
-					reader.read_array(cb.tileDataB, 3, cb.tileCount);
+					reader.read_array(cb.tileInstanceCounts, 3, cb.tileCount);
+					reader.read_array(cb.tileBitmaskAddresses, 3, cb.tileCount);
 					reader.read_array(cb.bitmask, 3, cb.wordCount);
 
 					reader.read_array(s.layerMaskMapIdxs, 1, s.layerMaskMapIdxsCount);
 					reader.read_asset(ASSET_TYPE_IMAGE, s.heightMap);
+					reader.read_asset(ASSET_TYPE_IMAGE, s.heightMapMip1);
 					reader.read_asset(ASSET_TYPE_IMAGE, s.cutoutMap);
 					reader.read_asset(ASSET_TYPE_IMAGE, s.combinedAlbedoMap);
 					reader.read_asset(ASSET_TYPE_IMAGE, s.combinedNogMap);
-					reader.read_asset(ASSET_TYPE_IMAGE, s.extraMap);
 
 					d.clutterSampleBitmask.streamKey = cb.streamKey;
 					d.clutterSampleBitmask.wordCount = cb.wordCount;
 					d.clutterSampleBitmask.bitmask = cb.bitmask;
 					d.clutterTileCount = cb.tileCount;
-					d.clutterTileInstanceCounts = cb.tileDataB;
+					d.clutterTileInstanceCounts = cb.tileInstanceCounts;
 					d.layerMaskMapIdxsCount = s.layerMaskMapIdxsCount;
 					d.layerMaskMapIdxs = s.layerMaskMapIdxs;
 					d.heightMap = s.heightMap;

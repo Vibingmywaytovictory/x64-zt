@@ -557,6 +557,13 @@ namespace zonetool::iw8::converter::backport::techset
 		return {};
 	}
 
+	std::vector<std::uint16_t> required_textures(const std::string& name)
+	{
+		const auto& techsets = get_catalog().techsets;
+		const auto entry = techsets.find(name);
+		return entry != techsets.end() ? entry->second.textures : std::vector<std::uint16_t>{};
+	}
+
 	void use(const std::string& name, const bool needs_file)
 	{
 		used_techsets[name] |= needs_file;

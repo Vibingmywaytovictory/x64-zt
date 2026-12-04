@@ -33,6 +33,46 @@ namespace zonetool::iw8::converter::backport
 			const auto type = row_type(row);
 			return type == "techset" || type == "vertexshader" || type == "hullshader" || type == "domainshader" || type == "pixelshader";
 		}
+
+		int csv_row_order(const std::string& row)
+		{
+			const auto type = row_type(row);
+			if (type == "vertexshader" || type == "hullshader" || type == "domainshader" || type == "pixelshader")
+			{
+				return 0;
+			}
+			if (type == "techset")
+			{
+				return 1;
+			}
+			if (type == "image")
+			{
+				return 2;
+			}
+			if (type == "material")
+			{
+				return 3;
+			}
+			if (type == "xmodelsurfs" || type == "physicsfxshape" || type == "physicsasset" || type == "footstepvfx")
+			{
+				return 4;
+			}
+			if (type == "xmodel")
+			{
+				return 5;
+			}
+			if (type == "scriptable")
+			{
+				return 6;
+			}
+			return 7;
+		}
+
+		bool is_asset_insert_point(const std::string& row)
+		{
+			const auto type = row_type(row);
+			return is_target_row(row) || type == "image" || type == "material" || type == "xmodelsurfs" || type == "xmodel" || type == "scriptable" || type == "gfxworld" || type == "stterrain";
+		}
 	}
 
 	const std::filesystem::path& target_folder()
@@ -111,10 +151,7 @@ namespace zonetool::iw8::converter::backport
 			return;
 		}
 
-		std::ranges::stable_sort(csv_rows, {}, [](const std::string& row)
-		{
-			return row_type(row) == "techset" ? 1 : 0;
-		});
+		std::ranges::stable_sort(csv_rows, {}, csv_row_order);
 
 		std::string text;
 		auto inserted = false;
@@ -139,7 +176,7 @@ namespace zonetool::iw8::converter::backport
 				continue;
 			}
 
-			if (!inserted && (is_target_row(row) || row_type(row) == "material"))
+			if (!inserted && is_asset_insert_point(row))
 			{
 				append_target_rows();
 			}
@@ -207,6 +244,9 @@ namespace zonetool::convert::iw8_backport
 			case zonetool::iw8::ASSET_TYPE_WEAPON:
 				target::weapon::dump(header_as<zonetool::iw8::WeaponCompleteDef>(header));
 				break;
+			case zonetool::iw8::ASSET_TYPE_ST_TERRAIN:
+				target::stterrain::dump(header_as<zonetool::iw8::StTerrain>(header));
+				break;
 			case zonetool::iw8::ASSET_TYPE_NET_CONST_STRINGS:
 				if (header_as<zonetool::iw8::NetConstStrings>(header)->stringType == zonetool::iw8::NETCONSTSTRINGTYPE_WEAPON)
 				{
@@ -241,6 +281,8 @@ namespace zonetool::convert::iw8_backport
 			zonetool::iw8::converter::backport::animtree::dump_pending();
 			zonetool::iw8::converter::backport::animset::dump_pending();
 			zonetool::iw8::converter::backport::weapon::dump_pending();
+			zonetool::iw8::converter::backport::common_refs::dump_missing(zone_name);
+			zonetool::iw8::converter::backport::material::dump_pending();
 			zonetool::iw8::converter::backport::techset::dump_used();
 			zonetool::iw8::converter::backport::write_csv(zone_name);
 		}

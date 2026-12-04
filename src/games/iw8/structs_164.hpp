@@ -450,8 +450,8 @@ namespace zonetool::iw8
 		StreamKey* streamKey;
 		unsigned int tileCount;
 		unsigned int __pad0;
-		unsigned int* tileDataA;
-		unsigned int* tileDataB;
+		unsigned int* tileInstanceCounts;
+		unsigned int* tileBitmaskAddresses;
 		GfxWrappedBuffer bufferA;
 		unsigned int wordCount;
 		unsigned int __pad1;
@@ -474,7 +474,17 @@ namespace zonetool::iw8
 
 	struct StTerrainClutterLayer_164
 	{
-		char data[0x50];
+		unsigned int sampleOffset;
+		unsigned int tileCount[2];
+		vec2_t tileSizeUV;
+		vec2_t layerSize;
+		vec3_t angleMin;
+		vec3_t angleMax;
+		vec2_t zOffsetMinMax;
+		vec2_t scaleMinMax;
+		unsigned int maxInstanceCount;
+		unsigned int tileInstanceCountOffset;
+		unsigned int useSurfaceNormal;
 	}; assert_sizeof(StTerrainClutterLayer_164, 0x50);
 
 	struct StDiskTerrainSurface_164
@@ -487,10 +497,10 @@ namespace zonetool::iw8
 		unsigned int layerMaskMapIdxsCount;
 		unsigned short* layerMaskMapIdxs;
 		GfxImage* heightMap;
+		GfxImage* heightMapMip1;
 		GfxImage* cutoutMap;
 		GfxImage* combinedAlbedoMap;
 		GfxImage* combinedNogMap;
-		GfxImage* extraMap;
 		float combinedMapStreamRadiusInvSq;
 		unsigned int unknown28C;
 		unsigned int lightmapIndex;
@@ -502,7 +512,7 @@ namespace zonetool::iw8
 	assert_offsetof(StDiskTerrainSurface_164, clutterBlock, 0x120);
 	assert_offsetof(StDiskTerrainSurface_164, layerMaskMapIdxsCount, 0x250);
 	assert_offsetof(StDiskTerrainSurface_164, heightMap, 0x260);
-	assert_offsetof(StDiskTerrainSurface_164, extraMap, 0x280);
+	assert_offsetof(StDiskTerrainSurface_164, combinedNogMap, 0x280);
 
 	struct ScriptableEventModel_164
 	{
