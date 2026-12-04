@@ -16,6 +16,7 @@
 #include "assets/netconststrings.hpp"
 #include "assets/physics.hpp"
 #include "assets/scriptable.hpp"
+#include "assets/sound.hpp"
 #include "assets/streaminginfo.hpp"
 #include "assets/vfx.hpp"
 #include "assets/xanim.hpp"

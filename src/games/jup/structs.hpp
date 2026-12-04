@@ -4580,8 +4580,43 @@ namespace zonetool::jup
 		SndReverbPreset* reverbPreset;
 		char unknown10[0x8];
 		SndModifier* modifier;
-		char unknown20[0xD0];
+		unsigned char flagsBytes[8];
+		float distMin;
+		float distMax;
+		float volMin;
+		float volMax;
+		float pitchMin;
+		float pitchMax;
+		float donutFadeEnd;
+		float unknown44;
+		float unknown48[2];
+		char unknown50[0x14];
+		float unknown64[2];
+		char unknown6C[0x8];
+		float unknown74[3];
+		char unknown80[0x18];
+		float unknown98;
+		char unknown9C[0xC];
+		float unknownA8;
+		float unknownAC;
+		unsigned int unknownB0;
+		unsigned int unknownB4;
+		unsigned int unknownB8;
+		float unknownBC;
+		float unknownC0;
+		float unknownC4;
+		float unknownC8;
+		unsigned short fadeMsec;
+		unsigned short loopFadeMsec;
+		unsigned short maxDurationDsec;
+		unsigned char tailBytes[0x1E];
 	}; assert_sizeof(SndAliasModifiers, 0xF0);
+	assert_offsetof(SndAliasModifiers, flagsBytes, 0x20);
+	assert_offsetof(SndAliasModifiers, distMin, 0x28);
+	assert_offsetof(SndAliasModifiers, unknownBC, 0xBC);
+	assert_offsetof(SndAliasModifiers, loopFadeMsec, 0xCE);
+	assert_offsetof(SndAliasModifiers, maxDurationDsec, 0xD0);
+	assert_offsetof(SndAliasModifiers, tailBytes, 0xD2);
 
 	struct SndAlias
 	{
@@ -8895,6 +8930,7 @@ namespace zonetool::jup
 		unsigned int unknown30;
 		float useRadiusDisplay;
 		float unknown38;
+		float unknown3C;
 		bool useRadiusMinimized;
 		bool gotoNextStateOnUse;
 		bool allowMissingTag;
@@ -8902,7 +8938,6 @@ namespace zonetool::jup
 		vec3_t useOffset;
 		vec3_t angleOffset;
 		unsigned int hintHoldMs;
-		char unknown5C[0x4];
 		scr_string_t hintTag;
 		char unknown64[0x4];
 		const char* hintString;
@@ -8912,7 +8947,9 @@ namespace zonetool::jup
 		char unknown88[0x18];
 		scr_string_t unknownA0;
 		unsigned int unknownA4;
-	}; assert_offsetof(ScriptableStateUsableDef, hintTag, 0x60);
+	}; assert_offsetof(ScriptableStateUsableDef, useOffset, 0x44);
+	assert_offsetof(ScriptableStateUsableDef, hintHoldMs, 0x5C);
+	assert_offsetof(ScriptableStateUsableDef, hintTag, 0x60);
 	assert_offsetof(ScriptableStateUsableDef, unknownA0, 0xA0);
 	assert_sizeof(ScriptableStateUsableDef, 0xA8);
 

@@ -141,6 +141,15 @@ namespace zonetool::convert::iw9_jup
 			case source::ASSET_TYPE_SCRIPTABLE:
 				target::scriptable::dump(header_as<source::ScriptableDef>(header));
 				break;
+			case source::ASSET_TYPE_SNDASSET:
+				target::sound::dump(header_as<source::SndAsset>(header));
+				break;
+			case source::ASSET_TYPE_SOUND_BANK:
+				target::sound::dump(header_as<source::SndBank>(header));
+				break;
+			case source::ASSET_TYPE_SOUND_BANK_TRANSIENT:
+				target::sound::dump(header_as<source::SndBankTransient>(header));
+				break;
 			case source::ASSET_TYPE_VFX:
 				target::vfx::dump(header_as<source::ParticleSystemDef>(header));
 				break;

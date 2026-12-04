@@ -40,7 +40,6 @@
 	x(ASSET_TYPE_DECAL_VOLUME_MATERIAL, decal_volume_material, GfxDecalVolumeMaterial) \
 	x(ASSET_TYPE_DECAL_VOLUME_MASK, decal_volume_mask, GfxDecalVolumeMask) \
 	x(ASSET_TYPE_MATERIALCAMOANIMATIONPARAMS, material_camo_animation_params, MaterialCamoAnimationParams) \
-	x(ASSET_TYPE_SNDASSET, snd_asset, SndAsset) \
 
 namespace zonetool::iw9::converter::jup::same_layout
 {

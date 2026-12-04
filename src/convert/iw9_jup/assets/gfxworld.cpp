@@ -571,6 +571,15 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			}
 		}
 
+		std::size_t bc_mip_byte_size(const unsigned int width, const unsigned int height, const unsigned int format)
+		{
+			const auto block_bytes = (format == target::GFX_PF_BC1 || format == target::GFX_PF_BC1_SRGB
+				|| format == target::GFX_PF_BC4) ? 8u : 16u;
+			const auto bw = (std::max(1u, width) + 3u) / 4u;
+			const auto bh = (std::max(1u, height) + 3u) / 4u;
+			return static_cast<std::size_t>(bw) * bh * block_bytes;
+		}
+
 		void split_reflection_probe_array(const GfxImage* array_ref, target::GfxWorldReflectionProbes& result,
 			utils::memory::allocator& allocator)
 		{
@@ -592,6 +601,24 @@ namespace zonetool::iw9::converter::jup::gfxworld
 
 			const auto count = static_cast<unsigned int>(source->numElements);
 			const auto slice_size = source->totalSize / count;
+			const auto levels = std::max<unsigned int>(source->levelCount, 1u);
+			std::vector<std::size_t> mip_sizes(levels);
+			std::size_t mip_sum = 0;
+			for (auto m = 0u; m < levels; m++)
+			{
+				const auto mw = std::max<unsigned int>(1u, source->width >> m);
+				const auto mh = std::max<unsigned int>(1u, source->height >> m);
+				mip_sizes[m] = bc_mip_byte_size(mw, mh, static_cast<unsigned int>(source->format));
+				mip_sum += mip_sizes[m];
+			}
+
+			const bool deinterleave = (count > 1u && levels > 1u && mip_sum == slice_size);
+			if (!deinterleave && count > 1u && levels > 1u)
+			{
+				ZONETOOL_WARNING("gfxworld: reflection probe array \"%s\" mip sum %zu != slice_size %u (fmt=0x%X)",
+					name.data(), mip_sum, slice_size, static_cast<unsigned int>(source->format));
+			}
+
 			const auto images = allocator.allocate_array<target::GfxImage*>(count);
 
 			for (auto i = 0u; i < count; i++)
@@ -607,7 +634,25 @@ namespace zonetool::iw9::converter::jup::gfxworld
 				slice->format = source->format;
 				slice->unknown2B = 0x2B;
 				slice->levelCount = source->levelCount;
-				slice->pixels.residentData = source->pixels.residentData + static_cast<std::size_t>(i) * slice_size;
+				if (deinterleave)
+				{
+					const auto slice_data = allocator.allocate_array<char>(slice_size);
+					std::size_t src_mip_base = 0;
+					std::size_t dst_off = 0;
+					for (auto m = 0u; m < levels; m++)
+					{
+						std::memcpy(slice_data + dst_off,
+							source->pixels.residentData + src_mip_base + static_cast<std::size_t>(i) * mip_sizes[m],
+							mip_sizes[m]);
+						src_mip_base += static_cast<std::size_t>(count) * mip_sizes[m];
+						dst_off += mip_sizes[m];
+					}
+					slice->pixels.residentData = slice_data;
+				}
+				else
+				{
+					slice->pixels.residentData = source->pixels.residentData + static_cast<std::size_t>(i) * slice_size;
+				}
 
 				target::gfx_image::dump(slice);
 				add_csv_row(target::type_to_string(target::ASSET_TYPE_IMAGE), target::xhash_name(slice->name));
@@ -650,12 +695,46 @@ namespace zonetool::iw9::converter::jup::gfxworld
 				{
 					convert_reflection_probe_instance(source.unknown70[i], instances[i]);
 				}
-				if (!source.unknown78)
+				if (!source.unknown78 && !(instances[0].flags & 0x20))
 				{
 					for (auto i = 1u; i < source.unknown68; i++)
 					{
 						if (instances[i].flags & 0x20)
 						{
+							static_assert(sizeof(target::GfxWorldReflectionProbe) == sizeof(GfxWorldReflectionProbe));
+							const auto sky_probe = instances[i].probeImageIndex;
+							if (source.unknown4 && source.unknown18 && sky_probe < source.unknown4)
+							{
+								const auto probes = allocator.allocate_array<target::GfxWorldReflectionProbe>(source.unknown4);
+								std::memcpy(probes, source.unknown18, sizeof(target::GfxWorldReflectionProbe) * source.unknown4);
+								const auto p_start = probes[sky_probe].startInstance;
+								const auto p_end = probes[sky_probe].endInstance;
+								if (p_start <= i && i < p_end && p_end <= source.unknown68)
+								{
+									const auto p_len = static_cast<unsigned short>(p_end - p_start);
+									if (i != p_start)
+									{
+										std::swap(instances[p_start], instances[i]);
+									}
+									std::rotate(instances, instances + p_start, instances + p_end);
+									for (auto p = 0u; p < source.unknown4; p++)
+									{
+										if (p == sky_probe)
+										{
+											probes[p].startInstance = 0;
+											probes[p].endInstance = p_len;
+										}
+										else if (probes[p].endInstance > probes[p].startInstance && probes[p].endInstance <= p_start)
+										{
+											probes[p].startInstance = static_cast<unsigned short>(probes[p].startInstance + p_len);
+											probes[p].endInstance = static_cast<unsigned short>(probes[p].endInstance + p_len);
+										}
+									}
+									result.unknown18 = probes;
+									break;
+								}
+							}
+							ZONETOOL_WARNING("gfxworld: sky reflection probe instance %u outside probe range, falling back to raw swap", i);
 							std::swap(instances[0], instances[i]);
 							break;
 						}
@@ -704,10 +783,39 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			copy_same(result->unknown15A0, asset->unknown2540);
 			copy_same(result->unknown15B8, asset->unknown2558);
 			copy_same(result->unknown15E0, asset->unknown2580);
-			result->unknown1618[0] = asset->unknown25B8[0];
-			result->unknown1618[1] = 0;
-			result->unknown1618[2] = asset->unknown25B8[1];
-			result->unknown1618[3] = asset->unknown25B8[2];
+			bool found_zone = false;
+			bool has_volumes = false;
+			bool has_chunks = false;
+			for (auto i = 0u; i < asset->transientZoneCount && i < std::size(asset->transientZones); i++)
+			{
+				if (!asset->transientZones[i])
+				{
+					continue;
+				}
+
+				const auto zone = static_cast<const GfxWorldTransientZone*>(db_find_asset(ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE,
+					xhash_name(asset->transientZones[i]->name)));
+				if (!zone)
+				{
+					continue;
+				}
+
+				found_zone = true;
+				has_volumes |= zone->lightGrid.volume != nullptr;
+				has_chunks |= zone->lightGrid.chunks != nullptr;
+			}
+
+			if (found_zone)
+			{
+				result->unknown1618[0] = (has_volumes || has_chunks) ? (asset->unknown25B8[0] ? asset->unknown25B8[0] : 1) : 0;
+				result->unknown1618[1] = has_volumes ? 1 : 0;
+				result->unknown1618[2] = has_chunks ? 1 : 0;
+				result->unknown1618[3] = asset->unknown25B8[3];
+			}
+			else
+			{
+				std::memcpy(result->unknown1618, asset->unknown25B8, sizeof(result->unknown1618));
+			}
 			result->transientZoneCount = asset->transientZoneCount;
 			std::memcpy(result->transientZones, asset->transientZones, sizeof(result->transientZones));
 
