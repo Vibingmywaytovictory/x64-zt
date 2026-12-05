@@ -483,6 +483,8 @@ namespace zonetool::iw8
 		asset->smodels = raw->smodels;
 		std::memcpy(&asset->draw, raw->middleBlock, sizeof(raw->middleBlock));
 		asset->precomputedSkyIllumination = raw->precomputedSkyIllumination.base;
+		asset->precomputedSkyIllumination.SVDCoefficientMinMax[1] += asset->precomputedSkyIllumination.SVDCoefficientMinMax[0];
+		asset->precomputedSkyIllumination.SVDCoefficientMinMax[3] += asset->precomputedSkyIllumination.SVDCoefficientMinMax[2];
 		std::memcpy(reinterpret_cast<char*>(&asset->precomputedSkyIllumination) + sizeof(GfxPrecomputedSkyIllumination),
 			raw->tailBlock, sizeof(raw->tailBlock));
 

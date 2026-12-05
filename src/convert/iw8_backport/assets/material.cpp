@@ -10,11 +10,8 @@ namespace zonetool::iw8::converter::backport::material
 {
 	namespace
 	{
-		constexpr auto ocean_water_techset = "tw/lit_3_lit_bad_ta1_81006_1002000000010002_0_1_1_0_0_193810015b_0_0_1_0_0";
-		constexpr auto ocean_water_color_img = "cp_rave_water_lake_01_c&defaultspec~3601129516368716619";
-		constexpr auto ocean_water_normal_img = "cp_rave_water_lake_01_n&white~9191466797735456734";
-
-		std::unordered_set<std::string> pending_target_images;
+		constexpr auto ocean_water_techset = "twc/lit_3_lit_bad_ta1_804006_1002000000010000_0_1_1_0_0_13810015b_0_0_1_0_0";
+		constexpr auto ocean_inches_per_uv = 330571.0f;
 
 		bool has_texture_index(const Material* asset, const unsigned char index)
 		{
@@ -57,13 +54,39 @@ namespace zonetool::iw8::converter::backport::material
 			constants.emplace_back(entry);
 		}
 
+		const MaterialTextureDef* find_texture(const Material* asset, const unsigned char index)
+		{
+			for (auto i = 0; asset->textureTable && i < asset->textureCount; ++i)
+			{
+				if (asset->textureTable[i].index == index)
+				{
+					return &asset->textureTable[i];
+				}
+			}
+			return nullptr;
+		}
+
+		const MaterialConstantDef* find_constant(const Material* asset, const unsigned char index)
+		{
+			for (auto i = 0; asset->constantTable && i < asset->constantCount; ++i)
+			{
+				if (asset->constantTable[i].index == index)
+				{
+					return &asset->constantTable[i];
+				}
+			}
+			return nullptr;
+		}
+
 		bool try_dump_ocean_atlas(Material* asset)
 		{
-			const std::string_view ts_name = asset->techniqueSet->name ? asset->techniqueSet->name : "";
-			if (!ts_name.starts_with("tw/lit_3_lit_bad_ta1_") || !has_texture_index(asset, 138) || !has_texture_index(asset, 140))
+			if (!is_ocean_atlas(asset))
 			{
 				return false;
 			}
+
+			const auto wave_a_scale = find_constant(asset, 83)->literal[0];
+			const auto wave_b_scale = find_constant(asset, 84)->literal[0];
 
 			if (techset::required_textures(ocean_water_techset).empty())
 			{
@@ -71,24 +94,25 @@ namespace zonetool::iw8::converter::backport::material
 			}
 
 			auto converted = *asset;
-			converted.flags = 0x1e03;
+			converted.materialType = static_cast<MaterialGeometryType>(converted.materialType | MTL_TYPE_VERTCOL);
 			auto techset = *asset->techniqueSet;
 			techset.name = ocean_water_techset;
 			converted.techniqueSet = &techset;
 
-			GfxImage color_img{};
-			color_img.name = ocean_water_color_img;
-			GfxImage normal_img{};
-			normal_img.name = ocean_water_normal_img;
 			GfxImage white_img{};
 			white_img.name = "$white";
 			GfxImage black_img{};
 			black_img.name = "$black";
 
+			const auto* color_tex = find_texture(asset, 0);
+			const auto* normal_tex = find_texture(asset, 138);
+			auto* color_ptr = color_tex && color_tex->image ? color_tex->image : &black_img;
+			auto* normal_ptr = normal_tex && normal_tex->image ? normal_tex->image : &black_img;
+
 			std::array<MaterialTextureDef, 4> textures
 			{
-				MaterialTextureDef{0, &color_img},
-				MaterialTextureDef{9, &normal_img},
+				MaterialTextureDef{0, color_ptr},
+				MaterialTextureDef{9, normal_ptr},
 				MaterialTextureDef{27, &white_img},
 				MaterialTextureDef{59, &black_img},
 			};
@@ -101,28 +125,28 @@ namespace zonetool::iw8::converter::backport::material
 				const auto idx = asset->constantTable[i].index;
 				if (idx == 0 || idx == 9 || idx == 72)
 				{
-					auto entry = asset->constantTable[i];
-					if (idx == 0)
-					{
-						MaterialLayerFlagsConstant flags{};
-						std::memcpy(&flags, entry.literal, sizeof(flags));
-						flags.uvScale[0] = 0x6100;
-						flags.uvScale[1] = 0x6100;
-						std::memcpy(entry.literal, &flags, sizeof(flags));
-					}
-					constants.emplace_back(entry);
+					constants.emplace_back(asset->constantTable[i]);
 				}
 			}
-			constexpr std::array<std::uint32_t, 4> water_ranges_raw{0x9u, 0x6300ffu, 0x4f800000u, 0x0u};
+
+			MaterialLayerRangesConstant ranges{};
+			if (const auto* src_ranges = find_constant(asset, 54))
+			{
+				std::memcpy(&ranges, src_ranges->literal, sizeof(ranges));
+			}
+			else
+			{
+				ranges.unknown0 = 0xC;
+				ranges.unknown8[0] = 0x4f800000u;
+			}
+			ranges.glossScale = 0xC0;
+			ranges.glossOffset = 0x30;
+			ranges.normalScale = 0xFF;
 			std::array<float, 4> water_ranges{};
-			std::memcpy(water_ranges.data(), water_ranges_raw.data(), sizeof(water_ranges));
+			std::memcpy(water_ranges.data(), &ranges, sizeof(water_ranges));
 			set_constant(constants, 54, water_ranges);
-			set_constant(constants, 63, {0.0f, 0.0f, 0.0f, 0.0f});
-			set_constant(constants, 87, {1e14f, 1e-10f, 0.0f, 1.0f});
-			set_constant(constants, 88, {1.0f, 1.0f, 1.0f, 1.0f});
-			set_constant(constants, 89, {0.21404f, 0.21404f, 0.21404f, 0.5f});
-			set_constant(constants, 110, {0.75f, 0.6f, 0.0f, -0.006f});
-			set_constant(constants, 111, {0.5f, 0.7f, 0.0f, -0.014f});
+			set_constant(constants, 110, {0.65f, ocean_inches_per_uv * wave_a_scale, 35.0f * wave_a_scale, -35.0f * wave_a_scale});
+			set_constant(constants, 111, {0.35f, ocean_inches_per_uv * wave_b_scale, -12.0f * wave_b_scale, -34.0f * wave_b_scale});
 			std::ranges::sort(constants, {}, &MaterialConstantDef::index);
 			converted.constantCount = static_cast<unsigned char>(constants.size());
 			converted.constantTable = constants.data();
@@ -131,10 +155,6 @@ namespace zonetool::iw8::converter::backport::material
 			converted.constantBufferIndex = nullptr;
 			converted.constantBufferTable = nullptr;
 
-			pending_target_images.insert(ocean_water_color_img);
-			pending_target_images.insert(ocean_water_normal_img);
-			add_csv_row("image", ocean_water_color_img);
-			add_csv_row("image", ocean_water_normal_img);
 			add_csv_row("image", ",$white");
 			add_csv_row("image", ",$black");
 
@@ -143,6 +163,30 @@ namespace zonetool::iw8::converter::backport::material
 			zonetool::iw8::material::dump(&converted);
 			return true;
 		}
+	}
+
+	bool is_ocean_atlas(const Material* asset)
+	{
+		const std::string_view ts_name = asset->techniqueSet && asset->techniqueSet->name ? asset->techniqueSet->name : "";
+		if (!ts_name.starts_with("tw/lit_3_lit_bad_ta1_") || !has_texture_index(asset, 138) || !has_texture_index(asset, 140))
+		{
+			return false;
+		}
+
+		const auto* wave_a = find_constant(asset, 83);
+		const auto* wave_b = find_constant(asset, 84);
+		return wave_a && wave_b && wave_a->literal[0] > 0.0f && wave_b->literal[0] > 0.0f;
+	}
+
+	const char* ocean_normal_atlas(const Material* asset)
+	{
+		if (!is_ocean_atlas(asset))
+		{
+			return nullptr;
+		}
+
+		const auto* tex = find_texture(asset, 138);
+		return tex && tex->image ? tex->image->name : nullptr;
 	}
 
 	void dump(Material* asset)
@@ -220,35 +264,5 @@ namespace zonetool::iw8::converter::backport::material
 
 	void dump_pending()
 	{
-		if (pending_target_images.empty())
-		{
-			return;
-		}
-
-		auto previous_files = game_files::exchange(open_target_files());
-		const auto _ = gsl::finally([&previous_files] { game_files::set(std::move(previous_files)); });
-
-		for (const auto& zone_name : {"mp_donetsk"s, "mp_br_quarry"s})
-		{
-			if (pending_target_images.empty())
-			{
-				break;
-			}
-
-			for_each_zone_asset(zone_name, ASSET_TYPE_IMAGE, [](void* header)
-			{
-				auto* image = static_cast<GfxImage*>(header);
-				if (image && image->name && pending_target_images.erase(image->name))
-				{
-					gfximage::dump(image);
-				}
-			});
-		}
-
-		for (const auto& missing : pending_target_images)
-		{
-			ZONETOOL_WARNING("IW8 1.20 water image \"%s\" was not found", missing.data());
-		}
-		pending_target_images.clear();
 	}
 }

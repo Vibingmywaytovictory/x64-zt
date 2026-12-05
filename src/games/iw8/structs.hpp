@@ -3660,6 +3660,7 @@ namespace zonetool::iw8
 	enum MaterialGeometryType : std::uint32_t
 	{
 		MTL_TYPE_DEFAULT = 0x0,
+		MTL_TYPE_VERTCOL = 0x4,
 		MTL_TYPE_MODEL = 0x80000,
 		MTL_TYPE_MODEL_TENSION = 0x80001,
 		MTL_TYPE_MODEL_MAYHEM = 0x80002,

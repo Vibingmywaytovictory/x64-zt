@@ -1,7 +1,10 @@
 #include <std_include.hpp>
 #include "../include.hpp"
 #include "gfximage.hpp"
+#include "material.hpp"
 
+#include <DirectXTex.h>
+#include <formats/image_compress.hpp>
 #include <utils/flags.hpp>
 
 namespace zonetool::iw8::converter::backport::gfximage
@@ -75,10 +78,143 @@ namespace zonetool::iw8::converter::backport::gfximage
 			image->fallback = nullptr;
 			image->pixels.residentData = pixels;
 		}
+
+		bool is_ocean_normal_atlas(const std::string_view name)
+		{
+			static std::string cached_zone;
+			static std::unordered_set<std::string> cached_names;
+
+			const auto zone = filesystem::get_fastfile();
+			if (zone != cached_zone)
+			{
+				cached_zone = zone;
+				cached_names.clear();
+				if (!zone.empty())
+				{
+					for_each_zone_asset("techsets_"s + zone, ASSET_TYPE_MATERIAL, [](void* header)
+					{
+						if (const auto* atlas_name = material::ocean_normal_atlas(static_cast<const Material*>(header)))
+						{
+							cached_names.emplace(atlas_name);
+						}
+					});
+				}
+			}
+
+			return cached_names.contains(std::string(name));
+		}
+
+		bool try_dump_ocean_normal_atlas(GfxImage* asset)
+		{
+			if ((asset->flags & IMG_DISK_FLAG_MAPTYPE_MASK) != IMG_DISK_FLAG_MAPTYPE_ARRAY || !asset->name || !is_ocean_normal_atlas(asset->name))
+			{
+				return false;
+			}
+
+			const auto dxgi_fmt = zonetool::iw8::get_dxgi_format(asset->format);
+			if (dxgi_fmt == DXGI_FORMAT_UNKNOWN)
+			{
+				return false;
+			}
+
+			const auto pixels = zonetool::iw8::get_image_pixels(asset);
+			if (!pixels)
+			{
+				ZONETOOL_WARNING("Image \"%s\": missing pixels for ocean normal atlas conversion", asset->name);
+				return false;
+			}
+
+			const auto tight = zonetool::iw8::remove_level_padding(asset, *pixels, 0, std::max<std::uint32_t>(1, asset->levelCount));
+			if (!tight)
+			{
+				ZONETOOL_WARNING("Image \"%s\": level padding mismatch for ocean normal atlas conversion", asset->name);
+				return false;
+			}
+
+			std::size_t row_pitch{};
+			std::size_t slice_pitch{};
+			if (FAILED(DirectX::ComputePitch(dxgi_fmt, asset->width, asset->height, row_pitch, slice_pitch)) || tight->size() < slice_pitch)
+			{
+				return false;
+			}
+
+			std::string mip0_bytes(tight->data(), slice_pitch);
+			const DirectX::Image mip0{asset->width, asset->height, dxgi_fmt, row_pitch, slice_pitch, reinterpret_cast<std::uint8_t*>(mip0_bytes.data())};
+
+			DirectX::ScratchImage decoded;
+			const auto decode_hr = DirectX::IsCompressed(dxgi_fmt)
+				? DirectX::Decompress(mip0, DXGI_FORMAT_R8G8B8A8_UNORM, decoded)
+				: DirectX::Convert(mip0, DXGI_FORMAT_R8G8B8A8_UNORM, DirectX::TEX_FILTER_FORCE_NON_WIC, DirectX::TEX_THRESHOLD_DEFAULT, decoded);
+			if (FAILED(decode_hr) || !decoded.GetImage(0, 0, 0))
+			{
+				ZONETOOL_WARNING("Image \"%s\": failed to decode ocean normal atlas slice 0", asset->name);
+				return false;
+			}
+
+			const auto* decoded_img = decoded.GetImage(0, 0, 0);
+			for (std::size_t y = 0; y < decoded_img->height; ++y)
+			{
+				auto* row = decoded_img->pixels + y * decoded_img->rowPitch;
+				for (std::size_t x = 0; x < decoded_img->width; ++x)
+				{
+					row[x * 4 + 2] = 0xFF;
+				}
+			}
+
+			DirectX::ScratchImage mip_chain;
+			if (FAILED(DirectX::GenerateMipMaps(*decoded_img, DirectX::TEX_FILTER_BOX | DirectX::TEX_FILTER_WRAP | DirectX::TEX_FILTER_FORCE_NON_WIC, 0, mip_chain)))
+			{
+				ZONETOOL_WARNING("Image \"%s\": failed to generate mipmaps for ocean normal atlas", asset->name);
+				return false;
+			}
+
+			const auto compressed = image_compress::compress(mip_chain, DXGI_FORMAT_BC7_UNORM, DirectX::TEX_COMPRESS_DEFAULT);
+			if (!compressed)
+			{
+				ZONETOOL_WARNING("Image \"%s\": failed to compress ocean normal atlas to BC7", asset->name);
+				return false;
+			}
+
+			std::string packed;
+			const auto mip_count = compressed->GetMetadata().mipLevels;
+			for (std::size_t level = 0; level < mip_count; ++level)
+			{
+				const auto* img = compressed->GetImage(level, 0, 0);
+				if (!img)
+				{
+					return false;
+				}
+				packed.append(reinterpret_cast<const char*>(img->pixels), img->slicePitch);
+				const auto padded = (img->slicePitch + 15) & ~static_cast<std::size_t>(15);
+				if (padded > img->slicePitch)
+				{
+					packed.append(padded - img->slicePitch, '\0');
+				}
+			}
+
+			auto converted = *asset;
+			converted.format = GFX_PF_BC7;
+			converted.flags = static_cast<GfxImageFlags>((asset->flags & ~(IMG_DISK_FLAG_STREAMED | IMG_DISK_FLAG_MAPTYPE_MASK)) | IMG_DISK_FLAG_NORMAL_OCCLUSON_GLOSS);
+			converted.depth = 1;
+			converted.numElements = 1;
+			converted.atlasInfo.atlasSize = {1, 1};
+			converted.semantic = TS_NORMAL_OCCLUSION_GLOSS_MAP;
+			converted.semanticSpecific.normalMapScaleBias = 0;
+			make_resident(&converted, packed.data(), static_cast<unsigned int>(packed.size()), asset->width, asset->height, static_cast<unsigned char>(mip_count));
+
+			ZONETOOL_INFO("Image \"%s\": converted ocean normal atlas slice 0 to %ux%u 2D BC7 with AO=1", asset->name, converted.width, converted.height);
+			zonetool::iw8::gfx_image::dump(&converted);
+			return true;
+		}
 	}
 
 	void dump(GfxImage* asset)
 	{
+		if (try_dump_ocean_normal_atlas(asset))
+		{
+			return;
+		}
+
 		const auto map_type = asset->flags & IMG_DISK_FLAG_MAPTYPE_MASK;
 		if (!(asset->flags & IMG_DISK_FLAG_STREAMED))
 		{

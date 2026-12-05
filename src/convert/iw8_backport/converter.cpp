@@ -244,6 +244,12 @@ namespace zonetool::convert::iw8_backport
 			case zonetool::iw8::ASSET_TYPE_WEAPON:
 				target::weapon::dump(header_as<zonetool::iw8::WeaponCompleteDef>(header));
 				break;
+			case zonetool::iw8::ASSET_TYPE_GFXWORLD:
+				target::gfxworld::dump(header_as<zonetool::iw8::GfxWorld>(header));
+				break;
+			case zonetool::iw8::ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE:
+				target::gfxworld::dump_transient_zone(header_as<zonetool::iw8::GfxWorldTransientZone>(header));
+				break;
 			case zonetool::iw8::ASSET_TYPE_ST_TERRAIN:
 				target::stterrain::dump(header_as<zonetool::iw8::StTerrain>(header));
 				break;
