@@ -616,8 +616,15 @@ namespace zonetool::iw5::converter::iw7
 					const auto& sample = visual_sample(elem, i);
 					for (auto channel = 0; channel < 4; channel++)
 					{
-						data.m_curves[channel].controlPoints[i].value = static_cast<float>(sample.base.color[channel_order[channel]]) / 255.0f;
-						data.m_curves[channel + 4].controlPoints[i].value = static_cast<float>(sample.amplitude.color[channel_order[channel]]) / 255.0f;
+						auto base = static_cast<float>(sample.base.color[channel_order[channel]]) / 255.0f;
+						auto amp = static_cast<float>(sample.amplitude.color[channel_order[channel]]) / 255.0f;
+						if (channel == 3)
+						{
+							base = std::pow(base, 1.8f);
+							amp = std::pow(amp, 1.8f);
+						}
+						data.m_curves[channel].controlPoints[i].value = base;
+						data.m_curves[channel + 4].controlPoints[i].value = amp;
 					}
 					for (auto& curve : data.m_curves)
 					{

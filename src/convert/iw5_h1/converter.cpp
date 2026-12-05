@@ -18,6 +18,7 @@
 #include "assets/material.hpp"
 #include "assets/physcollmap.hpp"
 #include "assets/physpreset.hpp"
+#include "assets/rawfile.hpp"
 #include "assets/sound.hpp"
 #include "assets/soundcurve.hpp"
 #include "assets/techset.hpp"
@@ -106,8 +107,11 @@ namespace zonetool::convert::iw5_h1
 				target::fxeffectdef::dump(header_as<source::FxEffectDef>(header));
 				break;
 			case source::ASSET_TYPE_RAWFILE:
-				source::rawfile::dump(header_as<source::RawFile>(header));
+			{
+				const auto asset = header_as<source::RawFile>(header);
+				target::rawfile::dump(asset->name.get(), asset->buffer ? source::rawfile::text(asset) : std::string());
 				break;
+			}
 			case source::ASSET_TYPE_STRINGTABLE:
 				source::string_table::dump(header_as<source::StringTable>(header));
 				break;
@@ -129,8 +133,15 @@ namespace zonetool::convert::iw5_h1
 			zonetool::iw5::converter::h1::techset::set_h1_folder(target_game_path);
 		}
 
+		std::string find_rawfile_text(const std::string& name)
+		{
+			const auto asset = static_cast<zonetool::iw5::RawFile*>(db_find_asset(zonetool::iw5::ASSET_TYPE_RAWFILE, name));
+			return asset && asset->buffer ? zonetool::iw5::rawfile::text(asset) : std::string();
+		}
+
 		void finish(const std::string&)
 		{
+			zonetool::iw5::converter::h1::rawfile::finish(find_rawfile_text);
 			zonetool::iw5::converter::h1::techset::dump_used();
 		}
 	}

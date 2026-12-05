@@ -165,7 +165,7 @@ namespace zonetool::iw5::converter::iw7
 			{"mc_l_t0c0d0n0s0",             {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0"}},
 			{"mc_l_t0c0d0s0",               {"mo_l_sm_atest_i0c0s0"}},
 			{"mc_l_t0c0n0",                 {"mo_l_sm_atest_i0c0s0n0"}},
-			{"mc_l_t0c0n0s0",               {"mo_l_sm_atest_i0c0s0n0", "", "", "mo_l_sm_atest_i0c0s0n0pa0_nocast"}},
+			{"mc_l_t0c0n0s0",               {"mo_l_sm_atest_i0c0_nocast"}},
 			{"mc_l_t0c0s0",                 {"mo_l_sm_atest_i0c0s0"}},
 			{"wc_l_b0c0",                   {"wc_l_sm_ndw_blend_i0c0"}},
 			{"wc_l_b0c0d0",                 {"wc_l_sm_ndw_blend_i0c0"}},

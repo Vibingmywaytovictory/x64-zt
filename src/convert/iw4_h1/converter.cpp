@@ -15,6 +15,7 @@
 #include <iw4_iw5/assets/material.hpp>
 #include <iw4_iw5/assets/physcollmap.hpp>
 #include <iw4_iw5/assets/physpreset.hpp>
+#include <iw4_iw5/assets/sound.hpp>
 #include <iw4_iw5/assets/xanim_parts.hpp>
 #include <iw4_iw5/assets/xmodel.hpp>
 #include <iw5_h1/assets/clipmap.hpp>
@@ -30,6 +31,10 @@
 #include <iw5_h1/assets/techset.hpp>
 #include <iw5_h1/assets/physcollmap.hpp>
 #include <iw5_h1/assets/physpreset.hpp>
+#include <iw5_h1/assets/rawfile.hpp>
+#include <iw5_h1/assets/loadedsound.hpp>
+#include <iw5_h1/assets/sound.hpp>
+#include <iw5_h1/assets/soundcurve.hpp>
 #include <iw5_h1/assets/xanim.hpp>
 #include <iw5_h1/assets/xmodel.hpp>
 #include <iw5_h1/assets/xsurface.hpp>
@@ -138,12 +143,24 @@ namespace zonetool::convert::iw4_h1
 			case source::ASSET_TYPE_PHYSCOLLMAP:
 				target::physcollmap::dump(stage::physcollmap::convert(header_as<source::PhysCollmap>(header), allocator));
 				break;
+			case source::ASSET_TYPE_SOUND:
+				target::sound::dump(stage::sound::convert(header_as<source::snd_alias_list_t>(header), allocator));
+				break;
+			case source::ASSET_TYPE_LOADED_SOUND:
+				target::loadedsound::dump(stage::sound::convert(header_as<source::LoadedSound>(header), allocator));
+				break;
+			case source::ASSET_TYPE_SOUND_CURVE:
+				target::soundcurve::dump(stage::sound::convert(header_as<source::SndCurve>(header), allocator));
+				break;
 			case source::ASSET_TYPE_LIGHT_DEF:
 				target::gfxlightdef::dump(stage::gfxlightdef::convert(header_as<source::GfxLightDef>(header), allocator));
 				break;
 			case source::ASSET_TYPE_RAWFILE:
-				source::rawfile::dump(header_as<source::RawFile>(header));
+			{
+				const auto asset = header_as<source::RawFile>(header);
+				target::rawfile::dump(asset->name.get(), asset->buffer ? source::rawfile::text(asset) : std::string());
 				break;
+			}
 			case source::ASSET_TYPE_STRINGTABLE:
 				source::string_table::dump(header_as<source::StringTable>(header));
 				break;
@@ -162,8 +179,26 @@ namespace zonetool::convert::iw4_h1
 			zonetool::iw5::converter::h1::techset::set_h1_folder(target_game_path);
 		}
 
-		void finish(const std::string&)
+		std::string find_rawfile_text(const std::string& name)
 		{
+			const auto asset = static_cast<zonetool::iw4::RawFile*>(db_find_asset(zonetool::iw4::ASSET_TYPE_RAWFILE, name));
+			return asset && asset->buffer ? zonetool::iw4::rawfile::text(asset) : std::string();
+		}
+
+		bool uses_destructibles(const std::string& zone)
+		{
+			const auto ents = static_cast<zonetool::iw4::MapEnts*>(db_find_asset(zonetool::iw4::ASSET_TYPE_MAP_ENTS, std::format("maps/mp/{}.d3dbsp", zone)));
+			return ents && ents->entityString && std::string_view(ents->entityString.get(), ents->numEntityChars).contains("\"destructible_type\"");
+		}
+
+		void finish(const std::string& zone)
+		{
+			zonetool::iw5::converter::h1::rawfile::finish(find_rawfile_text);
+			if (uses_destructibles(zone))
+			{
+				zonetool::iw5::converter::h1::rawfile::dump_destructible_scripts(find_rawfile_text);
+			}
+
 			zonetool::iw5::converter::h1::techset::dump_used();
 		}
 	}

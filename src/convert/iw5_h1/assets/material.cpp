@@ -805,15 +805,15 @@ namespace zonetool::iw5::converter::h1
 				{
 					return 31; // default blend sortkey
 				}
-				if ((h1_techset.contains("_nfwpf_frt_aat") || h1_techset.contains("_nfwpf_frt_im_aat")) && !is_decal_sortkey(h1_sortkey))
+				if ((h1_techset.contains("_frt_aat") || h1_techset.contains("_frt_im_aat")) && !is_decal_sortkey(h1_sortkey))
 				{
-					if (h1_techset.contains("_nfwpf_frt_im_aat"))
+					if (h1_techset.contains("_frt_im_aat"))
 					{
 						return 14; // impact decal sortkey
 					}
 					return 12; // default decal sortkey
 				}
-				if (h1_techset.contains("_nfwpf") && !is_opaque_sortkey(h1_sortkey))
+				if (h1_techset.contains("_nfwpf") && !h1_techset.contains("_frt_") && !is_opaque_sortkey(h1_sortkey))
 				{
 					return 2; // default opaque sortkey
 				}
@@ -866,7 +866,7 @@ namespace zonetool::iw5::converter::h1
 					return zonetool::h1::CAMERA_REGION_LIT_TRANS;
 				}
 
-				if (h1_techset.contains("_nfwpf_frt_aat") || h1_techset.contains("_nfwpf_frt_im_aat"))
+				if (h1_techset.contains("_frt_aat") || h1_techset.contains("_frt_im_aat"))
 				{
 					return zonetool::h1::CAMERA_REGION_LIT_DECAL;
 				}
