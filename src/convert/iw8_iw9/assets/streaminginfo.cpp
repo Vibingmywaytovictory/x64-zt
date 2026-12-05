@@ -30,109 +30,15 @@ namespace zonetool::iw8::converter::iw9::streaminginfo
 			}
 		}
 
-		target::TransientFileReference* convert_files(const TransientInfo& source, const char* map, utils::memory::allocator& allocator)
-		{
-			if (!source.transientFileCount)
-			{
-				return nullptr;
-			}
-
-			const auto files = allocator.allocate_array<target::TransientFileReference>(source.transientFileCount);
-			for (auto i = 0u; i < source.transientFileCount; i++)
-			{
-				const auto name = source.transientFiles[i].name ? source.transientFiles[i].name : map;
-				files[i].name = allocator.duplicate_string(name);
-				files[i].nameHash = target::xhash_named(name);
-			}
-
-			return files;
-		}
-
-		target::XAssetType convert_type(const XAssetType type)
-		{
-			const std::string_view name = type_to_string(type);
-			for (auto i = 0; i < target::ASSET_TYPE_COUNT; i++)
-			{
-				if (name == target::type_to_string(static_cast<target::XAssetType>(i)))
-				{
-					return static_cast<target::XAssetType>(i);
-				}
-			}
-
-			return target::ASSET_TYPE_COUNT;
-		}
-
-		template <typename T, typename S>
-		T* convert_references(const S* source, const unsigned int count, unsigned int& converted_count, utils::memory::allocator& allocator)
-		{
-			converted_count = 0;
-			if (!count)
-			{
-				return nullptr;
-			}
-
-			const auto references = allocator.allocate_array<T>(count);
-			for (auto i = 0u; i < count; i++)
-			{
-				const auto type = convert_type(static_cast<XAssetType>(source[i].type));
-				if (type == target::ASSET_TYPE_COUNT)
-				{
-					continue;
-				}
-
-				auto& reference = references[converted_count++];
-				reference.name = source[i].name;
-				reference.type = static_cast<char>(type);
-			}
-
-			return references;
-		}
-
 		target::TransientInfo* convert_transient_info(const StreamingInfo* asset, utils::memory::allocator& allocator)
 		{
-			static_assert(sizeof(target::TransientSets) == sizeof(TransientSets));
-			static_assert(sizeof(target::TransientCosts) == sizeof(TransientCosts));
-
 			if (!asset->transientInfo)
 			{
 				return nullptr;
 			}
 
-			const auto& source = *asset->transientInfo;
-			const auto info = allocator.allocate<target::TransientInfo>();
-			std::memcpy(&info->transientSets, &source.transientSets, sizeof(TransientSets));
-			std::memcpy(&info->transientCosts, &source.transientCosts, sizeof(TransientCosts));
-
-			info->forcedStubAssets = convert_references<target::ForcedStubAssetReference>(source.forcedStubAssets, source.forcedStubAssetCount,
-				info->forcedStubAssetCount, allocator);
-
-			const auto map = map_name(asset->name);
-			info->transientFiles = convert_files(source, map.data(), allocator);
-			info->transientFileCount = source.transientFileCount;
-
-			info->transientSkipLoading.array = source.transientSkipLoading.array;
-			info->transientSkipLoading.wordCount = source.transientSkipLoading.wordCount;
-			info->transientSkipLoading.bitCount = source.transientSkipLoading.bitCount;
-
-			const auto dropped_stubs = source.forcedStubAssetCount - info->forcedStubAssetCount;
-			if (dropped_stubs)
-			{
-				ZONETOOL_WARNING("streaminginfo \"%s\": %u forced stub references have no IW9 type and are dropped", asset->name, dropped_stubs);
-			}
-
-			if (source.transientAssetCount)
-			{
-				ZONETOOL_WARNING("streaminginfo \"%s\": %u transient asset references are dropped, the IW9 file index and load flag are not mapped",
-					asset->name, source.transientAssetCount);
-			}
-
-			if (source.transientWorldGridTileMapCount || source.transientWorldGridSpatial || source.transientWorldGridBoundsCount)
-			{
-				ZONETOOL_WARNING("streaminginfo \"%s\": %u world grid tile maps and the world grid tree are dropped, the IW9 tile map layout is not mapped",
-					asset->name, source.transientWorldGridTileMapCount);
-			}
-
-			return info;
+			// external IW8 transient .ff files are merged inline into the target zone; registering them in StreamingInfo causes IW9 (0x4de7ef0 -> 0x3015db0)
+			return allocator.allocate<target::TransientInfo>();
 		}
 	}
 

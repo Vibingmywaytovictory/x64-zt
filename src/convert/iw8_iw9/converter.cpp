@@ -293,7 +293,10 @@ namespace zonetool::convert::iw8_iw9
 				target::animpackage::dump(header_as<source::WeaponAnimPackage>(header));
 				break;
 			case source::ASSET_TYPE_WEAPON:
-				target::weapon::dump(header_as<source::WeaponCompleteDef>(header));
+				if (const auto* weapon = header_as<source::WeaponCompleteDef>(header); weapon && weapon->weapDef)
+				{
+					target::weapon::dump(header_as<source::WeaponCompleteDef>(header));
+				}
 				break;
 			default:
 				break;
@@ -326,14 +329,16 @@ namespace zonetool::convert::iw8_iw9
 
 		std::vector<std::string> required_zones(const std::string& zone_name)
 		{
-			std::vector<std::string> zones{"global_mp", "global_stream_mp", "common", "common_core_mp", "common_base_mp", "common_mp", "techsets_common",
-				"techsets_common_core_mp", "techsets_common_base_mp", "techsets_common_mp", "techsets_common_stream_mp", "techsets_global",
-				"techsets_global_core_mp", "techsets_global_mp", "techsets_global_stream_mp"};
+			std::vector<std::string> zones{"global_core_mp", "global_mp", "global_stream_mp", "common", "common_core_mp", "common_base_mp", "common_mp",
+				"common_br_mp", "techsets_common", "techsets_common_core_mp", "techsets_common_base_mp", "techsets_common_mp",
+				"techsets_common_br_mp", "techsets_common_stream_mp", "techsets_global", "techsets_global_core_mp", "techsets_global_mp",
+				"techsets_global_stream_mp"};
 			if (!zone_name.starts_with("techsets_"))
 			{
 				zones.emplace_back("techsets_" + zone_name);
 				zones.emplace_back("worldwide/ww_" + zone_name);
 				zones.emplace_back("english/eng_" + zone_name);
+				zones.emplace_back("english/eng_common_br_mp");
 
 				transient_zones = find_transient_zones(zone_name);
 				zones.insert(zones.end(), transient_zones.begin(), transient_zones.end());

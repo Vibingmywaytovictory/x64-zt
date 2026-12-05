@@ -10,6 +10,7 @@
 
 #include <io/game_files.hpp>
 #include <utils/string.hpp>
+#include <opus.h>
 
 namespace zonetool::iw8::converter::iw9::sound
 {
@@ -19,6 +20,7 @@ namespace zonetool::iw8::converter::iw9::sound
 
 		constexpr unsigned char SND_ASSET_FORMAT_PCMS16 = 0;
 		constexpr unsigned char SND_ASSET_FORMAT_FLAC = 8;
+		constexpr unsigned char SND_ASSET_FORMAT_OPUS = 14;
 		constexpr unsigned char IW9_SND_LOAD_LOADED = 1;
 		constexpr unsigned char IW9_SND_FORMAT_OPUS = 15;
 		constexpr std::size_t IW9_OPUS_MAX_PACKET_SIZE = 0x500;
@@ -183,6 +185,64 @@ namespace zonetool::iw8::converter::iw9::sound
 			flac.resize(flac.size() + 16, 0);
 			flac.insert(flac.end(), raw_frames, raw_frames + raw_size);
 			return flac;
+		}
+
+		bool decode_iw8_opus(const SndAssetBankEntry& entry, const std::vector<std::uint8_t>& packets, std::vector<std::uint8_t>& out_pcm)
+		{
+			const int channels = std::clamp<int>(entry.channelCount, 1, 2);
+			const int rate = entry.frameRate > 0 ? static_cast<int>(entry.frameRate) : 48000;
+			int error = OPUS_OK;
+			const std::unique_ptr<OpusDecoder, decltype(&opus_decoder_destroy)> decoder(
+				opus_decoder_create(rate, channels, &error), opus_decoder_destroy);
+			if (!decoder || error != OPUS_OK)
+			{
+				return false;
+			}
+
+			std::vector<opus_int16> pcm;
+			std::vector<opus_int16> frame(5760 * channels);
+			std::size_t pos = 0;
+			while (pos + 2 <= packets.size())
+			{
+				std::uint16_t length{};
+				std::memcpy(&length, packets.data() + pos, sizeof(length));
+				pos += sizeof(length);
+				if (!length)
+				{
+					break;
+				}
+				if (pos + length > packets.size())
+				{
+					return false;
+				}
+
+				const int samples = opus_decode(decoder.get(), packets.data() + pos, length, frame.data(), 5760, 0);
+				if (samples < 0)
+				{
+					return false;
+				}
+
+				pcm.insert(pcm.end(), frame.begin(), frame.begin() + samples * channels);
+				pos += length;
+			}
+
+			if (pos != packets.size() || pcm.empty())
+			{
+				return false;
+			}
+
+			const std::size_t frame_count = entry.frameCount ? static_cast<std::size_t>(entry.frameCount) : (pcm.size() / channels);
+			const std::size_t total = pcm.size() / channels;
+			const std::size_t skip = total >= 960 + frame_count ? 960 : total - std::min(total, frame_count);
+			const std::size_t copied = std::min(frame_count, total - skip) * channels;
+			if (!copied)
+			{
+				return false;
+			}
+
+			out_pcm.resize(copied * sizeof(opus_int16));
+			std::memcpy(out_pcm.data(), pcm.data() + skip * channels, out_pcm.size());
+			return true;
 		}
 
 		bool run_ffmpeg(const std::string& command_line, const std::vector<std::uint8_t>& input, std::vector<std::uint8_t>& output)
@@ -848,7 +908,7 @@ namespace zonetool::iw8::converter::iw9::sound
 				}
 
 				const auto fmt = static_cast<unsigned char>(entry->format);
-				if (fmt != SND_ASSET_FORMAT_FLAC && fmt != SND_ASSET_FORMAT_PCMS16)
+				if (fmt != SND_ASSET_FORMAT_FLAC && fmt != SND_ASSET_FORMAT_PCMS16 && fmt != SND_ASSET_FORMAT_OPUS)
 				{
 					missing_audio++;
 					continue;
@@ -861,14 +921,30 @@ namespace zonetool::iw8::converter::iw9::sound
 					continue;
 				}
 
+				std::vector<std::uint8_t> input_bytes;
+				bool is_pcm = fmt == SND_ASSET_FORMAT_PCMS16;
+				if (fmt == SND_ASSET_FORMAT_OPUS)
+				{
+					if (!decode_iw8_opus(*entry, raw, input_bytes))
+					{
+						missing_audio++;
+						continue;
+					}
+					is_pcm = true;
+				}
+				else
+				{
+					input_bytes = is_pcm ? std::move(raw) : wrap_flac_stream(*entry, raw.data(), raw.size());
+				}
+
 				audio_job job{};
 				job.bank = src.bank;
 				job.asset_id = alias.assetId;
 				job.entry = *entry;
-				job.is_pcm = fmt == SND_ASSET_FORMAT_PCMS16;
+				job.is_pcm = is_pcm;
 				job.looping = looping || entry->looping != 0;
 				job.iw9_name = std::format("iw8_{}_snd_{:08x}{}", zone_name, alias.assetId, job.looping ? "_lp" : "");
-				job.raw_input = job.is_pcm ? std::move(raw) : wrap_flac_stream(*entry, raw.data(), raw.size());
+				job.raw_input = std::move(input_bytes);
 
 				job_by_key.emplace(key, jobs.size());
 				jobs.emplace_back(std::move(job));

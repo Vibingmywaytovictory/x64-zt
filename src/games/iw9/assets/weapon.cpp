@@ -421,8 +421,8 @@ namespace zonetool::iw9
 		walk.array(asset.impact, 1, 3);
 		walk.array(asset.unknown278, 1, 0);
 		walk.array(asset.unknown280, 1, 3);
-		walk.string(asset.unknown290);
-		walk.asset(ASSET_TYPE_IMAGE, asset.unknown298);
+		walk.string(asset.dynamicAttachmentAnimateSeq);
+		walk.asset(ASSET_TYPE_IMAGE, asset.dynamicAttachmentIcon);
 		walk.asset(ASSET_TYPE_ATTACHMENT, asset.unknown2A8);
 		walk.asset(ASSET_TYPE_ATTACHMENT, asset.unknown2B0);
 		if (const auto tracer = walk.array(asset.tracer, 1, 7))

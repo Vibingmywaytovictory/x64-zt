@@ -314,6 +314,96 @@ namespace zonetool::iw8::converter::iw9
 			return geometry;
 		}
 
+		using transient_zone_list = std::array<const GfxWorldTransientZone*, 1536>;
+
+		void rebase_vertex_block(gfxworld::zone_vertex_block& block, const unsigned int data_base)
+		{
+			const auto rebase = [&](unsigned int& offset)
+			{
+				offset += offset ? data_base : 0;
+			};
+
+			rebase(block.xyz_offset);
+			rebase(block.tangent_frame_offset);
+			rebase(block.lmap_coord_offset);
+			rebase(block.color_offset);
+			rebase(block.tex_coord_offset);
+			for (auto& offset : block.normal_transform_offset)
+			{
+				rebase(offset);
+			}
+		}
+
+		gfxworld::zone_geometry build_world_geometry(const GfxWorld* world, const transient_zone_list& zones)
+		{
+			const auto& surfaces = world->surfaces;
+
+			gfxworld::zone_geometry merged;
+			merged.data.resize(4);
+			merged.blocks.resize(surfaces.count);
+			merged.base_indices.resize(surfaces.count);
+			merged.first_clusters.resize(surfaces.count);
+			for (auto i = 0u; i < surfaces.count; i++)
+			{
+				merged.base_indices[i] = surfaces.surfaces[i].tris.baseIndex;
+			}
+
+			for (auto zone_index = 0u; zone_index < zones.size(); zone_index++)
+			{
+				if (!zones[zone_index])
+				{
+					continue;
+				}
+
+				const auto zone = build_zone_geometry(world, zone_index, zones[zone_index]->drawVerts);
+				merged.data.resize(4 + ((merged.data.size() - 4 + 15) & ~15ull));
+
+				const auto data_base = static_cast<unsigned int>(merged.data.size() - 4);
+				const auto index_base = static_cast<unsigned int>(merged.indices.size());
+				auto next_cluster = static_cast<unsigned int>(merged.clusters.size());
+				merged.data.insert(merged.data.end(), zone.data.begin() + 4, zone.data.end());
+				merged.indices.insert(merged.indices.end(), zone.indices.begin(), zone.indices.end());
+				merged.clusters.insert(merged.clusters.end(), zone.clusters.begin(), zone.clusters.end());
+
+				for (auto i = 0u; i < surfaces.count; i++)
+				{
+					const auto& surface = surfaces.surfaces[i];
+					if (surface.transientZone != zone_index)
+					{
+						continue;
+					}
+
+					merged.base_indices[i] = surface.tris.baseIndex + index_base;
+					merged.first_clusters[i] = next_cluster;
+					next_cluster += cluster_count(surface);
+
+					merged.blocks[i] = zone.blocks[i];
+					if (merged.blocks[i].valid)
+					{
+						rebase_vertex_block(merged.blocks[i], data_base);
+					}
+				}
+			}
+
+			return merged;
+		}
+
+		std::vector<unsigned int> static_model_volume_bases(const transient_zone_list& zones)
+		{
+			std::vector<unsigned int> bases(zones.size());
+			auto count = 0u;
+			for (auto i = 0u; i < zones.size(); i++)
+			{
+				bases[i] = count;
+				if (zones[i])
+				{
+					count += zones[i]->gpuLightGrid.staticModelVolumeCount;
+				}
+			}
+
+			return bases;
+		}
+
 		target::XHash image_name(const char* name)
 		{
 			return std::string_view(name).find('*') != std::string_view::npos ? target::xhash(name) : target::xhash_named(name);
@@ -337,9 +427,9 @@ namespace zonetool::iw8::converter::iw9
 			return zone_name == map || (zone_name.size() > map.size() + 1 && zone_name.starts_with(map) && zone_name[map.size()] == '_');
 		}
 
-		std::array<const GfxWorldTransientZone*, 1536> resolve_transient_zones(const GfxWorld* asset)
+		transient_zone_list resolve_transient_zones(const GfxWorld* asset)
 		{
-			std::array<const GfxWorldTransientZone*, 1536> zones{};
+			transient_zone_list zones{};
 			for (auto i = 0u; i < std::size(asset->draw.transientZones) && i < zones.size(); i++)
 			{
 				zones[i] = asset->draw.transientZones[i];
@@ -385,9 +475,12 @@ namespace zonetool::iw8::converter::iw9
 			{
 				const auto& surface = asset->surfaces.surfaces[i];
 				const auto material = surface.material;
-				if ((surface.flags & GFX_SURFACE_CASTS_SUN_SHADOW) != 0 && (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0))
+				const auto& surf_bounds = asset->surfaces.surfaceBounds[i].bounds;
+				if ((surface.flags & GFX_SURFACE_CASTS_SUN_SHADOW) != 0
+					&& (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0)
+					&& surf_bounds.halfSize[0] <= 32768.0f && surf_bounds.halfSize[1] <= 32768.0f)
 				{
-					add_bounds(asset->surfaces.surfaceBounds[i].bounds, mins, maxs);
+					add_bounds(surf_bounds, mins, maxs);
 					shadow_surface_count++;
 				}
 			}
@@ -397,9 +490,11 @@ namespace zonetool::iw8::converter::iw9
 				for (auto i = 0u; i < asset->surfaces.count; i++)
 				{
 					const auto material = asset->surfaces.surfaces[i].material;
-					if (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0)
+					const auto& surf_bounds = asset->surfaces.surfaceBounds[i].bounds;
+					if ((!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0)
+						&& surf_bounds.halfSize[0] <= 32768.0f && surf_bounds.halfSize[1] <= 32768.0f)
 					{
-						add_bounds(asset->surfaces.surfaceBounds[i].bounds, mins, maxs);
+						add_bounds(surf_bounds, mins, maxs);
 					}
 				}
 			}
@@ -479,33 +574,28 @@ namespace zonetool::iw8::converter::iw9
 			const auto draw_data = allocator.allocate_array<target::GfxWorldUgbSurfData>(count);
 
 			const auto resolved_zones = resolve_transient_zones(asset);
-			std::unordered_map<unsigned int, gfxworld::zone_geometry> geometry;
-			std::unordered_map<unsigned int, unsigned int> next_cluster;
+			const auto geometry = build_world_geometry(asset, resolved_zones);
 			auto lost = 0u;
 			for (auto i = 0u; i < count; i++)
 			{
 				const auto& surface = source.surfaces[i];
 				auto& record = records[i];
-				record.baseIndex = surface.tris.baseIndex;
-				record.firstCluster = next_cluster[surface.transientZone];
+				record.baseIndex = geometry.base_indices[i];
+				record.firstCluster = geometry.first_clusters[i];
 				record.ugbIndex = i;
 				record.materialIndex = material_indices[surface.material];
 				record.triCount = surface.tris.triCount;
 				record.clusterCount = cluster_count(surface);
 				record.vertexCount = surface.tris.vertexCount;
-				record.transientZone = surface.transientZone;
 				record.unknown1C = 63;
 				const auto is_sky = surface.material && (surface.material->surfaceFlags & SURFACE_FLAG_SKY) != 0;
 				record.flags = is_sky ? static_cast<unsigned char>(surface.flags & ~1u) : surface.flags;
 				record.unknown1E = 0xFFFF;
-				next_cluster[surface.transientZone] += record.clusterCount;
 
 				indices[i] = i;
-				zones[i] = surface.transientZone;
 				bounds[i] = source.surfaceBounds[i].bounds;
 
 				auto& data = draw_data[i];
-				data.transientZone = surface.transientZone;
 				data.unknown14 = 0xFFFF;
 				data.unknown18 = is_sky ? 0x1FE : surface.lightmapIndex; // TODO: stock values 0 to 6 and 0x1FE
 
@@ -516,13 +606,7 @@ namespace zonetool::iw8::converter::iw9
 					continue;
 				}
 
-				auto entry = geometry.find(surface.transientZone);
-				if (entry == geometry.end())
-				{
-					entry = geometry.emplace(surface.transientZone, build_zone_geometry(asset, surface.transientZone, zone->drawVerts)).first;
-				}
-
-				const auto& block = entry->second.blocks[i];
+				const auto& block = geometry.blocks[i];
 				if (!block.valid)
 				{
 					lost++;
@@ -637,6 +721,7 @@ namespace zonetool::iw8::converter::iw9
 				}
 				queued_collections += (collections[i].flags & target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40) != 0;
 				collections[i].flags &= ~target::STATIC_MODEL_COLLECTION_FLAG_UNKNOWN_40;
+				collections[i].transientGfxWorldPlaced = 0;
 			}
 			smodels.unknown68 = reinterpret_cast<unsigned char*>(collections);
 
@@ -653,7 +738,18 @@ namespace zonetool::iw8::converter::iw9
 				smodels.unknown90[i] = material::reference(source.materials[i], allocator);
 			}
 
-			smodels.unknown98 = copied_bytes(source.modelStaticIndirection, source.instanceCount, allocator);
+			const auto volume_bases = static_model_volume_bases(resolve_transient_zones(asset));
+			const auto indirection = copied_array<target::GfxModelStaticIndirection>(source.modelStaticIndirection, source.instanceCount, allocator);
+			for (auto i = 0u; indirection && i < source.instanceCount; i++)
+			{
+				auto& entry = indirection[i];
+				if (entry.lightingInstanceIndirection != 0xFFFFFFFF && entry.worldTransient < volume_bases.size())
+				{
+					entry.lightingInstanceIndirection += volume_bases[entry.worldTransient];
+				}
+				entry.worldTransient = 0;
+			}
+			smodels.unknown98 = reinterpret_cast<unsigned char*>(indirection);
 
 			const auto instances = allocator.allocate_array<target::GfxWorldSModelInstanceData>(source.instanceCount);
 			for (auto i = 0u; i < source.instanceCount; i++)
@@ -1071,36 +1167,27 @@ namespace zonetool::iw8::converter::iw9
 		void convert_transient_zones(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
 			const auto resolved_zones = resolve_transient_zones(asset);
-			auto count = 0u;
-			auto has_light_grid = false;
-			for (auto i = 0u; i < resolved_zones.size() && i < std::size(result->transientZones); i++)
+			const auto zone = resolved_zones[0];
+			if (!zone || !zone->name)
 			{
-				const auto zone = resolved_zones[i];
-				if (!zone || !zone->name)
-				{
-					continue;
-				}
-
-				result->transientZones[i] = allocator.allocate<target::GfxWorldTransientZone>();
-				result->transientZones[i]->name = target::xhash_named(zone->name);
-				count = i + 1;
-
-				if (const auto* lg = zone->gpuLightGrid.gpuLightGrid; lg && lg->probeCount)
-				{
-					has_light_grid = true;
-				}
+				ZONETOOL_WARNING("gfxworld \"%s\" has no transient zone 0", asset->name);
+				return;
 			}
 
-			result->transientZoneCount = count;
-			if (has_light_grid)
+			result->transientZones[0] = allocator.allocate<target::GfxWorldTransientZone>();
+			result->transientZones[0]->name = target::xhash_named(zone->name);
+			result->transientZoneCount = 1;
+
+			if (const auto* lg = zone->gpuLightGrid.gpuLightGrid; lg && lg->probeCount)
 			{
 				result->unknown25B8[0] = 1;
 				result->unknown25B8[1] = 1;
 			}
 
-			if (!count)
+			const auto merged = std::ranges::count_if(resolved_zones, [](const auto* entry) { return entry != nullptr; }) - 1;
+			if (merged)
 			{
-				ZONETOOL_WARNING("gfxworld \"%s\" has no transient zones", asset->name);
+				ZONETOOL_INFO("gfxworld \"%s\": %td transient zones are merged into zone 0", asset->name, merged);
 			}
 		}
 
@@ -1117,7 +1204,6 @@ namespace zonetool::iw8::converter::iw9
 			binding.lightmapCount = draw.lightmapCount;
 			binding.unknown8 = draw.bakedLightScale > 0.0f ? draw.bakedLightScale : 1.0f;
 			binding.lightmapTransientIndex = allocator.allocate_array<unsigned int>(draw.lightmapCount);
-			std::memcpy(binding.lightmapTransientIndex, draw.lightmapTransientIndex, sizeof(unsigned int) * draw.lightmapCount);
 		}
 
 		struct light_tree_builder
@@ -1275,6 +1361,453 @@ namespace zonetool::iw8::converter::iw9
 			}
 		}
 
+		std::uint32_t pack_tangent_frame(const std::array<float, 3>& normal_in)
+		{
+			auto normalize = [](std::array<float, 3> v)
+			{
+				const float len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+				if (len > 1e-6f)
+				{
+					v[0] /= len;
+					v[1] /= len;
+					v[2] /= len;
+				}
+				return v;
+			};
+
+			const auto n = normalize(normal_in);
+			std::array<float, 3> ref = std::abs(n[2]) < 0.99f ? std::array<float, 3>{0.0f, 0.0f, 1.0f} : std::array<float, 3>{0.0f, 1.0f, 0.0f};
+			auto t = normalize({
+				ref[1] * n[2] - ref[2] * n[1],
+				ref[2] * n[0] - ref[0] * n[2],
+				ref[0] * n[1] - ref[1] * n[0],
+			});
+			std::array<float, 3> b = {
+				n[1] * t[2] - n[2] * t[1],
+				n[2] * t[0] - n[0] * t[2],
+				n[0] * t[1] - n[1] * t[0],
+			};
+
+			// Rotation matrix [t, b, n] -> quaternion (x, y, z, w)
+			float q[4]{};
+			const float trace = t[0] + b[1] + n[2];
+			if (trace > 0.0f)
+			{
+				const float s = std::sqrt(trace + 1.0f) * 2.0f;
+				q[3] = 0.25f * s;
+				q[0] = (b[2] - n[1]) / s;
+				q[1] = (n[0] - t[2]) / s;
+				q[2] = (t[1] - b[0]) / s;
+			}
+			else if (t[0] > b[1] && t[0] > n[2])
+			{
+				const float s = std::sqrt(1.0f + t[0] - b[1] - n[2]) * 2.0f;
+				q[3] = (b[2] - n[1]) / s;
+				q[0] = 0.25f * s;
+				q[1] = (b[0] + t[1]) / s;
+				q[2] = (n[0] + t[2]) / s;
+			}
+			else if (b[1] > n[2])
+			{
+				const float s = std::sqrt(1.0f + b[1] - t[0] - n[2]) * 2.0f;
+				q[3] = (n[0] - t[2]) / s;
+				q[0] = (b[0] + t[1]) / s;
+				q[1] = 0.25f * s;
+				q[2] = (n[1] + b[2]) / s;
+			}
+			else
+			{
+				const float s = std::sqrt(1.0f + n[2] - t[0] - b[1]) * 2.0f;
+				q[3] = (t[1] - b[0]) / s;
+				q[0] = (n[0] + t[2]) / s;
+				q[1] = (n[1] + b[2]) / s;
+				q[2] = 0.25f * s;
+			}
+
+			int max_idx = 0;
+			for (int i = 1; i < 4; i++)
+			{
+				if (std::abs(q[i]) > std::abs(q[max_idx]))
+				{
+					max_idx = i;
+				}
+			}
+
+			if (q[max_idx] < 0.0f)
+			{
+				for (float& c : q)
+				{
+					c = -c;
+				}
+			}
+
+			float kept[3]{};
+			for (int i = 0, k = 0; i < 4; i++)
+			{
+				if (i != max_idx)
+				{
+					kept[k++] = q[i];
+				}
+			}
+
+			constexpr float inv_sqrt2 = 0.70710678f;
+			const auto q10 = [&](const float v) -> std::uint32_t
+			{
+				const float norm = std::clamp(v / inv_sqrt2, -1.0f, 1.0f) * 0.5f + 0.5f;
+				return static_cast<std::uint32_t>(std::round(norm * 1023.0f)) & 0x3FFu;
+			};
+			const auto q9 = [&](const float v) -> std::uint32_t
+			{
+				const float norm = std::clamp(v / inv_sqrt2, -1.0f, 1.0f) * 0.5f + 0.5f;
+				return static_cast<std::uint32_t>(std::round(norm * 511.0f)) & 0x1FFu;
+			};
+
+			return q10(kept[0]) | (q10(kept[1]) << 10) | (q9(kept[2]) << 20) | (static_cast<std::uint32_t>(max_idx) << 30);
+		}
+
+		void ensure_stterrain_baked(GfxWorld* asset)
+		{
+			static std::unordered_set<const GfxWorld*> baked_worlds;
+			static utils::memory::allocator terrain_alloc;
+			if (!asset || !baked_worlds.insert(asset).second)
+			{
+				return;
+			}
+
+			const auto map = map_name(asset->name);
+			auto* terrain = static_cast<const StTerrain*>(db_find_asset(ASSET_TYPE_ST_TERRAIN, map.data()));
+			if (!terrain || !terrain->surfaceCount || !terrain->surfaces)
+			{
+				ZONETOOL_INFO("stterrain \"%s\": skipped (terrain=%p, count=%u)", map.data(), terrain, terrain ? terrain->surfaceCount : 0u);
+				return;
+			}
+
+			GfxWorldTransientZone* zone0 = nullptr;
+			if (asset->draw.transientZones[0] && asset->draw.transientZones[0]->transientZoneIndex == 0)
+			{
+				zone0 = asset->draw.transientZones[0];
+			}
+			else
+			{
+				db_enum_assets(ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE, [&](void* header)
+				{
+					auto* tz = static_cast<GfxWorldTransientZone*>(header);
+					if (!zone0 && tz && tz->name && tz->transientZoneIndex == 0 && is_world_transient_zone_name(map, tz->name))
+					{
+						zone0 = tz;
+					}
+				});
+			}
+
+			if (!zone0)
+			{
+				ZONETOOL_INFO("stterrain \"%s\": skipped (no zone0)", map.data());
+				return;
+			}
+
+			auto& dv = zone0->drawVerts;
+			std::vector<char> pos_data;
+			std::vector<char> aux_data;
+			std::vector<unsigned short> indices;
+			if (dv.posData && dv.posDataSize)
+			{
+				pos_data.assign(dv.posData, dv.posData + dv.posDataSize);
+			}
+			else
+			{
+				pos_data.resize(12, 0);
+			}
+			if (dv.auxData && dv.auxDataSize)
+			{
+				aux_data.assign(dv.auxData, dv.auxData + dv.auxDataSize);
+			}
+			else
+			{
+				aux_data.resize(8, 0);
+			}
+			if (dv.indices && dv.indexCount)
+			{
+				indices.assign(dv.indices, dv.indices + dv.indexCount);
+			}
+
+			std::vector<GfxSurface> new_surfaces;
+			std::vector<GfxSurfaceBounds> new_bounds;
+			std::vector<GfxWorldSurfData> new_surf_data;
+			auto next_surf_data_idx = asset->surfaces.surfDataCount;
+
+			for (auto s = 0u; s < terrain->surfaceCount; s++)
+			{
+				const auto& surf = terrain->surfaces[s];
+				if (!surf.grid.numLevels || !surf.grid.levels || !surf.heightMap
+					|| surf.heightMap->format != GFX_PF_R16 || surf.heightMap->width < 6 || surf.heightMap->height < 6)
+				{
+					ZONETOOL_INFO("stterrain \"%s\" surf[%u]: skipped (levels=%u, hm=%p, fmt=%d, w=%u, h=%u)",
+						map.data(), s, surf.grid.numLevels, surf.heightMap,
+						surf.heightMap ? static_cast<int>(surf.heightMap->format) : -1,
+						surf.heightMap ? surf.heightMap->width : 0u,
+						surf.heightMap ? surf.heightMap->height : 0u);
+					continue;
+				}
+
+				const auto hm_w = static_cast<int>(surf.heightMap->width);
+				const auto hm_h = static_cast<int>(surf.heightMap->height);
+				const auto hm_pixels = get_image_pixels(surf.heightMap);
+				if (!hm_pixels || hm_pixels->size() < static_cast<std::size_t>(hm_w) * static_cast<std::size_t>(hm_h) * 2ull)
+				{
+					ZONETOOL_INFO("stterrain \"%s\" surf[%u]: skipped (no pixels, got=%zu)",
+						map.data(), s, hm_pixels ? hm_pixels->size() : 0ull);
+					continue;
+				}
+
+				const auto* hm = reinterpret_cast<const unsigned short*>(hm_pixels->data());
+				const float map_span = 2.0f * surf.halfWldSize;
+				const auto sample_hm = [&](const float wx, const float wy) -> float
+				{
+					const float inv_span = 1.0f / map_span;
+					const float u = (wx - surf.surfaceMapOrigin[0]) * inv_span;
+					const float v = (wy - surf.surfaceMapOrigin[1]) * inv_span;
+					const float fx = std::clamp(2.0f + u * static_cast<float>(hm_w - 4), 0.0f, static_cast<float>(hm_w - 1));
+					const float fy = std::clamp(2.0f + v * static_cast<float>(hm_h - 4), 0.0f, static_cast<float>(hm_h - 1));
+					const int x0 = static_cast<int>(fx);
+					const int y0 = static_cast<int>(fy);
+					const int x1 = std::min(hm_w - 1, x0 + 1);
+					const int y1 = std::min(hm_h - 1, y0 + 1);
+					const float tx = fx - static_cast<float>(x0);
+					const float ty = fy - static_cast<float>(y0);
+					const float h00 = static_cast<float>(hm[y0 * hm_w + x0]);
+					const float h10 = static_cast<float>(hm[y0 * hm_w + x1]);
+					const float h01 = static_cast<float>(hm[y1 * hm_w + x0]);
+					const float h11 = static_cast<float>(hm[y1 * hm_w + x1]);
+					const float hv = (h00 * (1.0f - tx) * (1.0f - ty) + h10 * tx * (1.0f - ty)
+						+ h01 * (1.0f - tx) * ty + h11 * tx * ty) / 65535.0f;
+					return surf.heightOffset + hv * surf.heightScale;
+				};
+
+				auto* techset = terrain_alloc.allocate<MaterialTechniqueSet>();
+				techset->name = "m/lit_1_world";
+				auto* textures = terrain_alloc.allocate_array<MaterialTextureDef>(surf.combinedNogMap ? 2 : 1);
+				textures[0].index = MATERIAL_TEXTURE_LAYER_COLOR;
+				textures[0].image = surf.combinedAlbedoMap;
+				if (surf.combinedNogMap)
+				{
+					textures[1].index = MATERIAL_TEXTURE_LAYER_NORMAL;
+					textures[1].image = surf.combinedNogMap;
+				}
+				auto* mat = terrain_alloc.allocate<Material>();
+				mat->name = terrain_alloc.duplicate_string(std::format("tw/stterrain_{}_{}", map, s));
+				mat->contents = 1;
+				mat->materialType = MTL_TYPE_WORLD_VERTCOL;
+				mat->cameraRegion = CAMERA_REGION_LIT_OPAQUE;
+				mat->sortKey = 2;
+				mat->textureCount = surf.combinedNogMap ? 2 : 1;
+				mat->textureAtlasRowCount = 1;
+				mat->textureAtlasColumnCount = 1;
+				mat->techniqueSet = techset;
+				mat->textureTable = textures;
+				material::dump(mat);
+
+				float surf_zmin = FLT_MAX;
+				float surf_zmax = -FLT_MAX;
+				float node_zmin = FLT_MAX;
+				float node_zmax = -FLT_MAX;
+				float max_z_err = 0.0f;
+				auto baked_nodes = 0u;
+
+				const auto& lvl0 = surf.grid.levels[0];
+				const auto node_count = lvl0.width * lvl0.height;
+				for (auto n = 0u; n < node_count; n++)
+				{
+					const auto& node = lvl0.nodes[n];
+					const bool gpu_gen = (node.mesh.flags & ST_MESH_GPU_GENERATE) != 0;
+					const auto grid_n = surf.tileVertXCount ? surf.tileVertXCount : 33u;
+					const auto vert_count = gpu_gen
+						? (node.mesh.vertexCount ? static_cast<unsigned int>(node.mesh.vertexCount) : (grid_n * grid_n))
+						: static_cast<unsigned int>(node.mesh.vertexCount);
+					if (!vert_count || node.mesh.triCount <= node.mesh.cutoutTriCount || (!gpu_gen && !node.mesh.vd0.data))
+					{
+						continue;
+					}
+
+					const auto* node_indices = gpu_gen ? surf.highLODIndices : node.mesh.indices;
+					const auto tri_count = static_cast<unsigned int>(node.mesh.triCount - node.mesh.cutoutTriCount);
+					if (!node_indices || !tri_count)
+					{
+						continue;
+					}
+
+					const auto stride = gpu_gen ? 4u : 8u;
+					const auto xyz_off = static_cast<unsigned int>(pos_data.size());
+					const auto tf_off = static_cast<unsigned int>(aux_data.size());
+					const auto col_off = tf_off + 4u * vert_count;
+					const auto uv_off = col_off + 4u * vert_count;
+					const auto base_idx = static_cast<unsigned int>(indices.size());
+
+					pos_data.resize(xyz_off + 12u * vert_count);
+					aux_data.resize(uv_off + 8u * vert_count);
+
+					vec3_t bmin{FLT_MAX, FLT_MAX, FLT_MAX};
+					vec3_t bmax{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+					for (auto v = 0u; v < vert_count; v++)
+					{
+						float wx = 0.0f;
+						float wy = 0.0f;
+						if (gpu_gen)
+						{
+							const auto col = v % grid_n;
+							const auto row = v / grid_n;
+							const float min_x = node.wldBounds.midPoint[0] - node.wldBounds.halfSize[0];
+							const float min_y = node.wldBounds.midPoint[1] - node.wldBounds.halfSize[1];
+							const float span_x = 2.0f * node.wldBounds.halfSize[0];
+							const float span_y = 2.0f * node.wldBounds.halfSize[1];
+							const float denom = static_cast<float>(std::max(1u, grid_n - 1u));
+							wx = min_x + (static_cast<float>(col) / denom) * span_x;
+							wy = min_y + (static_cast<float>(row) / denom) * span_y;
+						}
+						else
+						{
+							unsigned short vx = 0, vy = 0;
+							std::memcpy(&vx, node.mesh.vd0.data + v * stride, 2);
+							std::memcpy(&vy, node.mesh.vd0.data + v * stride + 2, 2);
+							wx = surf.objToWld.origin[0] + node.compressBase[0] + (static_cast<float>(vx) / 65535.0f) * node.compressScale[0];
+							wy = surf.objToWld.origin[1] + node.compressBase[1] + (static_cast<float>(vy) / 65535.0f) * node.compressScale[1];
+						}
+						const float wz = sample_hm(wx, wy);
+
+						const float pos[3] = {wx, wy, wz};
+						std::memcpy(pos_data.data() + xyz_off + 12u * v, pos, 12);
+						for (int a = 0; a < 3; a++)
+						{
+							bmin[a] = std::min(bmin[a], pos[a]);
+							bmax[a] = std::max(bmax[a], pos[a]);
+						}
+
+						const float eps = map_span / static_cast<float>(hm_w - 4);
+						const float dzdx = (sample_hm(wx + eps, wy) - sample_hm(wx - eps, wy)) / (2.0f * eps);
+						const float dzdy = (sample_hm(wx, wy + eps) - sample_hm(wx, wy - eps)) / (2.0f * eps);
+						const auto tf = pack_tangent_frame({-dzdx, -dzdy, 1.0f});
+						std::memcpy(aux_data.data() + tf_off + 4u * v, &tf, 4);
+
+						const std::uint32_t white = 0xFFFFFFFFu;
+						std::memcpy(aux_data.data() + col_off + 4u * v, &white, 4);
+
+						const float uv[2] = {
+							(wx - surf.surfaceMapOrigin[0]) / map_span,
+							(wy - surf.surfaceMapOrigin[1]) / map_span,
+						};
+						std::memcpy(aux_data.data() + uv_off + 8u * v, uv, 8);
+					}
+
+					const float nz_min = node.wldBounds.midPoint[2] - node.wldBounds.halfSize[2];
+					const float nz_max = node.wldBounds.midPoint[2] + node.wldBounds.halfSize[2];
+					surf_zmin = std::min(surf_zmin, bmin[2]);
+					surf_zmax = std::max(surf_zmax, bmax[2]);
+					node_zmin = std::min(node_zmin, nz_min);
+					node_zmax = std::max(node_zmax, nz_max);
+					max_z_err = std::max(max_z_err, std::max(std::abs(bmin[2] - nz_min), std::abs(bmax[2] - nz_max)));
+					baked_nodes++;
+
+					indices.insert(indices.end(), node_indices, node_indices + 3u * tri_count);
+
+					GfxWorldSurfData sd{};
+					sd.transientZone = 0;
+					sd.layerCount = 1;
+					sd.xyzOffset = xyz_off;
+					sd.tangentFrameOffset = tf_off;
+					sd.colorOffset = col_off;
+					sd.texCoordOffset = uv_off;
+					new_surf_data.push_back(sd);
+
+					GfxSurface gs{};
+					gs.tris.vertexCount = static_cast<unsigned short>(vert_count);
+					gs.tris.triCount = static_cast<unsigned short>(tri_count);
+					gs.tris.baseIndex = base_idx;
+					gs.surfDataIndex = next_surf_data_idx++;
+					gs.material = mat;
+					gs.lightmapIndex = 0x1FE;
+					gs.transientZone = 0;
+					gs.flags = GFX_SURFACE_CASTS_SUN_SHADOW;
+					new_surfaces.push_back(gs);
+
+					GfxSurfaceBounds gb{};
+					for (int a = 0; a < 3; a++)
+					{
+						gb.bounds.midPoint[a] = (bmin[a] + bmax[a]) * 0.5f;
+						gb.bounds.halfSize[a] = (bmax[a] - bmin[a]) * 0.5f;
+					}
+					new_bounds.push_back(gb);
+				}
+
+				ZONETOOL_INFO("surf[%u]: origin=(%.1f,%.1f) mapSize=%.1f halfWld=%.1f hOff=%.1f hScale=%.1f nodes=%u baked_z=[%.1f,%.1f] node_bounds_z=[%.1f,%.1f] max_z_err=%.1f",
+					s, surf.surfaceMapOrigin[0], surf.surfaceMapOrigin[1], surf.surfaceMapWorldSize, surf.halfWldSize,
+					surf.heightOffset, surf.heightScale, baked_nodes, surf_zmin, surf_zmax, node_zmin, node_zmax, max_z_err);
+			}
+
+			if (new_surfaces.empty())
+			{
+				return;
+			}
+
+			dv.posDataSize = static_cast<unsigned int>(pos_data.size());
+			dv.posData = terrain_alloc.allocate_array<char>(dv.posDataSize);
+			std::memcpy(dv.posData, pos_data.data(), dv.posDataSize);
+			dv.auxDataSize = static_cast<unsigned int>(aux_data.size());
+			dv.auxData = terrain_alloc.allocate_array<char>(dv.auxDataSize);
+			std::memcpy(dv.auxData, aux_data.data(), dv.auxDataSize);
+			dv.indexCount = static_cast<unsigned int>(indices.size());
+			dv.indices = terrain_alloc.allocate_array<unsigned short>(dv.indexCount);
+			std::memcpy(dv.indices, indices.data(), sizeof(unsigned short) * dv.indexCount);
+
+			const auto added = static_cast<unsigned int>(new_surfaces.size());
+			const auto old_count = asset->surfaces.count;
+			const auto insert_at = asset->modelCount ? asset->models[0].startSurfIndex + asset->models[0].surfaceCount : old_count;
+
+			auto* merged_surfaces = terrain_alloc.allocate_array<GfxSurface>(old_count + added);
+			auto* merged_bounds = terrain_alloc.allocate_array<GfxSurfaceBounds>(old_count + added);
+			std::memcpy(merged_surfaces, asset->surfaces.surfaces, sizeof(GfxSurface) * insert_at);
+			std::memcpy(merged_surfaces + insert_at, new_surfaces.data(), sizeof(GfxSurface) * added);
+			std::memcpy(merged_surfaces + insert_at + added, asset->surfaces.surfaces + insert_at, sizeof(GfxSurface) * (old_count - insert_at));
+			std::memcpy(merged_bounds, asset->surfaces.surfaceBounds, sizeof(GfxSurfaceBounds) * insert_at);
+			std::memcpy(merged_bounds + insert_at, new_bounds.data(), sizeof(GfxSurfaceBounds) * added);
+			std::memcpy(merged_bounds + insert_at + added, asset->surfaces.surfaceBounds + insert_at, sizeof(GfxSurfaceBounds) * (old_count - insert_at));
+
+			asset->surfaces.count = old_count + added;
+			asset->surfaces.surfaces = merged_surfaces;
+			asset->surfaces.surfaceBounds = merged_bounds;
+
+			const auto old_sd_count = asset->surfaces.surfDataCount;
+			auto* merged_sd = terrain_alloc.allocate_array<GfxWorldSurfData>(old_sd_count + added);
+			std::memcpy(merged_sd, asset->surfaces.surfData, sizeof(GfxWorldSurfData) * old_sd_count);
+			std::memcpy(merged_sd + old_sd_count, new_surf_data.data(), sizeof(GfxWorldSurfData) * added);
+			asset->surfaces.surfDataCount = old_sd_count + added;
+			asset->surfaces.surfData = merged_sd;
+
+			if (asset->modelCount)
+			{
+				asset->models[0].surfaceCount += added;
+				for (int m = 1; m < asset->modelCount; m++)
+				{
+					if (asset->models[m].startSurfIndex >= insert_at)
+					{
+						asset->models[m].startSurfIndex += added;
+					}
+				}
+			}
+
+			for (auto l = 0u; asset->shadowGeomOptimized && l < asset->primaryLightCount; l++)
+			{
+				auto& geom = asset->shadowGeomOptimized[l];
+				for (auto j = 0u; geom.sortedSurfIndex && j < geom.surfaceCount; j++)
+				{
+					if (geom.sortedSurfIndex[j] >= insert_at)
+					{
+						geom.sortedSurfIndex[j] += added;
+					}
+				}
+			}
+
+			ZONETOOL_INFO("gfxworld \"%s\": baked %u StTerrain level-0 surface(s) into zone 0", asset->name, added);
+		}
+
 		void warn_dropped_data(const GfxWorld* asset)
 		{
 			ZONETOOL_WARNING("gfxworld \"%s\": cells, brush models, decal volumes and volumetrics are not converted", asset->name);
@@ -1314,6 +1847,7 @@ namespace zonetool::iw8::converter::iw9
 
 		void dump(GfxWorld* asset)
 		{
+			ensure_stterrain_baked(asset);
 			utils::memory::allocator allocator;
 			const auto converted = convert(asset, allocator);
 			zonetool::iw9::gfx_world::dump(converted);
@@ -1351,27 +1885,36 @@ namespace zonetool::iw8::converter::iw9
 				return result;
 			}
 
-			void convert_draw_verts(const GfxWorldTransientZone* asset, target::GfxWorldTransientZone* result, utils::memory::allocator& allocator)
+			transient_zone_list merged_zones(const GfxWorldTransientZone* asset, const GfxWorld* world)
 			{
-				const auto& source = asset->drawVerts;
-				auto& verts = result->drawVerts;
+				transient_zone_list zones{};
+				if (world && !asset->transientZoneIndex)
+				{
+					zones = resolve_transient_zones(world);
+				}
 
-				verts.indexCount = source.indexCount;
-				verts.indices = allocator.allocate_array<unsigned short>((source.indexCount + 1) & ~1u);
-				std::memcpy(verts.indices, source.indices, sizeof(unsigned short) * source.indexCount);
+				if (asset->transientZoneIndex < zones.size())
+				{
+					zones[asset->transientZoneIndex] = asset;
+				}
 
-				const auto world = find_world(asset);
+				return zones;
+			}
+
+			void convert_draw_verts(const GfxWorldTransientZone* asset, const GfxWorld* world, const transient_zone_list& zones,
+				target::GfxWorldTransientZone* result, utils::memory::allocator& allocator)
+			{
 				if (!world)
 				{
 					ZONETOOL_WARNING("transient zone \"%s\": no gfxworld is loaded, the vertex data and the tri clusters are not written", asset->name);
 					return;
 				}
 
-				const auto geometry = build_zone_geometry(world, asset->transientZoneIndex, source);
-				if (!geometry.indices.empty())
-				{
-					std::memcpy(verts.indices, geometry.indices.data(), sizeof(unsigned short) * geometry.indices.size());
-				}
+				const auto geometry = build_world_geometry(world, zones);
+				auto& verts = result->drawVerts;
+				verts.indexCount = static_cast<unsigned int>(geometry.indices.size());
+				verts.indices = allocator.allocate_array<unsigned short>((geometry.indices.size() + 1) & ~1ull);
+				std::memcpy(verts.indices, geometry.indices.data(), sizeof(unsigned short) * geometry.indices.size());
 
 				verts.posDataSize = static_cast<unsigned int>(geometry.data.size());
 				verts.posData = allocator.allocate_array<char>((geometry.data.size() + 3) & ~3ull);
@@ -1431,37 +1974,67 @@ namespace zonetool::iw8::converter::iw9
 				return true;
 			}
 
-			target::GfxLightmapAtlasDataTemp* convert_lightmaps(const GfxLightmapAtlasDataTemp* source, utils::memory::allocator& allocator)
+			void convert_lightmap(const GfxLightmapRaw& source, const GfxLightmapType type, const unsigned int index, target::GfxLightmapRaw& result,
+				utils::memory::allocator& allocator)
 			{
-				if (!source)
+				for (auto t = 0u; t < std::size(source.textures); t++)
+				{
+					convert_raw_image(source.textures[t], result.textures[t]);
+				}
+
+				if (type == GFX_LIGHTMAP_TYPE_AB_LIGHTING && !compress_lightmap_direction(source.textures[2], result.textures[2], allocator))
+				{
+					ZONETOOL_WARNING("lightmap %u: AB_LIGHTING direction texture not converted to BC5", index);
+				}
+			}
+
+			target::GfxLightmapAtlasDataTemp* convert_lightmaps(const transient_zone_list& zones, utils::memory::allocator& allocator)
+			{
+				const auto first = std::ranges::find_if(zones, [](const auto* zone) { return zone && zone->tempLightmapData; });
+				if (first == zones.end())
 				{
 					return nullptr;
 				}
 
+				const auto type = (*first)->tempLightmapData->lightmapType;
 				const auto result = allocator.allocate<target::GfxLightmapAtlasDataTemp>();
-				result->transientZone = source->transientZone;
-				result->numLightmaps = source->numLightmaps;
-				result->firstLightmapIndex = source->firstLightmapIndex;
-				result->lightmapType = convert_lightmap_type(source->lightmapType);
+				result->lightmapType = convert_lightmap_type(type);
 
-				for (auto i = 0u; i < std::size(source->lightmaps); i++)
+				auto dropped = 0u;
+				for (const auto* zone : zones)
 				{
-					for (auto t = 0u; t < std::size(source->lightmaps[i].textures); t++)
+					const auto* source = zone ? zone->tempLightmapData : nullptr;
+					if (!source)
 					{
-						convert_raw_image(source->lightmaps[i].textures[t], result->lightmaps[i].textures[t]);
+						continue;
+					}
+
+					if (source->lightmapType != type)
+					{
+						ZONETOOL_WARNING("transient zone \"%s\": lightmap type %d is not the type %d of zone 0", zone->name, source->lightmapType, type);
+					}
+
+					for (auto i = 0u; i < source->numLightmaps && i < std::size(source->lightmaps); i++)
+					{
+						const auto index = source->firstLightmapIndex + i;
+						if (index >= std::size(result->lightmaps))
+						{
+							dropped++;
+							continue;
+						}
+
+						convert_lightmap(source->lightmaps[i], type, index, result->lightmaps[index], allocator);
+						result->numLightmaps = std::max(result->numLightmaps, index + 1);
 					}
 				}
 
-				if (source->lightmapType == GFX_LIGHTMAP_TYPE_AB_LIGHTING)
+				if (dropped)
 				{
-					for (auto i = 0u; i < source->numLightmaps && i < std::size(source->lightmaps); i++)
-					{
-						if (!compress_lightmap_direction(source->lightmaps[i].textures[2], result->lightmaps[i].textures[2], allocator))
-						{
-							ZONETOOL_WARNING("lightmap %u: AB_LIGHTING direction texture not converted to BC5", i);
-						}
-					}
+					ZONETOOL_WARNING("%u lightmaps are dropped, one transient zone holds %zu lightmaps", dropped, std::size(result->lightmaps));
+				}
 
+				if (type == GFX_LIGHTMAP_TYPE_AB_LIGHTING)
+				{
 					ZONETOOL_WARNING("AB_LIGHTING lightmaps converted to type 1, baked sun visibility dropped");
 				}
 
@@ -1535,90 +2108,279 @@ namespace zonetool::iw8::converter::iw9
 				return volume;
 			}
 
-			target::GfxLightGridAtlas* convert_light_grid_atlas(const GfxLightGridVolumeAtlasDataTemp* source, utils::memory::allocator& allocator)
+			bool copy_atlas_texture(const GfxImageRaw& source, const unsigned int tiles_x, const unsigned int tiles_y, const unsigned int size,
+				const unsigned int depth, const unsigned int width, const unsigned int first_slice, char* pixels)
 			{
-				if (!source)
+				const auto source_width = tiles_x * size;
+				const auto source_height = tiles_y * size;
+				if (!source.pixels || source.desc.width != source_width || source.desc.height != source_height || source.desc.depth != depth
+					|| source.desc.levelCount != 1 || source.desc.totalSize != 4ull * source_width * source_height * depth)
+				{
+					return false;
+				}
+
+				for (auto z = 0u; z < depth; z++)
+				{
+					for (auto y = 0u; y < source_height; y++)
+					{
+						const auto target_y = (y / size) * width + y % size;
+						for (auto tile = 0u; tile < tiles_x; tile++)
+						{
+							const auto* src = source.pixels + 4ull * ((z * source_height + y) * source_width + tile * size);
+							auto* dst = pixels + 4ull * (((first_slice + z) * tiles_y * width + target_y) * tiles_x * width + tile * width);
+							std::memcpy(dst, src, 4ull * size);
+						}
+					}
+				}
+
+				return true;
+			}
+
+			void make_atlas_texture(const GfxImageRaw& source, const unsigned int tiles_x, const unsigned int tiles_y, const unsigned int width,
+				const unsigned int depth, target::GfxImageRaw& result, utils::memory::allocator& allocator)
+			{
+				convert_raw_image(source, result);
+				result.desc.width = static_cast<unsigned short>(tiles_x * width);
+				result.desc.height = static_cast<unsigned short>(tiles_y * width);
+				result.desc.depth = static_cast<unsigned short>(depth);
+				result.desc.totalSize = 4 * tiles_x * width * tiles_y * width * depth;
+				result.pixels = allocator.allocate_array<char>(result.desc.totalSize);
+			}
+
+			void rescale_packing(LightGridVolumePackingParams& params, const GfxLightGridVolumeAtlasDataTemp& atlas, const unsigned int width,
+				const unsigned int depth, const unsigned int first_slice)
+			{
+				const auto xy = static_cast<float>(atlas.m_widthAndHeight) / static_cast<float>(width);
+				const auto z = static_cast<float>(atlas.m_depth) / static_cast<float>(depth);
+				params.m_uvScale[0] *= xy;
+				params.m_uvScale[1] *= xy;
+				params.m_uvScale[2] *= z;
+				params.m_uvBias[0] *= xy;
+				params.m_uvBias[1] *= xy;
+				params.m_uvBias[2] = (params.m_uvBias[2] * static_cast<float>(atlas.m_depth) + static_cast<float>(first_slice)) / static_cast<float>(depth);
+			}
+
+			target::GfxLightGridAtlas* merge_light_grid_atlases(const transient_zone_list& zones, const unsigned int volume_count, utils::memory::allocator& allocator)
+			{
+				static_assert(sizeof(LightGridVolumePackingParams) == 0x20);
+				static_assert(sizeof(LightGridVolumeTransformParams) == 0x40);
+
+				const GfxLightGridVolumeAtlasDataTemp* first = nullptr;
+				auto width = 0u;
+				auto depth = 0u;
+				for (const auto* zone : zones)
+				{
+					if (const auto* atlas = zone ? zone->gpuLightGrid.tempLightGridVolumeData : nullptr)
+					{
+						first = first ? first : atlas;
+						width = std::max(width, atlas->m_widthAndHeight);
+						depth += atlas->m_depth;
+					}
+				}
+
+				if (!first || !width || !depth)
 				{
 					return nullptr;
 				}
 
-				static_assert(sizeof(LightGridVolumePackingParams) == 0x20);
-				static_assert(sizeof(LightGridVolumeTransformParams) == 0x40);
+				const auto result = allocator.allocate<target::GfxLightGridAtlas>();
+				result->widthAndHeight = width;
+				result->depth = depth;
+				result->entryCount = volume_count;
+				make_atlas_texture(first->m_textures[0], 1, 1, width, depth, result->images[0], allocator);
+				make_atlas_texture(first->m_textures[1], 2, 3, width, depth, result->images[1], allocator);
 
-				const auto atlas = allocator.allocate<target::GfxLightGridAtlas>();
-				atlas->widthAndHeight = source->m_widthAndHeight;
-				atlas->depth = source->m_depth;
-				atlas->entryCount = source->m_numVolumes;
-				atlas->worldTransient = source->m_worldTransient;
-				for (auto i = 0u; i < std::size(source->m_textures); i++)
+				const auto packing = allocator.allocate_array<LightGridVolumePackingParams>(volume_count);
+				const auto transforms = allocator.allocate_array<LightGridVolumeTransformParams>(volume_count);
+				auto first_volume = 0u;
+				auto first_slice = 0u;
+				for (const auto* zone : zones)
 				{
-					convert_raw_image(source->m_textures[i], atlas->images[i]);
+					if (!zone)
+					{
+						continue;
+					}
+
+					const auto count = zone->gpuLightGrid.staticModelVolumeCount;
+					const auto* atlas = zone->gpuLightGrid.tempLightGridVolumeData;
+					if (!atlas)
+					{
+						if (count)
+						{
+							ZONETOOL_WARNING("transient zone \"%s\": %u static model light grid volumes have no atlas", zone->name, count);
+						}
+
+						first_volume += count;
+						continue;
+					}
+
+					const auto size = atlas->m_widthAndHeight;
+					if (!copy_atlas_texture(atlas->m_textures[0], 1, 1, size, atlas->m_depth, width, first_slice, result->images[0].pixels)
+						|| !copy_atlas_texture(atlas->m_textures[1], 2, 3, size, atlas->m_depth, width, first_slice, result->images[1].pixels))
+					{
+						ZONETOOL_WARNING("transient zone \"%s\": the light grid atlas textures have an unknown layout and are not merged", zone->name);
+					}
+
+					if (atlas->m_numVolumes == count && atlas->m_packingParams && atlas->m_transformParams)
+					{
+						for (auto i = 0u; i < count; i++)
+						{
+							packing[first_volume + i] = atlas->m_packingParams[i];
+							rescale_packing(packing[first_volume + i], *atlas, width, depth, first_slice);
+							transforms[first_volume + i] = atlas->m_transformParams[i];
+						}
+					}
+					else
+					{
+						ZONETOOL_WARNING("transient zone \"%s\": %u light grid atlas entries for %u static model volumes", zone->name, atlas->m_numVolumes, count);
+					}
+
+					first_volume += count;
+					first_slice += atlas->m_depth;
 				}
 
-				atlas->unknown60 = reinterpret_cast<char*>(source->m_packingParams);
-				atlas->unknown70 = reinterpret_cast<char*>(source->m_transformParams);
-				return atlas;
+				result->unknown60 = reinterpret_cast<char*>(packing);
+				result->unknown70 = reinterpret_cast<char*>(transforms);
+				return result;
 			}
 
-			void convert_light_grid(const GfxGpuLightGridTransientData& source, target::GfxTransientLightGrid& result, utils::memory::allocator& allocator)
+			void convert_light_grid(const transient_zone_list& zones, target::GfxTransientLightGrid& result, utils::memory::allocator& allocator)
 			{
 				static_assert(sizeof(GfxStaticModelLightGridVolume) == 0x40);
 
-				result.volume = convert_light_grid_volume(source.gpuLightGrid, allocator);
-				result.unknown18Count = source.staticModelVolumeCount;
-				result.unknown18 = source.staticModelVolumes && source.staticModelVolumeCount
-					? reinterpret_cast<char*>(source.staticModelVolumes)
-					: nullptr;
-				result.atlas = convert_light_grid_atlas(source.tempLightGridVolumeData, allocator);
+				result.volume = zones[0] ? convert_light_grid_volume(zones[0]->gpuLightGrid.gpuLightGrid, allocator) : nullptr;
+
+				auto volume_count = 0u;
+				for (auto i = 0u; i < zones.size(); i++)
+				{
+					if (!zones[i])
+					{
+						continue;
+					}
+
+					volume_count += zones[i]->gpuLightGrid.staticModelVolumeCount;
+					if (const auto* grid = zones[i]->gpuLightGrid.gpuLightGrid; i && grid && grid->probeCount)
+					{
+						ZONETOOL_WARNING("transient zone \"%s\": the light grid volume is dropped, only zone 0 keeps one", zones[i]->name);
+					}
+				}
+
+				if (!volume_count)
+				{
+					return;
+				}
+
+				const auto volumes = allocator.allocate_array<GfxStaticModelLightGridVolume>(volume_count);
+				auto next = 0u;
+				for (const auto* zone : zones)
+				{
+					if (!zone)
+					{
+						continue;
+					}
+
+					const auto& grid = zone->gpuLightGrid;
+					if (grid.staticModelVolumes)
+					{
+						std::memcpy(volumes + next, grid.staticModelVolumes, sizeof(GfxStaticModelLightGridVolume) * grid.staticModelVolumeCount);
+					}
+
+					next += grid.staticModelVolumeCount;
+				}
+
+				result.unknown18Count = volume_count;
+				result.unknown18 = reinterpret_cast<char*>(volumes);
+				result.atlas = merge_light_grid_atlases(zones, volume_count, allocator);
 			}
 
-			target::GfxTransientReflectionProbes* convert_reflection_probes(const GfxReflectionProbeTransientData* source, utils::memory::allocator& allocator)
+			target::GfxTransientReflectionProbes* convert_reflection_probes(const transient_zone_list& zones, utils::memory::allocator& allocator)
 			{
-				if (!source)
+				std::vector<unsigned short> instances;
+				std::vector<const GfxImageReflectionProbe*> buckets;
+				auto found = false;
+				for (const auto* zone : zones)
+				{
+					const auto* source = zone ? zone->reflectionProbes : nullptr;
+					if (!source)
+					{
+						continue;
+					}
+
+					found = true;
+					if (source->reflectionProbeInstances)
+					{
+						instances.insert(instances.end(), source->reflectionProbeInstances, source->reflectionProbeInstances + source->reflectionProbeInstanceCount);
+					}
+
+					for (auto i = 0u; source->exclusiveProbeBuckets && i < source->exclusiveProbeBucketCount; i++)
+					{
+						buckets.emplace_back(&source->exclusiveProbeBuckets[i]);
+					}
+				}
+
+				if (!found)
 				{
 					return nullptr;
 				}
 
 				const auto result = allocator.allocate<target::GfxTransientReflectionProbes>();
-				result->probeCount = source->reflectionProbeInstanceCount;
-				result->bucketCount = source->exclusiveProbeBucketCount;
-				result->instances = allocator.allocate_array<unsigned short>(result->probeCount);
-				std::memcpy(result->instances, source->reflectionProbeInstances, sizeof(unsigned short) * result->probeCount);
-				result->probes = allocator.allocate_array<char>(0x9C * result->probeCount);
+				result->probeCount = static_cast<unsigned short>(instances.size());
+				result->bucketCount = static_cast<unsigned short>(buckets.size());
+				result->instances = allocator.allocate_array<unsigned short>(instances.size());
+				std::memcpy(result->instances, instances.data(), sizeof(unsigned short) * instances.size());
+				result->probes = allocator.allocate_array<char>(0x9C * instances.size());
 
-				result->buckets = allocator.allocate_array<target::GfxImageReflectionProbe>(result->bucketCount);
-				for (auto i = 0u; i < result->bucketCount; i++)
+				result->buckets = allocator.allocate_array<target::GfxImageReflectionProbe>(buckets.size());
+				for (auto i = 0u; i < buckets.size(); i++)
 				{
-					result->buckets[i].totalSize = source->exclusiveProbeBuckets[i].totalSize;
-					result->buckets[i].elementCount = source->exclusiveProbeBuckets[i].elementCount;
-					result->buckets[i].pixels = source->exclusiveProbeBuckets[i].pixels;
+					result->buckets[i].totalSize = buckets[i]->totalSize;
+					result->buckets[i].elementCount = buckets[i]->elementCount;
+					result->buckets[i].pixels = buckets[i]->pixels;
 				}
 
+				return result;
+			}
+
+			target::GfxTransientCollections* convert_collections(const transient_zone_list& zones, utils::memory::allocator& allocator)
+			{
+				std::vector<unsigned short> collections;
+				for (const auto* zone : zones)
+				{
+					if (zone && zone->collections)
+					{
+						collections.insert(collections.end(), zone->collections, zone->collections + zone->collectionCount);
+					}
+				}
+
+				if (collections.empty())
+				{
+					return nullptr;
+				}
+
+				const auto result = allocator.allocate<target::GfxTransientCollections>();
+				result->collectionCount = static_cast<unsigned int>(collections.size());
+				result->collections = allocator.allocate_array<unsigned short>(collections.size());
+				std::memcpy(result->collections, collections.data(), sizeof(unsigned short) * collections.size());
 				return result;
 			}
 		}
 
 		target::GfxWorldTransientZone* convert(const GfxWorldTransientZone* asset, utils::memory::allocator& allocator)
 		{
+			const auto world = find_world(asset);
+			const auto zones = merged_zones(asset, world);
+
 			const auto result = allocator.allocate<target::GfxWorldTransientZone>();
 			result->name = target::xhash_named(asset->name);
 			result->unknown8 = allocator.allocate_array<char>(0x10);
 			result->unknown10 = 0x9072F15F;
 			result->transientZoneIndex = asset->transientZoneIndex;
 
-			convert_draw_verts(asset, result, allocator);
-
-			if (asset->collectionCount)
-			{
-				result->collections = allocator.allocate<target::GfxTransientCollections>();
-				result->collections->collectionCount = asset->collectionCount;
-				result->collections->collections = allocator.allocate_array<unsigned short>(asset->collectionCount);
-				std::memcpy(result->collections->collections, asset->collections, sizeof(unsigned short) * asset->collectionCount);
-			}
-
-			result->tempLightmapData = convert_lightmaps(asset->tempLightmapData, allocator);
-			convert_light_grid(asset->gpuLightGrid, result->lightGrid, allocator);
-			result->reflectionProbes = convert_reflection_probes(asset->reflectionProbes, allocator);
+			convert_draw_verts(asset, world, zones, result, allocator);
+			result->collections = convert_collections(zones, allocator);
+			result->tempLightmapData = convert_lightmaps(zones, allocator);
+			convert_light_grid(zones, result->lightGrid, allocator);
+			result->reflectionProbes = convert_reflection_probes(zones, allocator);
 
 			ZONETOOL_WARNING("transient zone \"%s\": decal volumes and the sun shadow are not converted", asset->name);
 			return result;
@@ -1626,6 +2388,17 @@ namespace zonetool::iw8::converter::iw9
 
 		void dump(GfxWorldTransientZone* asset)
 		{
+			if (asset->transientZoneIndex)
+			{
+				ZONETOOL_INFO("transient zone \"%s\" is merged into zone 0", asset->name);
+				return;
+			}
+
+			if (const auto* world = find_world(asset))
+			{
+				ensure_stterrain_baked(const_cast<GfxWorld*>(world));
+			}
+
 			utils::memory::allocator allocator;
 			const auto converted = convert(asset, allocator);
 			zonetool::iw9::gfx_world_transient_zone::dump(converted);

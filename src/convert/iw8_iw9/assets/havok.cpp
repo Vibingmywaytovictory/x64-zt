@@ -273,12 +273,69 @@ namespace zonetool::iw8::converter::iw9::havok
 			return {target.offset, static_cast<std::uint16_t>(target.count)};
 		}
 
+		bool add_box_instance(const tag::file& source, const tag_value& instance, const tag_value& shape,
+			std::vector<mesh_primitive>& result)
+		{
+			const auto transform = read_raw<std::array<float, 16>>(source, instance["transform"].offset());
+			const auto scale = read_raw<std::array<float, 4>>(source, instance["scale"].offset());
+			const auto shape_tag = static_cast<unsigned short>(instance["shapeTag"].as_int());
+			const auto vertices = read_relative_array(source, shape["vertices"]);
+			if (vertices.size < 8)
+			{
+				return false;
+			}
+
+			const auto get_point = [&](const std::size_t index)
+			{
+				const auto local = read_raw<std::array<float, 4>>(source, vertices.offset + index * 16);
+				vec3 point{};
+				for (auto axis = 0; axis < 3; axis++)
+				{
+					point[axis] = transform[12 + axis];
+					for (auto column = 0; column < 3; column++)
+					{
+						point[axis] += transform[column * 4 + axis] * local[column] * scale[column];
+					}
+				}
+
+				return point;
+			};
+
+			static constexpr unsigned char box_faces[6][4] =
+			{
+				{2, 6, 4, 0},
+				{1, 5, 7, 3},
+				{1, 0, 4, 5},
+				{7, 6, 2, 3},
+				{3, 2, 0, 1},
+				{7, 5, 4, 6},
+			};
+
+			for (const auto& face : box_faces)
+			{
+				auto& primitive = result.emplace_back();
+				primitive.is_quad = true;
+				primitive.shape_tag = shape_tag;
+				for (auto corner = 0u; corner < 4; corner++)
+				{
+					primitive.points[corner] = get_point(face[corner]);
+				}
+			}
+
+			return true;
+		}
+
 		bool add_convex_instance(const tag::file& source, const tag_value& instance, std::vector<mesh_primitive>& result)
 		{
 			const auto shape = instance["shape"].deref();
 			if (shape.is_null())
 			{
 				return false;
+			}
+
+			if (shape.type_name() == "hknpBoxShape")
+			{
+				return add_box_instance(source, instance, shape, result);
 			}
 
 			const auto transform = read_raw<std::array<float, 16>>(source, instance["transform"].offset());
@@ -1024,7 +1081,81 @@ namespace zonetool::iw8::converter::iw9::havok
 			return lod_object.item;
 		}
 
-		std::uint32_t convert_shape_list(const tag::file& source, tag::writer& writer, const type_names& types, const std::string_view asset_name)
+		void transform_primitives(const tag::file& source, const tag_value& instance, std::vector<mesh_primitive>& primitives)
+		{
+			const auto transform = read_raw<std::array<float, 16>>(source, instance["transform"].offset());
+			const auto scale = read_raw<std::array<float, 4>>(source, instance["scale"].offset());
+			const auto instance_tag = static_cast<unsigned short>(instance["shapeTag"].as_int());
+
+			for (auto& primitive : primitives)
+			{
+				if (!primitive.shape_tag)
+				{
+					primitive.shape_tag = instance_tag;
+				}
+
+				const auto vert_count = primitive.is_quad ? 4u : 3u;
+				for (auto k = 0u; k < 4; k++)
+				{
+					const auto& src = primitive.points[k < vert_count ? k : 2];
+					vec3 dst{};
+					for (auto axis = 0; axis < 3; axis++)
+					{
+						dst[axis] = transform[12 + axis];
+						for (auto col = 0; col < 3; col++)
+						{
+							dst[axis] += transform[col * 4 + axis] * src[col] * scale[col];
+						}
+					}
+					primitive.points[k] = dst;
+				}
+			}
+		}
+
+		void read_tile_shape_data(const std::string_view data, const std::string_view asset_name, std::vector<mesh_primitive>& out)
+		{
+			const tag::file source(data, &source_compendium());
+			const auto root = source.root();
+			const auto root_name = root.type_name();
+			if (root_name == "hknpCompressedMeshShape")
+			{
+				auto mesh = read_compressed_mesh(source, root, asset_name);
+				out.insert(out.end(), mesh.begin(), mesh.end());
+				return;
+			}
+
+			if (root_name != "hknpCompoundShape" && root_name != "hknpStaticCompoundShape")
+			{
+				ZONETOOL_WARNING("havok tile \"%s\": unsupported root type %s", asset_name.data(), std::string(root_name).data());
+				return;
+			}
+
+			const auto instances = root["instances"];
+			for (auto i = 0u; i < instances.size(); i++)
+			{
+				const auto instance = instances[i];
+				const auto child = instance["shape"].deref();
+				if (child.is_null())
+				{
+					continue;
+				}
+
+				const auto child_name = child.type_name();
+				if (child_name == "hknpCompressedMeshShape")
+				{
+					auto mesh = read_compressed_mesh(source, child, asset_name);
+					transform_primitives(source, instance, mesh);
+					out.insert(out.end(), mesh.begin(), mesh.end());
+				}
+				else
+				{
+					add_convex_instance(source, instance, out);
+				}
+			}
+		}
+
+		std::uint32_t convert_shape_list(const tag::file& source, tag::writer& writer, const type_names& types,
+			const std::string_view asset_name, const std::vector<mesh_primitive>* extra_primitives = nullptr)
 		{
 			const auto root = source.root();
 			const auto shapes = root["shapes"];
@@ -1041,39 +1172,63 @@ namespace zonetool::iw8::converter::iw9::havok
 				meshes.emplace_back(read_compressed_mesh(source, shape, asset_name));
 			}
 
+			std::vector<std::vector<mesh_primitive>> extra_batches;
+			if (extra_primitives && !extra_primitives->empty())
+			{
+				if (meshes.empty())
+				{
+					meshes.emplace_back();
+				}
+
+				constexpr std::size_t max_primitives_per_shape = 500000;
+				const auto head_space = meshes[0].size() < max_primitives_per_shape ? max_primitives_per_shape - meshes[0].size() : 0;
+				const auto first_copy = std::min(extra_primitives->size(), head_space);
+				meshes[0].insert(meshes[0].end(), extra_primitives->begin(), extra_primitives->begin() + first_copy);
+
+				for (std::size_t pos = first_copy; pos < extra_primitives->size(); pos += max_primitives_per_shape)
+				{
+					const auto count = std::min(max_primitives_per_shape, extra_primitives->size() - pos);
+					extra_batches.emplace_back(extra_primitives->begin() + pos, extra_primitives->begin() + pos + count);
+				}
+			}
+
 			target::HavokPhysicsShapeList list{};
 			list.reserved = static_cast<int>(root["reserved"].as_int());
 			const auto list_object = writer.add_object(types("HavokPhysicsShapeList"), &list);
 
-			const std::vector<std::uint64_t> shape_pointers(shapes.size());
+			const auto total_shapes = meshes.size() + extra_batches.size();
+			const std::vector<std::uint64_t> shape_pointers(total_shapes);
 			const auto shape_array = writer.add_array(types("T*<hknpShape>"), shape_pointers.data(), shape_pointers.size());
 			writer.set_pointer(list_object.offset + offsetof(target::HavokPhysicsShapeList, shapes),
 				types("hkArray<T*<hknpShape>,hkBuiltinContainerAllocator<0,0>>"), shape_array.item);
 
-			const auto copy_integers = [&](const char* member, const std::size_t field_offset)
+			const auto write_int_array = [&](const char* member, const std::size_t field_offset, const int extra_val, const bool is_contents = false)
 			{
-				const auto values = read_integers<int>(root[member]);
+				auto values = read_integers<int>(root[member]);
+				if (is_contents)
+				{
+					for (auto& value : values)
+					{
+						value = static_cast<int>(convert_world_collision_filter(static_cast<std::uint32_t>(value)));
+					}
+				}
+				for (std::size_t i = 0; i < extra_batches.size(); i++)
+				{
+					values.push_back(extra_val);
+				}
 				const auto array = writer.add_array(types("int"), values.data(), values.size());
 				writer.set_pointer(list_object.offset + field_offset, types("hkArray<int,hkBuiltinContainerAllocator<0,0>>"), array.item);
 			};
 
-			copy_integers("shapeIndices", offsetof(target::HavokPhysicsShapeList, shapeIndices));
-			copy_integers("vertCounts", offsetof(target::HavokPhysicsShapeList, vertCounts));
-			copy_integers("triCounts", offsetof(target::HavokPhysicsShapeList, triCounts));
-			{
-				auto contents = read_integers<int>(root["shapeContents"]);
-				for (auto& value : contents)
-				{
-					value = static_cast<int>(convert_world_collision_filter(static_cast<std::uint32_t>(value)));
-				}
-				const auto array = writer.add_array(types("int"), contents.data(), contents.size());
-				writer.set_pointer(list_object.offset + offsetof(target::HavokPhysicsShapeList, shapeContents),
-					types("hkArray<int,hkBuiltinContainerAllocator<0,0>>"), array.item);
-			}
-			copy_integers("convexCounts", offsetof(target::HavokPhysicsShapeList, convexCounts));
+			write_int_array("shapeIndices", offsetof(target::HavokPhysicsShapeList, shapeIndices), -1);
+			write_int_array("vertCounts", offsetof(target::HavokPhysicsShapeList, vertCounts), 0);
+			write_int_array("triCounts", offsetof(target::HavokPhysicsShapeList, triCounts), 0);
+			write_int_array("shapeContents", offsetof(target::HavokPhysicsShapeList, shapeContents), 0x2C73B6C0, true);
+			write_int_array("convexCounts", offsetof(target::HavokPhysicsShapeList, convexCounts), 0);
 
 			const auto source_names = root["shapeNames"];
-			const std::vector<std::uint64_t> name_pointers(source_names.size());
+			const auto total_names = source_names.size() + extra_batches.size();
+			const std::vector<std::uint64_t> name_pointers(total_names);
 			const auto name_array = writer.add_array(types("hkStringPtr"), name_pointers.data(), name_pointers.size());
 			writer.set_pointer(list_object.offset + offsetof(target::HavokPhysicsShapeList, shapeNames),
 				types("hkArray<hkStringPtr,hkBuiltinContainerAllocator<0,0>>"), name_array.item);
@@ -1083,6 +1238,29 @@ namespace zonetool::iw8::converter::iw9::havok
 			for (auto i = 0u; i < min_maxes.size(); i++)
 			{
 				min_maxes[i] = read_raw<std::array<float, 4>>(source, source_bounds[i].offset());
+			}
+			const auto compute_bounds = [](const std::vector<mesh_primitive>& prims)
+			{
+				bounds b;
+				for (const auto& p : prims)
+				{
+					b.add(primitive_bounds(p));
+				}
+				return std::pair<std::array<float, 4>, std::array<float, 4>>{
+					{b.min[0], b.min[1], b.min[2], 0.0f},
+					{b.max[0], b.max[1], b.max[2], 0.0f}};
+			};
+			if (extra_primitives && !extra_primitives->empty() && min_maxes.size() >= 2 && !meshes[0].empty())
+			{
+				const auto [bmin, bmax] = compute_bounds(meshes[0]);
+				min_maxes[0] = bmin;
+				min_maxes[1] = bmax;
+			}
+			for (const auto& batch : extra_batches)
+			{
+				const auto [bmin, bmax] = compute_bounds(batch);
+				min_maxes.push_back(bmin);
+				min_maxes.push_back(bmax);
 			}
 			const auto bounds_array = writer.add_array(types("hkVector4"), min_maxes.data(), min_maxes.size());
 			writer.set_pointer(list_object.offset + offsetof(target::HavokPhysicsShapeList, minMaxes),
@@ -1101,11 +1279,43 @@ namespace zonetool::iw8::converter::iw9::havok
 			writer.set_pointer(list_object.offset + offsetof(target::HavokPhysicsShapeList, shapeTagData),
 				types("hkArray<HavokPhysicsShapeList::ShapeTagData,hkBuiltinContainerAllocator<0,0>>"), tag_array.item);
 
+			std::size_t clamped_tags = 0;
+			const auto clamp_tags = [&](std::vector<mesh_primitive>& prims)
+			{
+				for (auto& prim : prims)
+				{
+					if (!tags.empty() && prim.shape_tag >= tags.size())
+					{
+						prim.shape_tag = 0;
+						clamped_tags++;
+					}
+				}
+			};
+			for (auto& mesh_vec : meshes)
+			{
+				clamp_tags(mesh_vec);
+			}
+			for (auto& batch : extra_batches)
+			{
+				clamp_tags(batch);
+			}
+			if (clamped_tags)
+			{
+				ZONETOOL_WARNING("havok data \"%s\": clamped %zu out-of-range shapeTag(s) to 0 (tag count %zu)",
+					asset_name.data(), clamped_tags, tags.size());
+			}
+
 			for (auto i = 0u; i < source_names.size(); i++)
 			{
 				std::string name(source_names[i].string());
 				const auto string = writer.add_array(types("char"), name.data(), name.size() + 1);
 				writer.set_pointer(name_array.offset + i * sizeof(std::uint64_t), types("hkStringPtr"), string.item);
+			}
+			for (std::size_t i = 0; i < extra_batches.size(); i++)
+			{
+				const auto name = std::format("cg_tiles_{}", i);
+				const auto string = writer.add_array(types("char"), name.data(), name.size() + 1);
+				writer.set_pointer(name_array.offset + (source_names.size() + i) * sizeof(std::uint64_t), types("hkStringPtr"), string.item);
 			}
 
 			mesh_writer mesh(writer, types);
@@ -1113,6 +1323,11 @@ namespace zonetool::iw8::converter::iw9::havok
 			{
 				const auto shape_item = mesh.write(meshes[i]);
 				writer.set_pointer(shape_array.offset + i * sizeof(std::uint64_t), types("T*<hknpShape>"), shape_item);
+			}
+			for (std::size_t i = 0; i < extra_batches.size(); i++)
+			{
+				const auto shape_item = mesh.write(extra_batches[i]);
+				writer.set_pointer(shape_array.offset + (meshes.size() + i) * sizeof(std::uint64_t), types("T*<hknpShape>"), shape_item);
 			}
 
 			return list_object.item;
@@ -1890,6 +2105,38 @@ namespace zonetool::iw8::converter::iw9::havok
 	std::optional<std::string> convert_tagfile(const std::string_view data, const std::string_view asset_name, const type_storage storage)
 	{
 		return convert_tagfile_internal(data, asset_name, storage, false);
+	}
+
+	std::optional<std::string> convert_world_shape_list(const std::string_view base_data, const std::vector<std::string_view>& tile_datas,
+		const std::string_view asset_name, const type_storage storage)
+	{
+		if (tile_datas.empty())
+		{
+			return convert_tagfile(base_data, asset_name, storage);
+		}
+
+		try
+		{
+			std::vector<mesh_primitive> extra_primitives;
+			for (std::size_t i = 0; i < tile_datas.size(); i++)
+			{
+				read_tile_shape_data(tile_datas[i], asset_name, extra_primitives);
+			}
+
+			ZONETOOL_INFO("col_map \"%s\": merged %zu collision tile shape(s) (%zu primitives)",
+				asset_name.data(), tile_datas.size(), extra_primitives.size());
+
+			const type_names names(target_compendium().types());
+			auto writer = target_writer(storage);
+			const tag::file source(base_data, &source_compendium());
+			const auto root = convert_shape_list(source, writer, names, asset_name, &extra_primitives);
+			return writer.finish(root);
+		}
+		catch (const std::exception& e)
+		{
+			ZONETOOL_WARNING("havok data \"%s\" is not merged: %s", asset_name.data(), e.what());
+			return convert_tagfile(base_data, asset_name, storage);
+		}
 	}
 
 	void dump_physics_asset(PhysicsAsset* asset)

@@ -289,6 +289,46 @@ namespace zonetool::iw8::converter::iw9::scriptfile
 
 		std::string make_sound_script()
 		{
+			// Cluster same-alias loop emitters within 700 units and cap to 160 script_origin entities
+			// so we never overflow IW9's entity pool. Interval & ambient sounds use playsoundatpos (0 entities).
+			std::vector<loop_sound_emitter> filtered_loops;
+			constexpr float min_dist_sq = 700.0f * 700.0f;
+			for (const auto& s : map_loop_sounds)
+			{
+				bool near_same = false;
+				for (const auto& kept : filtered_loops)
+				{
+					if (kept.alias == s.alias)
+					{
+						const float dx = kept.origin[0] - s.origin[0];
+						const float dy = kept.origin[1] - s.origin[1];
+						const float dz = kept.origin[2] - s.origin[2];
+						if (dx * dx + dy * dy + dz * dz < min_dist_sq)
+						{
+							near_same = true;
+							break;
+						}
+					}
+				}
+				if (!near_same)
+				{
+					filtered_loops.push_back(s);
+				}
+			}
+
+			constexpr std::size_t max_loop_entities = 160;
+			if (filtered_loops.size() > max_loop_entities)
+			{
+				std::vector<loop_sound_emitter> capped;
+				capped.reserve(max_loop_entities);
+				const std::size_t step = (filtered_loops.size() + max_loop_entities - 1) / max_loop_entities;
+				for (std::size_t i = 0; i < filtered_loops.size() && capped.size() < max_loop_entities; i += step)
+				{
+					capped.push_back(filtered_loops[i]);
+				}
+				filtered_loops = std::move(capped);
+			}
+
 			std::string body = R"(main()
 {
     level thread _init_map_sounds();
@@ -298,7 +338,7 @@ _init_map_sounds()
 {
     wait( 0.5 );
 )";
-			for (const auto& s : map_loop_sounds)
+			for (const auto& s : filtered_loops)
 			{
 				body += std::format("    _spawn_loop_sound( ( {:.2f}, {:.2f}, {:.2f} ), \"{}\" );\n",
 					s.origin[0], s.origin[1], s.origin[2], s.alias);
@@ -307,7 +347,7 @@ _init_map_sounds()
 			{
 				const float min_s = std::max(0.1f, static_cast<float>(s.delay_min_msec) * 0.001f);
 				const float max_s = std::max(min_s + 0.1f, static_cast<float>(s.delay_max_msec) * 0.001f);
-				body += std::format("    _spawn_interval_sound( ( {:.2f}, {:.2f}, {:.2f} ), \"{}\", {:.2f}, {:.2f} );\n",
+				body += std::format("    level thread _run_interval_sound( ( {:.2f}, {:.2f}, {:.2f} ), \"{}\", {:.2f}, {:.2f} );\n",
 					s.origin[0], s.origin[1], s.origin[2], s.alias, min_s, max_s);
 			}
 			for (const auto& alias : map_ambient_elements)
@@ -320,32 +360,28 @@ _init_map_sounds()
 _spawn_loop_sound( origin, alias )
 {
     ent = spawn( "script_origin", origin );
-    ent playloopsound( alias );
+    if ( isdefined( ent ) )
+    {
+        ent playloopsound( alias );
+    }
 }
 
-_spawn_interval_sound( origin, alias, min_delay, max_delay )
-{
-    ent = spawn( "script_origin", origin );
-    ent thread _run_interval_sound( alias, min_delay, max_delay );
-}
-
-_run_interval_sound( alias, min_delay, max_delay )
+_run_interval_sound( origin, alias, min_delay, max_delay )
 {
     for ( ;; )
     {
         wait( randomfloatrange( min_delay, max_delay ) );
-        self playsound( alias );
+        playsoundatpos( origin, alias );
     }
 }
 
 _run_ambient_element( alias )
 {
-    ent = spawn( "script_origin", ( 0, 0, 300 ) );
     for ( ;; )
     {
         wait( randomfloatrange( 16.0, 38.0 ) );
-        ent.origin = ( randomfloatrange( -1200.0, 1200.0 ), randomfloatrange( -1200.0, 1200.0 ), randomfloatrange( 180.0, 520.0 ) );
-        ent playsound( alias );
+        pos = ( randomfloatrange( -1200.0, 1200.0 ), randomfloatrange( -1200.0, 1200.0 ), randomfloatrange( 180.0, 520.0 ) );
+        playsoundatpos( pos, alias );
     }
 }
 )";
@@ -406,7 +442,7 @@ _run_ambient_element( alias )
 		std::string make_map_script(const std::string& map)
 		{
 			std::string level_scripts;
-			for (const auto& script : {"gen/{0}_art", "gen/{0}_fx", "gen/{0}_sound"}) // TODO: <map>_precache needs the IW9 infil scripts in the zone
+			for (const auto& script : {"{0}_fx", "gen/{0}_art", "gen/{0}_fx", "gen/{0}_sound"}) // TODO: <map>_precache needs the IW9 infil scripts in the zone
 			{
 				const auto path = std::format("scripts/mp/maps/{0}/", map) + std::vformat(script, std::make_format_args(map));
 				if (converted_scripts.contains(path + ".gsc"))

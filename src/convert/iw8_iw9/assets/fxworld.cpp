@@ -146,39 +146,43 @@ namespace zonetool::iw8::converter::iw9::fxworld
 		convert_glass_globals(asset, converted->glassGlob, allocator);
 		convert_glass_system(asset->glassSys, converted->glassSys, true, allocator);
 
-		std::array<const FxWorldTransientZone*, 1536> resolved{};
-		for (auto i = 0u; i < std::size(asset->transientZones) && i < resolved.size(); i++)
-		{
-			resolved[i] = asset->transientZones[i];
-		}
-
 		const auto map = map_name(asset->name);
+		const FxWorldTransientZone* zone = asset->transientZones[0];
+		auto glass_pieces = 0u;
 		db_enum_assets(ASSET_TYPE_FXWORLD_TRANSIENT_ZONE, [&](void* header)
 		{
-			const auto* zone = static_cast<const FxWorldTransientZone*>(header);
-			if (!zone || !zone->name || zone->transientZoneIndex >= resolved.size() || resolved[zone->transientZoneIndex])
+			const auto* entry = static_cast<const FxWorldTransientZone*>(header);
+			if (!entry || !entry->name)
 			{
 				return;
 			}
 
-			const std::string_view zone_name = zone->name;
-			if (zone_name == map || (zone_name.size() > map.size() + 1 && zone_name.starts_with(map) && zone_name[map.size()] == '_'))
+			const std::string_view zone_name = entry->name;
+			if (zone_name != map && !(zone_name.size() > map.size() + 1 && zone_name.starts_with(map) && zone_name[map.size()] == '_'))
 			{
-				resolved[zone->transientZoneIndex] = zone;
+				return;
 			}
+
+			if (!entry->transientZoneIndex)
+			{
+				zone = zone ? zone : entry;
+				return;
+			}
+
+			glass_pieces += entry->glassSys.initPieceCount;
 		});
 
-		auto count = asset->transientZoneCount;
-		for (auto i = 0u; i < std::size(converted->transientZones) && i < resolved.size(); i++)
+		if (zone && zone->name)
 		{
-			if (resolved[i])
-			{
-				converted->transientZones[i] = allocator.allocate<target::FxWorldTransientZone>();
-				converted->transientZones[i]->name = target::xhash_named(resolved[i]->name);
-				count = std::max(count, i + 1);
-			}
+			converted->transientZones[0] = allocator.allocate<target::FxWorldTransientZone>();
+			converted->transientZones[0]->name = target::xhash_named(zone->name);
+			converted->transientZoneCount = 1;
 		}
-		converted->transientZoneCount = count;
+
+		if (glass_pieces)
+		{
+			ZONETOOL_WARNING("fx_map \"%s\": %u glass pieces of transient zones 1 and up are dropped, the transient zones are merged into zone 0", asset->name, glass_pieces);
+		}
 
 		return converted;
 	}
@@ -193,6 +197,11 @@ namespace zonetool::iw8::converter::iw9::fxworld
 
 	void dump(FxWorldTransientZone* asset)
 	{
+		if (asset->transientZoneIndex)
+		{
+			return;
+		}
+
 		utils::memory::allocator allocator;
 		const auto converted = allocator.allocate<target::FxWorldTransientZone>();
 		converted->name = target::xhash_named(asset->name);

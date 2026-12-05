@@ -29,10 +29,13 @@ namespace zonetool::iw8::converter::iw9::material
 		namespace target = zonetool::iw9;
 
 		// TODO: replace the stock IW9 techsets with a native techset port
-		const char* const stock_material_zone = "mp_fort";
-		const char* const stock_techset_zone = "techsets_mp_fort";
-		const char* const common_techset_zones[] = {"techsets_global", "techsets_global_shared_mp", "techsets_global_stream_mp", "techsets_ingame",
+		const char* const map_techset_zones[] = {"techsets_global", "techsets_global_shared_mp", "techsets_global_stream_mp", "techsets_ingame",
 			"techsets_ingame_base_mp", "techsets_ingame_mp", "techsets_ingame_shared_mp"};
+		const char* const global_techset_zones[] = {"techsets_global", "techsets_global_shared_mp", "techsets_global_stream_mp"};
+
+		const char* stock_material_zone = "mp_fort";
+		const char* stock_techset_zone = "techsets_mp_fort";
+		std::span<const char* const> common_techset_zones = map_techset_zones;
 
 		const std::uint64_t identity_normal_image = 0x5C2D1C3E952CB190;
 		constexpr std::uint64_t effect_donor_techset = 0x0E918D0B921DDBDD;
@@ -189,9 +192,23 @@ namespace zonetool::iw8::converter::iw9::material
 			return stock;
 		}
 
+		bool has_source_world()
+		{
+			auto found = false;
+			db_enum_assets(ASSET_TYPE_GFXWORLD, [&found](void*) { found = true; });
+			return found;
+		}
+
 		std::vector<stock_material> load_stock_materials()
 		{
 			std::vector<stock_material> materials;
+
+			if (!has_source_world())
+			{
+				stock_material_zone = "global_stream_mp";
+				stock_techset_zone = "techsets_global_stream_mp";
+				common_techset_zones = global_techset_zones;
+			}
 
 			auto previous_files = game_files::exchange(target::definition().open_files(iw9_folder()));
 			const auto _ = gsl::finally([&previous_files] { game_files::set(std::move(previous_files)); });
@@ -615,6 +632,26 @@ namespace zonetool::iw8::converter::iw9::material
 					count_missing_textures(s, textures), count_foreign_textures(s, textures),
 					std::abs(s.used_layer_count - layers), std::abs(s.layer_count - layers));
 			};
+
+			const auto is_water = (asset->contents & 0x20u) != 0
+				|| (asset->surfaceFlags & 0x0FF00000u) == 0x00AC0000u
+				|| (asset->name && std::string_view(asset->name).find("water_ocean") != std::string_view::npos);
+			if (is_water)
+			{
+				const stock_material* best{};
+				for (const auto& stock : stock_materials())
+				{
+					if (stock.contents == 0x20u && stock.camera_region == 0 && (!best || score(stock) < score(*best)))
+					{
+						best = &stock;
+					}
+				}
+
+				if (best)
+				{
+					return best;
+				}
+			}
 
 			if ((type & 0xFFFF0004) == 0x00090004)
 			{

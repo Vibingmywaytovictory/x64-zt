@@ -5,18 +5,74 @@
 #include "havok.hpp"
 #include "material.hpp"
 
+#include <iw8/zone/loader.hpp>
+#include <io/game_files.hpp>
+
 namespace zonetool::iw8::converter::iw9::colmap
 {
+	namespace
+	{
+		std::vector<std::string> collect_collision_tile_shapes(const std::string& map)
+		{
+			std::vector<std::string> shapes;
+			for (auto i = 0u; i < 1024u; i++)
+			{
+				const auto zone_name = std::format("{}_cg_{:05}_tr", map, i);
+				const auto path = game_files::find_zone(zone_name);
+				if (!path)
+				{
+					continue;
+				}
+
+				std::error_code ec;
+				const auto sz = std::filesystem::file_size(*path, ec);
+				if (!ec && sz <= 50000)
+				{
+					continue;
+				}
+
+				const auto database = db_create();
+				db_scope scope(*database);
+				const auto zone = zonetool::iw8::load_zone(*path);
+				for (const auto& entry : zone->assets)
+				{
+					if (entry.referenced || entry.type != ASSET_TYPE_COLLISION_TILE)
+					{
+						continue;
+					}
+
+					const auto* tile = static_cast<const CollisionTile*>(entry.header);
+					if (tile && tile->havokTileShapeData && tile->havokTileShapeDataSize)
+					{
+						shapes.emplace_back(tile->havokTileShapeData, tile->havokTileShapeDataSize);
+					}
+				}
+			}
+
+			return shapes;
+		}
+	}
+
 	void dump(clipMap_t* asset)
 	{
-		const auto data = havok::convert_tagfile(std::string_view(asset->havokWorldShapeData, asset->havokWorldShapeDataSize), asset->name, havok::type_storage::inline_types);
+		const auto name = map_name(asset->name);
+		const auto tile_shapes = collect_collision_tile_shapes(name);
+		std::vector<std::string_view> tile_views;
+		tile_views.reserve(tile_shapes.size());
+		for (const auto& s : tile_shapes)
+		{
+			tile_views.emplace_back(s);
+		}
+
+		const auto data = havok::convert_world_shape_list(
+			std::string_view(asset->havokWorldShapeData, asset->havokWorldShapeDataSize),
+			tile_views, asset->name, havok::type_storage::inline_types);
 		if (!data)
 		{
 			ZONETOOL_WARNING("col_map \"%s\" has no world collision", asset->name);
 		}
 
 		std::string havok_data(data.value_or(std::string{}));
-		const auto name = map_name(asset->name);
 		utils::memory::allocator allocator;
 		GfxImage* sky_image = nullptr;
 		const Material* sky_material_src = nullptr;

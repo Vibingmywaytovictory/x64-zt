@@ -7458,22 +7458,23 @@ namespace zonetool::iw9
 
 	enum weapClass_t : std::int32_t
 	{
-		WEAPCLASS_RIFLE = 0x0,
-		WEAPCLASS_SNIPER = 0x1,
-		WEAPCLASS_MG = 0x2,
-		WEAPCLASS_SMG = 0x3,
-		WEAPCLASS_SPREAD = 0x4,
-		WEAPCLASS_PISTOL = 0x5,
-		WEAPCLASS_GRENADE = 0x6,
-		WEAPCLASS_ROCKETLAUNCHER = 0x7,
-		WEAPCLASS_TURRET = 0x8,
-		WEAPCLASS_THROWINGKNIFE = 0x9,
-		WEAPCLASS_NON_PLAYER = 0xA,
-		WEAPCLASS_ITEM = 0xB,
-		WEAPCLASS_BEAM = 0xC,
-		WEAPCLASS_BALL = 0xD,
-		WEAPCLASS_NONE = 0xE,
-		WEAPCLASS_NUM = 0xF,
+		WEAPCLASS_UNKNOWN0 = 0x0,
+		WEAPCLASS_RIFLE = 0x1,
+		WEAPCLASS_SNIPER = 0x2,
+		WEAPCLASS_MG = 0x3,
+		WEAPCLASS_SMG = 0x4,
+		WEAPCLASS_SPREAD = 0x5,
+		WEAPCLASS_PISTOL = 0x6,
+		WEAPCLASS_GRENADE = 0x7,
+		WEAPCLASS_ROCKETLAUNCHER = 0x8,
+		WEAPCLASS_TURRET = 0x9,
+		WEAPCLASS_THROWINGKNIFE = 0xA,
+		WEAPCLASS_NON_PLAYER = 0xB,
+		WEAPCLASS_ITEM = 0xC,
+		WEAPCLASS_BEAM = 0xD,
+		WEAPCLASS_BALL = 0xE,
+		WEAPCLASS_NONE = 0xF,
+		WEAPCLASS_NUM = 0x10,
 	};
 
 	struct ScriptableEventDef;
@@ -9140,7 +9141,11 @@ namespace zonetool::iw9
 		unsigned int* notetrackFXMapKeys;
 		ParticleSystemDef** notetrackFXMapValues;
 		unsigned int* notetrackFXMapTagValues;
-		char unknown2D8[0x30];
+		int playerAnimType;
+		char unknown2DC[0xC];
+		weapType_t weapType;
+		weapClass_t weapClass;
+		char unknown2F0[0x18];
 		GfxImage* unknown308;
 		char unknown310[0x8];
 		weapFireType_t fireType;
@@ -9238,7 +9243,22 @@ namespace zonetool::iw9
 		float aimAssistYawSlowdown;
 		float aimAssistYawSlowdownAds;
 		float aimAssistLockonStrength;
-		char unknown5AC[0x44];
+		char unknown5AC[0x8];
+		float enemyCrosshairRange;
+		float unknown5B8;
+		float unknown5BC;
+		float unknown5C0;
+		float unknown5C4;
+		float unknown5C8;
+		float unknown5CC;
+		float unknown5D0;
+		float unknown5D4;
+		float unknown5D8;
+		float unknown5DC;
+		float unknown5E0;
+		float unknown5E4;
+		float unknown5E8;
+		float unknown5EC;
 		float sprintDurationScale;
 		float sprintRestoreDelay;
 		ADSOverlay overlay;
@@ -16081,10 +16101,16 @@ namespace zonetool::iw9
 		char data[Size];
 	};
 
+	struct AttScaleTunable
+	{
+		unsigned int unknown0;
+		float scales[8];
+	}; assert_sizeof(AttScaleTunable, 0x24);
+
 	struct WeaponAttachmentTunables
 	{
 		AttBlob<0x20>* unknown0;
-		AttBlob<0x24>* unknown8;
+		AttScaleTunable* unknown8;
 		AttBlob<0x10>* unknown10;
 		AttBlob<0xC>* unknown18;
 		AttBlob<0x10>* unknown20;
@@ -16230,10 +16256,11 @@ namespace zonetool::iw9
 		AttachmentBlueprintList blueprints;
 		char unknown40[0x98];
 		GfxImage* unknownD8;
-		char unknownE0[0x14];
+		AttachmentType type;
+		char unknownE4[0x10];
 		unsigned int numReticles;
 		unsigned int numAltReticles;
-		char unknownFC[0x4];
+		int unknownFC;
 		XModel* fallbackWorldModel;
 		XModel* fallbackViewModel;
 		XModel* unknown110;
@@ -16272,9 +16299,10 @@ namespace zonetool::iw9
 		AttImpact* impact;
 		AttBlob<0x2>* unknown278;
 		AttBlob<0x10>* unknown280;
-		char unknown288[0x8];
-		const char* unknown290;
-		GfxImage* unknown298;
+		DynamicAttachmentType dynamicAttachmentType;
+		char unknown28C[0x4];
+		const char* dynamicAttachmentAnimateSeq;
+		GfxImage* dynamicAttachmentIcon;
 		char unknown2A0[0x8];
 		WeaponAttachment* unknown2A8;
 		WeaponAttachment* unknown2B0;
@@ -16346,10 +16374,26 @@ namespace zonetool::iw9
 		AttBlob<0x18>* unknown4C0;
 		AttScriptStringEntry* unknown4C8;
 		AttBlob<0x14>* unknown4D0;
-		char unknown4D8[0x8];
+		float unknown4D8;
+		char unknown4DC[0x4];
 		AttBlob<0x58>* unknown4E0;
 		AttBlob<0x1>* unknown4E8;
-		char unknown4F0[0x130];
+		char unknown4F0[0x20];
+		float unknown510;
+		float unknown514;
+		float unknown518;
+		char unknown51C[0x1C];
+		int unknown538;
+		float unknown53C;
+		char unknown540[0xC];
+		float unknown54C;
+		char unknown550[0x2C];
+		float unknown57C[6];
+		char unknown594[0x34];
+		float unknown5C8;
+		char unknown5CC[0x14];
+		unsigned int unknown5E0;
+		char unknown5E4[0x3C];
 		const char* szAltModeName;
 		const char* szAltModeInactiveName;
 		const char* szLUIWeaponInfoWidgetName;
@@ -16363,11 +16407,14 @@ namespace zonetool::iw9
 		AttBlob<0x10>* unknown660;
 		char unknown668[0x80];
 	}; assert_sizeof(WeaponAttachment, 0x6E8);
+	assert_offsetof(WeaponAttachment, type, 0xE0);
 	assert_offsetof(WeaponAttachment, reticles, 0x248);
+	assert_offsetof(WeaponAttachment, dynamicAttachmentType, 0x288);
 	assert_offsetof(WeaponAttachment, tracer, 0x2B8);
 	assert_offsetof(WeaponAttachment, general, 0x308);
 	assert_offsetof(WeaponAttachment, adsOverlay, 0x3D8);
 	assert_offsetof(WeaponAttachment, unknown4C8, 0x4C8);
+	assert_offsetof(WeaponAttachment, unknown5E0, 0x5E0);
 	assert_offsetof(WeaponAttachment, szAltModeName, 0x620);
 	assert_offsetof(WeaponAttachment, unknown660, 0x660);
 

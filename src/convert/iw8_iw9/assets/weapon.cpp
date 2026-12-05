@@ -220,6 +220,123 @@ namespace zonetool::iw8::converter::iw9::weapon
 			}
 		}
 
+		target::weapType_t convert_weapon_type(const WeaponDef* asset, const char* name)
+		{
+			switch (asset->weapType)
+			{
+			case WEAPTYPE_BULLET:
+				return target::WEAPTYPE_BULLET;
+			case WEAPTYPE_GRENADE:
+				return target::WEAPTYPE_GRENADE;
+			case WEAPTYPE_PROJECTILE:
+				return target::WEAPTYPE_PROJECTILE;
+			case WEAPTYPE_RIOTSHIELD:
+				return target::WEAPTYPE_RIOTSHIELD;
+			default:
+				ZONETOOL_WARNING("weapon \"%s\": weapon type %d has no proven IW9 value", name, asset->weapType);
+				return static_cast<target::weapType_t>(asset->weapType);
+			}
+		}
+
+		target::weapClass_t convert_weapon_class(const WeaponDef* asset, const char* name)
+		{
+			switch (asset->weapClass)
+			{
+			case WEAPCLASS_RIFLE:
+				return target::WEAPCLASS_RIFLE;
+			case WEAPCLASS_SNIPER:
+				return target::WEAPCLASS_SNIPER;
+			case WEAPCLASS_MG:
+				return target::WEAPCLASS_MG;
+			case WEAPCLASS_SMG:
+				return target::WEAPCLASS_SMG;
+			case WEAPCLASS_SPREAD:
+				return target::WEAPCLASS_SPREAD;
+			case WEAPCLASS_PISTOL:
+				return target::WEAPCLASS_PISTOL;
+			case WEAPCLASS_GRENADE:
+				return target::WEAPCLASS_GRENADE;
+			case WEAPCLASS_ROCKETLAUNCHER:
+				return target::WEAPCLASS_ROCKETLAUNCHER;
+			case WEAPCLASS_ITEM:
+				return target::WEAPCLASS_ITEM;
+			case WEAPCLASS_NONE:
+				return target::WEAPCLASS_NONE;
+			default:
+				ZONETOOL_WARNING("weapon \"%s\": weapon class %d has no proven IW9 value", name, asset->weapClass);
+				return target::WEAPCLASS_NONE;
+			}
+		}
+
+		int convert_player_anim_type(const WeaponDef* asset, const char* name)
+		{
+			if (asset->playerAnimType > 17)
+			{
+				return asset->playerAnimType - 1; // IW9 lacks one IW8 entry in 15..17
+			}
+
+			if (asset->playerAnimType > 14)
+			{
+				ZONETOOL_WARNING("weapon \"%s\": player anim type %d has no proven IW9 value", name, asset->playerAnimType);
+			}
+
+			return asset->playerAnimType;
+		}
+
+		void convert_move_scales(const WeaponDef* asset, target::WeaponDef* result)
+		{
+			result->unknown5B8 = asset->moveSpeedScale;
+			result->unknown5C4 = asset->moveSpeedScale;
+			result->unknown5CC = asset->moveSpeedScale;
+			result->unknown5D0 = asset->moveSpeedScale;
+			result->unknown5D4 = asset->moveSpeedScale;
+			result->unknown5C0 = asset->adsMoveSpeedScale;
+			result->unknown5C8 = asset->adsMoveSpeedScale;
+			result->unknown5D8 = 1.0f;
+			result->unknown5DC = 1.0f;
+			result->unknown5E0 = 1.0f;
+			result->unknown5EC = 1.0f;
+
+			result->unknown5BC = 0.4f;
+			switch (result->weapClass)
+			{
+			case target::WEAPCLASS_RIFLE:
+				result->unknown5E4 = 0.8f;
+				result->unknown5E8 = 0.8f;
+				break;
+			case target::WEAPCLASS_SNIPER:
+				result->unknown5E4 = 0.78f;
+				result->unknown5E8 = 0.5f;
+				break;
+			case target::WEAPCLASS_MG:
+				result->unknown5E4 = 0.75f;
+				result->unknown5E8 = 0.4f;
+				break;
+			case target::WEAPCLASS_SMG:
+				result->unknown5E4 = 0.9f;
+				result->unknown5E8 = 0.9f;
+				break;
+			case target::WEAPCLASS_SPREAD:
+				result->unknown5E4 = 0.85f;
+				result->unknown5E8 = 0.85f;
+				break;
+			case target::WEAPCLASS_GRENADE:
+			case target::WEAPCLASS_ROCKETLAUNCHER:
+				result->unknown5E4 = 0.75f;
+				result->unknown5E8 = 0.3f;
+				break;
+			case target::WEAPCLASS_PISTOL:
+				result->unknown5E4 = 1.0f;
+				result->unknown5E8 = 1.0f;
+				break;
+			default:
+				result->unknown5BC = 1.0f;
+				result->unknown5E4 = 1.0f;
+				result->unknown5E8 = 1.0f;
+				break;
+			}
+		}
+
 		void convert_scalars(const WeaponDef* asset, target::WeaponDef* result)
 		{
 			result->iFireTime = asset->iFireTime;
@@ -288,6 +405,7 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->aimAssistYawSlowdown = asset->aimAssistYawSlowdown;
 			result->aimAssistYawSlowdownAds = asset->aimAssistYawSlowdownAds;
 			result->aimAssistLockonStrength = asset->aimAssistLockonStrength;
+			result->enemyCrosshairRange = asset->enemyCrosshairRange;
 			result->sprintDurationScale = asset->sprintDurationScale;
 			result->sprintRestoreDelay = asset->sprintRestoreDelay;
 			result->overlayInterface = static_cast<target::WeapOverlayInteface_t>(asset->overlayInterface);
@@ -530,6 +648,99 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->adsCameraShakeTranslationScale = asset->adsCameraShakeTranslationScale;
 		}
 
+		target::XModel** convert_model_variations(XModel** models, const unsigned int count, utils::memory::allocator& allocator)
+		{
+			if (!models || !count)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate_array<target::XModel*>(count);
+			for (auto i = 0u; i < count; i++)
+			{
+				result[i] = xmodel::reference(models[i], allocator);
+			}
+			return result;
+		}
+
+		target::WeaponAttachmentTunables* convert_tunables(utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate<target::WeaponAttachmentTunables>();
+			result->unknown0 = allocator.allocate<target::AttBlob<0x20>>();
+			result->unknown8 = allocator.allocate<target::AttScaleTunable>();
+			std::ranges::fill(result->unknown8->scales, 1.0f);
+			return result;
+		}
+
+		target::WeaponAttachment* convert_attachment(const WeaponAttachment* asset, utils::memory::allocator& allocator)
+		{
+			const auto name = allocator.duplicate_string("iw8_"s + asset->szInternalName);
+			const auto result = allocator.allocate<target::WeaponAttachment>();
+			result->name = target::xhash_named(name);
+			result->szInternalName = name;
+			result->szDisplayName = asset->szDisplayName;
+			result->internalName = static_cast<scr_string_t>(SL_GetString(name));
+			result->overrideCategoryName = asset->overrideCategoryName;
+			result->tunables = convert_tunables(allocator);
+			result->type = static_cast<target::AttachmentType>(asset->type);
+			result->unknownFC = -1000;
+			result->fallbackWorldModel = xmodel::reference(asset->fallbackWorldModel, allocator);
+			result->fallbackViewModel = xmodel::reference(asset->fallbackViewModel, allocator);
+			result->numModelVariations = std::min(asset->numModelVariations, 1u);
+			result->worldModelVariations = convert_model_variations(asset->worldModelVariations, result->numModelVariations, allocator);
+			result->viewModelVariations = convert_model_variations(asset->viewModelVariations, result->numModelVariations, allocator);
+			result->attachPoint = asset->attachPoint;
+			result->numHideTags = asset->hideTags ? asset->numHideTags : 0;
+			result->hideTags = copy_array(asset->hideTags, asset->numHideTags, allocator);
+			result->numHideTagsNonViewModel = asset->hideTagsNonViewModel ? asset->numHideTagsNonViewModel : 0;
+			result->hideTagsNonViewModel = copy_array(asset->hideTagsNonViewModel, asset->numHideTagsNonViewModel, allocator);
+			result->numShowTags = asset->showTags ? asset->numShowTags : 0;
+			result->showTags = copy_array(asset->showTags, asset->numShowTags, allocator);
+			result->dynamicAttachmentType = static_cast<target::DynamicAttachmentType>(asset->dynamicAttachmentType);
+			result->dynamicAttachmentAnimateSeq = asset->dynamicAttachmentAnimateSeq;
+			result->unknown4D8 = 65.0f;
+			result->unknown510 = 8.0f;
+			result->unknown514 = -2.5f;
+			result->unknown518 = -2.5f;
+			result->unknown538 = 6;
+			result->unknown53C = 1.0f;
+			result->unknown54C = 1.0f;
+			std::ranges::fill(result->unknown57C, -1.0f);
+			result->unknown5C8 = 1.0f;
+			result->unknown5E0 = 0x80000000;
+
+			if (asset->numModelVariations > 1)
+			{
+				ZONETOOL_WARNING("attachment \"%s\": model variations 1 to %u are not converted", asset->szInternalName, asset->numModelVariations - 1);
+			}
+
+			if (asset->numReticles || asset->sight || asset->adsOverlay || asset->general)
+			{
+				ZONETOOL_WARNING("attachment \"%s\": reticles, sight, ADS overlay and general data are not converted", asset->szInternalName);
+			}
+			return result;
+		}
+
+		void convert_attachment_slots(const WeaponCompleteDef* asset, target::WeaponCompleteDef* result, utils::memory::allocator& allocator)
+		{
+			for (const auto slot : {0, 1, 2, 3, 6, 9}) // receiver, barrel, stock, magazine, pistol grip, optic
+			{
+				const auto& list = asset->attachments[slot];
+				if (!list.attachments || !list.attachmentCount)
+				{
+					continue;
+				}
+
+				auto& converted = result->attachments[slot];
+				converted.numAttachments = list.attachmentCount;
+				converted.attachments = allocator.allocate_array<target::WeaponAttachment*>(list.attachmentCount);
+				for (auto i = 0u; i < list.attachmentCount; i++)
+				{
+					converted.attachments[i] = list.attachments[i] ? convert_attachment(list.attachments[i], allocator) : nullptr;
+				}
+			}
+		}
+
 		target::WeaponDef* convert_def(const WeaponCompleteDef* complete, const WeaponDef* asset, utils::memory::allocator& allocator)
 		{
 			const auto result = allocator.allocate<target::WeaponDef>();
@@ -544,6 +755,10 @@ namespace zonetool::iw8::converter::iw9::weapon
 			convert_damage_data(asset->damageInfo, result);
 			convert_overlay(asset->overlay, result->overlay, allocator);
 			convert_scalars(asset, result);
+			result->weapType = convert_weapon_type(asset, complete->szInternalName);
+			result->weapClass = convert_weapon_class(asset, complete->szInternalName);
+			result->playerAnimType = convert_player_anim_type(asset, complete->szInternalName);
+			convert_move_scales(asset, result);
 			convert_notetrack_maps(complete, asset, result, allocator);
 			result->parallelBounce = copy_array(asset->parallelBounce, 64, allocator);
 			result->perpendicularBounce = copy_array(asset->perpendicularBounce, 64, allocator);
@@ -568,6 +783,7 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->weapDef = convert_def(asset, asset->weapDef, allocator);
 		result->szDisplayName = asset->szDisplayName;
 		result->unknown50 = allocator.allocate_array<unsigned int>(0x20);
+		convert_attachment_slots(asset, result, allocator);
 
 		if (asset->notetrackSoundMapKeys && asset->notetrackSoundMapValues)
 		{
@@ -616,6 +832,18 @@ namespace zonetool::iw8::converter::iw9::weapon
 		if (const auto package = asset->weapDef->szXAnims; package && package->anims)
 		{
 			animpackage::dump(package);
+		}
+
+		for (const auto& slot : converted->attachments)
+		{
+			for (auto i = 0u; i < slot.numAttachments; i++)
+			{
+				if (const auto attachment = slot.attachments[i])
+				{
+					target::weapon_attachment::dump(attachment);
+					add_csv_row("attachment", attachment->szInternalName);
+				}
+			}
 		}
 
 		target::weapon::dump(converted);

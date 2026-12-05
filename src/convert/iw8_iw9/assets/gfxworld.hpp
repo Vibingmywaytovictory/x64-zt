@@ -22,6 +22,8 @@ namespace zonetool::iw8::converter::iw9::gfxworld
 		std::vector<unsigned short> indices;
 		std::vector<zone_vertex_block> blocks;
 		std::vector<zonetool::iw9::GfxWorldTriCluster> clusters;
+		std::vector<unsigned int> base_indices;
+		std::vector<unsigned int> first_clusters;
 	};
 
 	zonetool::iw9::GfxWorld* convert(const GfxWorld* asset, utils::memory::allocator& allocator);
