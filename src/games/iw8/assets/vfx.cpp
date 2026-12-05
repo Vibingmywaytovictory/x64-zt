@@ -292,7 +292,7 @@ namespace zonetool::iw8
 		void read_emitter_164(zone_reader& reader, ParticleEmitterDef& emitter)
 		{
 			const auto raw_flags = static_cast<std::uint32_t>(emitter.m_dataFlags);
-			emitter.m_dataFlags = static_cast<ParticleDataFlags>((raw_flags & 0xFFu) | ((raw_flags >> 1) & ~0xFFu));
+			emitter.m_dataFlags = static_cast<ParticleDataFlags>((raw_flags & 0x1Fu) | ((raw_flags >> 1) & ~0x1Fu));
 
 			if (const auto states = reader.read_array(emitter.stateDefs, 15, emitter.numStates))
 			{

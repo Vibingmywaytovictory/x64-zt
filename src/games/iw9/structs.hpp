@@ -2848,7 +2848,8 @@ namespace zonetool::iw9
 	{
 		XHash name;
 		char* unknown8;
-		char unknown10[0x8];
+		unsigned int unknown10;
+		unsigned int transientZoneIndex;
 		GfxTransientDrawVerts drawVerts;
 		GfxTransientCollections* collections;
 		GfxLightmapAtlasDataTemp* tempLightmapData;
@@ -6246,33 +6247,32 @@ namespace zonetool::iw9
 		USE_COLOR = 0x4,
 		USE_ROTATION_ANGLE = 0x8,
 		USE_ROTATION_RATE = 0x10,
-		USE_SPAWN_POS = 0x20,
-		USE_SPAWN_QUAT = 0x40,
-		USE_SIZE = 0x80,
-		USE_EMISSIVE = 0x100,
-		USE_PARENT_VELOCITY = 0x200,
-		USE_CHILD_SYSTEM = 0x400,
-		USE_SPAWN_TIME = 0x800,
-		USE_LIFE = 0x1000,
-		USE_STATE = 0x2000,
-		USE_RANDOM_SEED = 0x4000,
-		USE_FLAGS = 0x8000,
-		USE_MODULE_TESTS = 0x10000,
-		USE_HANDLE = 0x20000,
-		USE_INTENSITY = 0x40000,
-		USE_TEMPERATURE = 0x80000,
-		USE_CAMERA_DISTANCE = 0x100000,
-		USE_INHERIT_PERCENTAGE = 0x200000,
-		USE_RAY_CAST_HANDLE = 0x400000,
-		USE_ATLAS_INDEX = 0x800000,
-		USE_VECTOR_FIELD_SCALE = 0x1000000,
-		USE_LIGHTING_FRAC = 0x2000000,
-		USE_PREV_PLACEMENT = 0x4000000,
-		USE_SHADER_PARAMS = 0x8000000,
-		CHECK_FIELD_COUNT = 0x8000001,
-		USE_ALL = 0xFFFFFFF,
-		USE_BASE = 0x192F8FF,
-		USE_EMISSIVE_CURVES = 0x2040100,
+		USE_UNKNOWN_20 = 0x20,
+		USE_SPAWN_POS = 0x40,
+		USE_SPAWN_QUAT = 0x80,
+		USE_SIZE = 0x100,
+		USE_EMISSIVE = 0x200,
+		USE_PARENT_VELOCITY = 0x400,
+		USE_CHILD_SYSTEM = 0x800,
+		USE_SPAWN_TIME = 0x1000,
+		USE_LIFE = 0x2000,
+		USE_STATE = 0x4000,
+		USE_RANDOM_SEED = 0x8000,
+		USE_FLAGS = 0x10000,
+		USE_MODULE_TESTS = 0x20000,
+		USE_HANDLE = 0x40000,
+		USE_INTENSITY = 0x80000,
+		USE_TEMPERATURE = 0x100000,
+		USE_CAMERA_DISTANCE = 0x200000,
+		USE_INHERIT_PERCENTAGE = 0x400000,
+		USE_RAY_CAST_HANDLE = 0x800000,
+		USE_ATLAS_INDEX = 0x1000000,
+		USE_VECTOR_FIELD_SCALE = 0x2000000,
+		USE_UNKNOWN_4000000 = 0x4000000,
+		USE_LIGHTING_FRAC = 0x8000000,
+		USE_PREV_PLACEMENT = 0x10000000,
+		USE_SHADER_PARAMS = 0x20000000,
+		USE_UNKNOWN_40000000 = 0x40000000,
 	};
 
 	struct ParticleEmitterDef
@@ -6332,6 +6332,7 @@ namespace zonetool::iw9
 		PARTICLE_STATE_DEF_FLAG_PLAY_SOUNDS = 0x8000000,
 		PARTICLE_STATE_DEF_FLAG_HAS_LIGHTING_FRACTION = 0x40000000000,
 		PARTICLE_STATE_DEF_FLAG_HAS_SIZE_CURVE = 0x8000000000,
+		PARTICLE_STATE_DEF_FLAG_UNKNOWN_80000000000 = 0x80000000000,
 	};
 
 	struct ParticleStateDef
@@ -9134,11 +9135,11 @@ namespace zonetool::iw9
 		char unknown280[0x20];
 		const char* unknown2A0;
 		const char* unknown2A8;
-		scr_string_t* unknown2B0;
-		scr_string_t* unknown2B8;
-		unsigned int* unknown2C0;
-		ParticleSystemDef** unknown2C8;
-		unsigned int* unknown2D0;
+		scr_string_t* notetrackRumbleMapKeys;
+		scr_string_t* notetrackRumbleMapValues;
+		unsigned int* notetrackFXMapKeys;
+		ParticleSystemDef** notetrackFXMapValues;
+		unsigned int* notetrackFXMapTagValues;
 		char unknown2D8[0x30];
 		GfxImage* unknown308;
 		char unknown310[0x8];
@@ -9350,8 +9351,8 @@ namespace zonetool::iw9
 		ParticleSystemDef* unknown1850;
 		ParticleSystemDef* unknown1858;
 		char unknown1860[0x48];
-		unsigned int* unknown18A8;
-		unsigned int* unknown18B0;
+		float* parallelBounce;
+		float* perpendicularBounce;
 		ParticleSystemDef* unknown18B8;
 		ParticleSystemDef* unknown18C0;
 		ParticleSystemDef* unknown18C8;

@@ -454,7 +454,7 @@ namespace zonetool::iw9::converter::jup::gfxworld
 			const auto result = allocator.allocate<target::GfxWorldTransientZone>();
 			result->name.value = asset->name.value;
 			result->unknown8 = allocator.allocate_array<char>(0x10);
-			std::memcpy(result->unknown10, asset->unknown10, sizeof(result->unknown10));
+			std::memcpy(result->unknown10, &asset->unknown10, sizeof(result->unknown10));
 			convert_draw_verts(asset, name, result->drawVerts, allocator);
 			result->collections = reinterpret_cast<target::GfxTransientCollections*>(asset->collections);
 			result->tempLightmapData = reinterpret_cast<target::GfxLightmapAtlasDataTemp*>(asset->tempLightmapData);

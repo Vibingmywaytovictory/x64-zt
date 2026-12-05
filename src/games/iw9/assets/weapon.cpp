@@ -154,11 +154,11 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_XANIMPARTS, def->unknownF8);
 			walk.string(def->unknown2A0);
 			walk.string(def->unknown2A8);
-			walk.script_strings(def->unknown2B0, 16);
-			walk.script_strings(def->unknown2B8, 16);
-			walk.array(def->unknown2C0, 16, 3);
-			walk_asset_array(walk, ASSET_TYPE_VFX, def->unknown2C8, 16);
-			walk.array(def->unknown2D0, 16, 3);
+			walk.script_strings(def->notetrackRumbleMapKeys, 16);
+			walk.script_strings(def->notetrackRumbleMapValues, 16);
+			walk.array(def->notetrackFXMapKeys, 16, 3);
+			walk_asset_array(walk, ASSET_TYPE_VFX, def->notetrackFXMapValues, 16);
+			walk.array(def->notetrackFXMapTagValues, 16, 3);
 			walk.asset(ASSET_TYPE_IMAGE, def->unknown308);
 			walk.asset(ASSET_TYPE_VFX_PACKAGE, def->vfxPackage);
 			walk.asset(ASSET_TYPE_SFX_PACKAGE, def->sfxPackage);
@@ -193,8 +193,8 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_VFX, def->unknown1848);
 			walk.asset(ASSET_TYPE_VFX, def->unknown1850);
 			walk.asset(ASSET_TYPE_VFX, def->unknown1858);
-			walk.array(def->unknown18A8, 0x40, 3);
-			walk.array(def->unknown18B0, 0x40, 3);
+			walk.array(def->parallelBounce, 0x40, 3);
+			walk.array(def->perpendicularBounce, 0x40, 3);
 			walk.asset(ASSET_TYPE_VFX, def->unknown18B8);
 			walk.asset(ASSET_TYPE_VFX, def->unknown18C0);
 			walk.asset(ASSET_TYPE_VFX, def->unknown18C8);

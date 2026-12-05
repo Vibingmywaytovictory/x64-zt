@@ -25,6 +25,45 @@ namespace zonetool::iw8::converter::iw9::weapon
 			return result;
 		}
 
+		template <typename T>
+		T* copy_fixed_array(const T* values, const unsigned int count, utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate_array<T>(count);
+			if (values)
+			{
+				std::copy_n(values, count, result);
+			}
+
+			return result;
+		}
+
+		void convert_notetrack_maps(const WeaponCompleteDef* complete, const WeaponDef* asset, target::WeaponDef* result, utils::memory::allocator& allocator)
+		{
+			result->notetrackRumbleMapKeys = copy_fixed_array(asset->notetrackRumbleMapKeys, 16, allocator);
+			result->notetrackRumbleMapValues = copy_fixed_array(asset->notetrackRumbleMapValues, 16, allocator);
+			result->notetrackFXMapKeys = allocator.allocate_array<unsigned int>(16);
+			result->notetrackFXMapValues = allocator.allocate_array<target::ParticleSystemDef*>(16);
+			result->notetrackFXMapTagValues = allocator.allocate_array<unsigned int>(16);
+
+			if (asset->notetrackFXMapKeys && std::any_of(asset->notetrackFXMapKeys, asset->notetrackFXMapKeys + 16, [](const scr_string_t key) { return key != 0; }))
+			{
+				ZONETOOL_WARNING("weapon \"%s\": notetrack fx map is not converted", complete->szInternalName);
+			}
+		}
+
+		template <typename T>
+		T* copy_array(const T* values, const unsigned int count, utils::memory::allocator& allocator)
+		{
+			if (!values || !count)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate_array<T>(count);
+			std::copy_n(values, count, result);
+			return result;
+		}
+
 		target::GfxImage* image_reference(const GfxImage* image, utils::memory::allocator& allocator)
 		{
 			if (!image)
@@ -505,6 +544,9 @@ namespace zonetool::iw8::converter::iw9::weapon
 			convert_damage_data(asset->damageInfo, result);
 			convert_overlay(asset->overlay, result->overlay, allocator);
 			convert_scalars(asset, result);
+			convert_notetrack_maps(complete, asset, result, allocator);
+			result->parallelBounce = copy_array(asset->parallelBounce, 64, allocator);
+			result->perpendicularBounce = copy_array(asset->perpendicularBounce, 64, allocator);
 			result->vfxPackage = vfx_package_reference(asset->vfxPackage, allocator);
 			result->sfxPackage = sfx_package_reference(asset->sfxPackage, allocator);
 
@@ -516,18 +558,6 @@ namespace zonetool::iw8::converter::iw9::weapon
 
 			return result;
 		}
-
-		scr_string_t* copy_script_strings(const scr_string_t* strings, const unsigned int count, utils::memory::allocator& allocator)
-		{
-			if (!strings || !count)
-			{
-				return nullptr;
-			}
-
-			const auto result = allocator.allocate_array<scr_string_t>(count);
-			std::copy_n(strings, count, result);
-			return result;
-		}
 	}
 
 	target::WeaponCompleteDef* convert(const WeaponCompleteDef* asset, utils::memory::allocator& allocator)
@@ -537,12 +567,13 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->szInternalName = asset->szInternalName;
 		result->weapDef = convert_def(asset, asset->weapDef, allocator);
 		result->szDisplayName = asset->szDisplayName;
+		result->unknown50 = allocator.allocate_array<unsigned int>(0x20);
 
 		if (asset->notetrackSoundMapKeys && asset->notetrackSoundMapValues)
 		{
 			result->numNotetrackSoundMappings = asset->numNotetrackSoundMappings;
-			result->notetrackSoundMapKeys = copy_script_strings(asset->notetrackSoundMapKeys, asset->numNotetrackSoundMappings, allocator);
-			result->notetrackSoundMapValues = copy_script_strings(asset->notetrackSoundMapValues, asset->numNotetrackSoundMappings, allocator);
+			result->notetrackSoundMapKeys = copy_array(asset->notetrackSoundMapKeys, asset->numNotetrackSoundMappings, allocator);
+			result->notetrackSoundMapValues = copy_array(asset->notetrackSoundMapValues, asset->numNotetrackSoundMappings, allocator);
 		}
 
 		result->killIconMat = material::reference(asset->killIconMat, allocator);

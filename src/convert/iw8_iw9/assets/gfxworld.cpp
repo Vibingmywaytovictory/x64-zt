@@ -332,6 +332,33 @@ namespace zonetool::iw8::converter::iw9
 			return result;
 		}
 
+		bool is_world_transient_zone_name(const std::string_view map, const std::string_view zone_name)
+		{
+			return zone_name == map || (zone_name.size() > map.size() + 1 && zone_name.starts_with(map) && zone_name[map.size()] == '_');
+		}
+
+		std::array<const GfxWorldTransientZone*, 1536> resolve_transient_zones(const GfxWorld* asset)
+		{
+			std::array<const GfxWorldTransientZone*, 1536> zones{};
+			for (auto i = 0u; i < std::size(asset->draw.transientZones) && i < zones.size(); i++)
+			{
+				zones[i] = asset->draw.transientZones[i];
+			}
+
+			const auto map = map_name(asset->name);
+			db_enum_assets(ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE, [&](void* header)
+			{
+				const auto* zone = static_cast<const GfxWorldTransientZone*>(header);
+				if (zone && zone->name && zone->transientZoneIndex < zones.size() && !zones[zone->transientZoneIndex]
+					&& is_world_transient_zone_name(map, zone->name))
+				{
+					zones[zone->transientZoneIndex] = zone;
+				}
+			});
+
+			return zones;
+		}
+
 		void add_bounds(const Bounds& bounds, vec3_t& mins, vec3_t& maxs)
 		{
 			for (auto i = 0; i < 3; i++)
@@ -353,12 +380,27 @@ namespace zonetool::iw8::converter::iw9
 				maxs[i] = std::numeric_limits<float>::lowest();
 			}
 
+			auto shadow_surface_count = 0u;
 			for (auto i = 0u; i < asset->surfaces.count; i++)
 			{
-				const auto material = asset->surfaces.surfaces[i].material;
-				if (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0)
+				const auto& surface = asset->surfaces.surfaces[i];
+				const auto material = surface.material;
+				if ((surface.flags & GFX_SURFACE_CASTS_SUN_SHADOW) != 0 && (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0))
 				{
 					add_bounds(asset->surfaces.surfaceBounds[i].bounds, mins, maxs);
+					shadow_surface_count++;
+				}
+			}
+
+			if (!shadow_surface_count)
+			{
+				for (auto i = 0u; i < asset->surfaces.count; i++)
+				{
+					const auto material = asset->surfaces.surfaces[i].material;
+					if (!material || (material->surfaceFlags & SURFACE_FLAG_SKY) == 0)
+					{
+						add_bounds(asset->surfaces.surfaceBounds[i].bounds, mins, maxs);
+					}
 				}
 			}
 
@@ -436,6 +478,7 @@ namespace zonetool::iw8::converter::iw9
 			const auto quantization = allocator.allocate_array<vec4_t>(count);
 			const auto draw_data = allocator.allocate_array<target::GfxWorldUgbSurfData>(count);
 
+			const auto resolved_zones = resolve_transient_zones(asset);
 			std::unordered_map<unsigned int, gfxworld::zone_geometry> geometry;
 			std::unordered_map<unsigned int, unsigned int> next_cluster;
 			auto lost = 0u;
@@ -466,7 +509,7 @@ namespace zonetool::iw8::converter::iw9
 				data.unknown14 = 0xFFFF;
 				data.unknown18 = is_sky ? 0x1FE : surface.lightmapIndex; // TODO: stock values 0 to 6 and 0x1FE
 
-				const auto zone = surface.transientZone < std::size(asset->draw.transientZones) ? asset->draw.transientZones[surface.transientZone] : nullptr;
+				const auto zone = surface.transientZone < resolved_zones.size() ? resolved_zones[surface.transientZone] : nullptr;
 				if (!zone || surface.surfDataIndex >= source.surfDataCount)
 				{
 					lost++;
@@ -1027,11 +1070,12 @@ namespace zonetool::iw8::converter::iw9
 
 		void convert_transient_zones(const GfxWorld* asset, target::GfxWorld* result, utils::memory::allocator& allocator)
 		{
+			const auto resolved_zones = resolve_transient_zones(asset);
 			auto count = 0u;
 			auto has_light_grid = false;
-			for (auto i = 0u; i < std::size(asset->draw.transientZones) && i < std::size(result->transientZones); i++)
+			for (auto i = 0u; i < resolved_zones.size() && i < std::size(result->transientZones); i++)
 			{
-				const auto zone = asset->draw.transientZones[i];
+				const auto zone = resolved_zones[i];
 				if (!zone || !zone->name)
 				{
 					continue;
@@ -1288,8 +1332,17 @@ namespace zonetool::iw8::converter::iw9
 				{
 					const auto world = static_cast<const GfxWorld*>(header);
 					const auto index = asset->transientZoneIndex;
-					if (!result && index < std::size(world->draw.transientZones) && world->draw.transientZones[index]
+					if (result)
+					{
+						return;
+					}
+
+					if (index < std::size(world->draw.transientZones) && world->draw.transientZones[index]
 						&& world->draw.transientZones[index]->name && !std::strcmp(world->draw.transientZones[index]->name, asset->name))
+					{
+						result = world;
+					}
+					else if (asset->name && world->name && is_world_transient_zone_name(map_name(world->name), asset->name))
 					{
 						result = world;
 					}
@@ -1550,6 +1603,8 @@ namespace zonetool::iw8::converter::iw9
 			const auto result = allocator.allocate<target::GfxWorldTransientZone>();
 			result->name = target::xhash_named(asset->name);
 			result->unknown8 = allocator.allocate_array<char>(0x10);
+			result->unknown10 = 0x9072F15F;
+			result->transientZoneIndex = asset->transientZoneIndex;
 
 			convert_draw_verts(asset, result, allocator);
 

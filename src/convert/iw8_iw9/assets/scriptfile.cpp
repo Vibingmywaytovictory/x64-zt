@@ -352,6 +352,57 @@ _run_ambient_element( alias )
 			return body;
 		}
 
+		std::string resolve_compass_material(const std::string& map)
+		{
+			const auto prefix = "compass_map_" + map;
+			if (db_find_asset(ASSET_TYPE_IMAGE, prefix))
+			{
+				return prefix;
+			}
+
+			const auto prefix_underscore = prefix + "_";
+			std::string best_numeric;
+			auto best_number = -1ll;
+			std::string best_other;
+
+			db_enum_assets(ASSET_TYPE_IMAGE, [&](void* header)
+			{
+				const auto* image = static_cast<const GfxImage*>(header);
+				if (!image || !image->name)
+				{
+					return;
+				}
+
+				const std::string_view name = image->name;
+				if (!name.starts_with(prefix_underscore))
+				{
+					return;
+				}
+
+				const auto suffix = name.substr(prefix_underscore.size());
+				if (!suffix.empty() && std::ranges::all_of(suffix, [](const char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }))
+				{
+					long long value = -1;
+					if (std::from_chars(suffix.data(), suffix.data() + suffix.size(), value).ec == std::errc{} && value > best_number)
+					{
+						best_number = value;
+						best_numeric = name;
+					}
+				}
+				else if (best_other.empty() || name < best_other)
+				{
+					best_other = name;
+				}
+			});
+
+			if (!best_numeric.empty())
+			{
+				return best_numeric;
+			}
+
+			return !best_other.empty() ? best_other : prefix;
+		}
+
 		std::string make_map_script(const std::string& map)
 		{
 			std::string level_scripts;
@@ -366,18 +417,19 @@ _run_ambient_element( alias )
 				}
 			}
 
+			const auto compass_material = resolve_compass_material(map);
 			return std::format(R"(main()
 {{
 {0}    scripts\mp\load::main();
     level.outofboundstriggers = getentarray( "OutOfBounds", "targetname" );
     level.kill_border_triggers = getentarray( "kill_border_trigger", "targetname" );
-    scripts\mp\compass::setupminimap( "compass_map_{1}" );
+    scripts\mp\compass::setupminimap( "{1}" );
     game["attackers"] = "allies";
     game["defenders"] = "axis";
     game["allies_outfit"] = "urban";
     game["axis_outfit"] = "woodland";
 }}
-)", level_scripts, map);
+)", level_scripts, compass_material);
 		}
 
 		void compile(const std::string& name, const std::string& source)

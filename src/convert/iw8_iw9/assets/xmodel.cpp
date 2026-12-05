@@ -167,7 +167,7 @@ namespace zonetool::iw8::converter::iw9::xmodel
 			| target::XMODEL_FLAG_LGV_NO_HISTORY
 			| target::XMODEL_FLAG_LGV_SINGLE_PROBE
 			| target::XMODEL_FLAG_LGV_THIN_OBJECT;
-		result->flags = 0x32000000 | (asset->flags & copied_flags);
+		result->flags = (asset->numsurfs ? 0x32000000 : 0x10000000) | (asset->flags & copied_flags);
 		result->contents = asset->contents ? 0x2C73B6C0 : 0;
 		result->scale = asset->scale;
 		result->radius = asset->radius;

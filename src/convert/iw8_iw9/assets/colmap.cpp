@@ -18,53 +18,75 @@ namespace zonetool::iw8::converter::iw9::colmap
 		std::string havok_data(data.value_or(std::string{}));
 		const auto name = map_name(asset->name);
 		utils::memory::allocator allocator;
-		auto sky_image = static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, ("sky_" + name).data()));
+		GfxImage* sky_image = nullptr;
 		const Material* sky_material_src = nullptr;
-		if (!sky_image)
+		if (const auto* world = static_cast<const GfxWorld*>(db_find_asset(ASSET_TYPE_GFXWORLD, asset->name)))
 		{
-			if (const auto* world = static_cast<const GfxWorld*>(db_find_asset(ASSET_TYPE_GFXWORLD, asset->name)))
+			auto best_zone = std::numeric_limits<unsigned short>::max();
+			auto best_extent = -1.0f;
+			for (auto i = 0u; world->surfaces.surfaces && i < world->surfaces.count; i++)
 			{
-				for (auto i = 0u; world->surfaces.surfaces && i < world->surfaces.count; i++)
+				const auto& surface = world->surfaces.surfaces[i];
+				const auto* mat = surface.material;
+				if (!mat || (mat->surfaceFlags & SURFACE_FLAG_SKY) == 0 || !mat->textureTable)
 				{
-					const auto* mat = world->surfaces.surfaces[i].material;
-					if (!mat || (mat->surfaceFlags & SURFACE_FLAG_SKY) == 0 || !mat->textureTable)
+					continue;
+				}
+
+				GfxImage* candidate = nullptr;
+				GfxImage* fallback = nullptr;
+				for (auto j = 0; j < mat->textureCount; j++)
+				{
+					const auto& tex = mat->textureTable[j];
+					if (!tex.image || !tex.image->name)
 					{
 						continue;
 					}
 
-					GfxImage* fallback = nullptr;
-					for (auto j = 0; j < mat->textureCount; j++)
+					if (tex.index == MATERIAL_TEXTURE_SKY)
 					{
-						const auto& tex = mat->textureTable[j];
-						if (!tex.image || !tex.image->name)
-						{
-							continue;
-						}
-
-						if (tex.index == MATERIAL_TEXTURE_SKY)
-						{
-							sky_image = tex.image;
-							break;
-						}
-
-						if (tex.index == MATERIAL_TEXTURE_LAYER_COLOR && !fallback)
-						{
-							fallback = tex.image;
-						}
-					}
-
-					if (!sky_image)
-					{
-						sky_image = fallback;
-					}
-
-					if (sky_image)
-					{
-						sky_material_src = mat;
+						candidate = tex.image;
 						break;
 					}
+
+					if (tex.index == MATERIAL_TEXTURE_LAYER_COLOR && !fallback)
+					{
+						fallback = tex.image;
+					}
+				}
+
+				if (!candidate)
+				{
+					candidate = fallback;
+				}
+
+				if (!candidate)
+				{
+					continue;
+				}
+
+				auto extent = 0.0f;
+				if (world->surfaces.surfaceBounds)
+				{
+					const auto& half = world->surfaces.surfaceBounds[i].bounds.halfSize;
+					extent = half[0] + half[1] + half[2];
+				}
+
+				const auto better_zone = surface.transientZone < best_zone;
+				const auto same_zone_larger = surface.transientZone == best_zone && extent > best_extent;
+				if (!sky_image || better_zone || same_zone_larger)
+				{
+					sky_image = candidate;
+					sky_material_src = mat;
+					best_zone = surface.transientZone;
+					best_extent = extent;
 				}
 			}
+		}
+
+		if (!sky_image)
+		{
+			sky_image = static_cast<GfxImage*>(db_find_asset(ASSET_TYPE_IMAGE, ("sky_" + name).data()));
 		}
 		const auto sky_material = material::dump_sky_material(sky_image, allocator, sky_material_src);
 

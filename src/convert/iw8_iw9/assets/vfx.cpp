@@ -889,6 +889,10 @@ namespace zonetool::iw8::converter::iw9::vfx
 			for (auto i = 0; i < emitter.numStates; i++)
 			{
 				convert_state(emitter.stateDefs[i], result.stateDefs[i], name, allocator);
+				if (result.stateDefs[i].flags & target::PARTICLE_STATE_DEF_FLAG_UNKNOWN_80000000000)
+				{
+					result.m_dataFlags |= target::USE_UNKNOWN_20;
+				}
 			}
 		}
 	}
