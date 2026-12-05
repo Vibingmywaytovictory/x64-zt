@@ -82,6 +82,8 @@ namespace zonetool::convert::iw8_iw9
 		std::unordered_set<zonetool::iw8::PhysicsAsset*> dumped_physics_assets;
 		std::vector<zonetool::iw8::XModel*> used_models;
 		std::vector<zonetool::iw8::XModel*> dumped_model_list;
+		std::vector<std::string> transient_zones;
+		zonetool::iw8::StreamingInfo* streaming_info = nullptr;
 
 		template <typename S>
 		S* header_as(void* header)
@@ -148,6 +150,42 @@ namespace zonetool::convert::iw8_iw9
 			dumped_model_list.clear();
 		}
 
+		std::vector<std::string> find_transient_zones(const std::string& zone_name)
+		{
+			std::vector<std::string> zones;
+			for (auto i = 1u;; i++)
+			{
+				auto name = std::format("{}_{:05}_tr", zone_name, i);
+				if (!game_files::find_zone(name))
+				{
+					return zones;
+				}
+
+				zones.emplace_back(std::move(name));
+			}
+		}
+
+		void dump_transient_zones()
+		{
+			namespace source = zonetool::iw8;
+			namespace target = zonetool::iw8::converter::iw9;
+
+			for (const auto& name : transient_zones)
+			{
+				if (const auto zone = db_find_asset(source::ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE, name))
+				{
+					target::gfxworldtransientzone::dump(header_as<source::GfxWorldTransientZone>(zone));
+				}
+
+				if (const auto zone = db_find_asset(source::ASSET_TYPE_FXWORLD_TRANSIENT_ZONE, name))
+				{
+					target::fxworld::dump(header_as<source::FxWorldTransientZone>(zone));
+				}
+			}
+
+			transient_zones.clear();
+		}
+
 		void dump_asset(const std::int32_t type, void* header)
 		{
 			namespace source = zonetool::iw8;
@@ -198,7 +236,7 @@ namespace zonetool::convert::iw8_iw9
 				target::pathdata::dump(header_as<source::PathData>(header));
 				break;
 			case source::ASSET_TYPE_STREAMING_INFO:
-				target::streaminginfo::dump(header_as<source::StreamingInfo>(header));
+				streaming_info = header_as<source::StreamingInfo>(header);
 				break;
 			case source::ASSET_TYPE_SCRIPTABLE:
 				target::scriptable::dump(header_as<source::ScriptableDef>(header));
@@ -235,17 +273,27 @@ namespace zonetool::convert::iw8_iw9
 			case source::ASSET_TYPE_VFX:
 				target::vfx::dump(header_as<source::ParticleSystemDef>(header));
 				break;
+			case source::ASSET_TYPE_IMPACT_FX:
+				target::impactfx::dump(header_as<source::FxImpactTable>(header));
+				break;
 			case source::ASSET_TYPE_GFXWORLD:
 				target::gfxworld::dump(header_as<source::GfxWorld>(header));
 				break;
 			case source::ASSET_TYPE_GFXWORLD_TRANSIENT_ZONE:
 				target::gfxworldtransientzone::dump(header_as<source::GfxWorldTransientZone>(header));
+				dump_transient_zones();
 				break;
 			case source::ASSET_TYPE_SCRIPTFILE:
 				target::scriptfile::dump(header_as<source::ScriptFile>(header));
 				break;
 			case source::ASSET_TYPE_SOUND_BANK:
 				target::sound::dump(header_as<source::SndBankResident>(header));
+				break;
+			case source::ASSET_TYPE_ANIM_PACKAGE:
+				target::animpackage::dump(header_as<source::WeaponAnimPackage>(header));
+				break;
+			case source::ASSET_TYPE_WEAPON:
+				target::weapon::dump(header_as<source::WeaponCompleteDef>(header));
 				break;
 			default:
 				break;
@@ -259,11 +307,20 @@ namespace zonetool::convert::iw8_iw9
 
 		void finish(const std::string& zone_name)
 		{
+			dump_transient_zones();
 			dump_used_assets();
 			zonetool::iw8::converter::iw9::material::dump_donor_techsets();
+			zonetool::iw8::converter::iw9::scriptable::dump_anim_trees();
 			zonetool::iw8::converter::iw9::netconststrings::dump_level_strings();
 			zonetool::iw8::converter::iw9::scriptfile::dump_generated_map_script();
 			zonetool::iw8::converter::iw9::sound::finish(zone_name);
+
+			if (streaming_info)
+			{
+				zonetool::iw8::converter::iw9::streaminginfo::dump(streaming_info);
+				streaming_info = nullptr;
+			}
+
 			zonetool::iw8::converter::iw9::write_csv(zone_name);
 		}
 
@@ -277,6 +334,9 @@ namespace zonetool::convert::iw8_iw9
 				zones.emplace_back("techsets_" + zone_name);
 				zones.emplace_back("worldwide/ww_" + zone_name);
 				zones.emplace_back("english/eng_" + zone_name);
+
+				transient_zones = find_transient_zones(zone_name);
+				zones.insert(zones.end(), transient_zones.begin(), transient_zones.end());
 			}
 
 			return zones;

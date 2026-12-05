@@ -6,23 +6,6 @@ namespace zonetool::iw9
 {
 	namespace
 	{
-		constexpr std::array sfx_package_strings
-		{
-			&WeaponSFXPackage::szAdsrBaseSetting, &WeaponSFXPackage::szWeapSndReflectionClass,
-			&WeaponSFXPackage::szWeapSndReflFrontOverride, &WeaponSFXPackage::szWeapSndReflDistantOverride,
-			&WeaponSFXPackage::szMountEnterExitString, &WeaponSFXPackage::szMountImpactString,
-		};
-
-		void dump_sound_bank(assetmanager::dumper& dump, SndBankTransient* bank)
-		{
-			dump.dump_asset(bank);
-		}
-
-		void parse_sound_bank(assetmanager::reader& read, SndBankTransient*& bank)
-		{
-			bank = read.read_asset<SndBankTransient>();
-		}
-
 		template <typename Walk>
 		void walk_curve(Walk& walk, SndCurve& curve)
 		{
@@ -184,162 +167,52 @@ namespace zonetool::iw9
 		walk_curve(walk, asset.curve);
 	}
 
-	void sfx_package::read(zone_reader& reader, WeaponSFXPackage* asset)
+	template <typename Walk>
+	void sfx_package::walk(Walk walk, WeaponSFXPackage& asset)
 	{
-		reader.push_stream(XFILE_BLOCK_VIRTUAL);
-		reader.read_string(asset->name);
-
-		if (const auto sounds = reader.read_single(asset->sounds, 7))
+		if (const auto sounds = walk.array(asset.sounds, 1, 7))
 		{
-			reader.read_string(sounds->name);
-			for (auto& sound : sounds->sounds)
+			walk.string(sounds->name);
+		}
+		walk.asset(ASSET_TYPE_SFX_PACKAGE, asset.unknown10);
+		walk.asset(ASSET_TYPE_SFX_PACKAGE, asset.unknown18);
+		if (const auto reactive = walk.array(asset.reactiveAudio, 1, 7))
+		{
+			for (auto& package : reactive->unknown0)
 			{
-				reader.read_string(sound.name);
+				walk.asset(ASSET_TYPE_REACTIVEAUDIOPACKAGE, package);
+			}
+			for (auto& package : reactive->unknown70)
+			{
+				walk.asset(ASSET_TYPE_REACTIVEAUDIOPACKAGE, package);
 			}
 		}
-
-		reader.read_asset(ASSET_TYPE_SFX_PACKAGE, asset->transientFallbackPackage);
-		reader.read_asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, asset->detailSoundBankNPC);
-		reader.read_asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, asset->detailSoundBankPlayer);
-		for (const auto string : sfx_package_strings)
-		{
-			reader.read_string(asset->*string);
-		}
-		reader.pop_stream();
-	}
-
-	void sfx_package::write(zone_base* zone, zone_buffer* buf)
-	{
-		auto* dest = buf->write(this->asset_);
-
-		buf->push_stream(XFILE_BLOCK_VIRTUAL);
-		dest->name = buf->write_str(this->name());
-
-		if (const auto sounds = write_array(buf, dest->sounds, 1, 7))
-		{
-			write_string(buf, sounds->name);
-			for (auto& sound : sounds->sounds)
-			{
-				write_string(buf, sound.name);
-			}
-		}
-
-		write_asset(zone, ASSET_TYPE_SFX_PACKAGE, dest->transientFallbackPackage);
-		write_asset(zone, ASSET_TYPE_SOUND_BANK_TRANSIENT, dest->detailSoundBankNPC);
-		write_asset(zone, ASSET_TYPE_SOUND_BANK_TRANSIENT, dest->detailSoundBankPlayer);
-		for (const auto string : sfx_package_strings)
-		{
-			write_string(buf, dest->*string);
-		}
-		buf->pop_stream();
-	}
-
-	void sfx_package::dump(WeaponSFXPackage* asset)
-	{
-		assetmanager::dumper dump;
-		if (!dump.open("sfxpkg\\"s + asset->name + ".sfxpkgb"))
-		{
-			return;
-		}
-
-		dump.dump_single(asset);
-		dump.dump_string(asset->name);
-		dump.dump_single(asset->sounds);
-		if (asset->sounds)
-		{
-			dump.dump_string(asset->sounds->name);
-			for (const auto& sound : asset->sounds->sounds)
-			{
-				dump.dump_string(sound.name);
-			}
-		}
-
-		dump.dump_asset(asset->transientFallbackPackage);
-		dump_sound_bank(dump, asset->detailSoundBankNPC);
-		dump_sound_bank(dump, asset->detailSoundBankPlayer);
-		for (const auto string : sfx_package_strings)
-		{
-			dump.dump_string(asset->*string);
-		}
-		dump.close();
-	}
-
-	WeaponSFXPackage* sfx_package::parse(const std::string& name, zone_memory* mem)
-	{
-		assetmanager::reader read(mem);
-		if (!read.open("sfxpkg\\"s + name + ".sfxpkgb"))
-		{
-			return nullptr;
-		}
-
-		ZONETOOL_INFO("Parsing sfxpkg \"%s\"...", name.data());
-
-		auto* asset = read.read_single<WeaponSFXPackage>();
-		asset->name = read.read_string();
-		if (const auto sounds = parse_single(read, asset->sounds))
-		{
-			sounds->name = read.read_string();
-			for (auto& sound : sounds->sounds)
-			{
-				sound.name = read.read_string();
-			}
-		}
-
-		parse_asset(read, asset->transientFallbackPackage);
-		parse_sound_bank(read, asset->detailSoundBankNPC);
-		parse_sound_bank(read, asset->detailSoundBankPlayer);
-		for (const auto string : sfx_package_strings)
-		{
-			asset->*string = read.read_string();
-		}
-		read.close();
-		return asset;
-	}
-
-	void sfx_package::init(const std::string& name, zone_memory* mem)
-	{
-		this->name_ = name;
-
-		if (this->referenced())
-		{
-			this->asset_ = mem->allocate<WeaponSFXPackage>();
-			this->asset_->name = mem->duplicate_string(name);
-			return;
-		}
-
-		this->asset_ = this->parse(name, mem);
-	}
-
-	void sfx_package::load_depending(zone_base* zone)
-	{
-		if (this->referenced())
-		{
-			return;
-		}
-
-		add_asset(zone, ASSET_TYPE_SFX_PACKAGE, this->asset_->transientFallbackPackage);
-		add_asset(zone, ASSET_TYPE_SOUND_BANK_TRANSIENT, this->asset_->detailSoundBankNPC);
-		add_asset(zone, ASSET_TYPE_SOUND_BANK_TRANSIENT, this->asset_->detailSoundBankPlayer);
-	}
-
-	std::string sfx_package::name()
-	{
-		return this->name_;
-	}
-
-	std::int32_t sfx_package::type()
-	{
-		return ASSET_TYPE_SFX_PACKAGE;
+		walk.asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, asset.unknown28);
+		walk.asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, asset.unknown30);
+		walk.string(asset.unknown50);
+		walk.string(asset.unknown58);
+		walk.string(asset.unknown60);
+		walk.string(asset.unknownA8);
+		walk.string(asset.unknownB0);
+		walk.asset(ASSET_TYPE_REACTIVEAUDIOPARAMS, asset.unknown108);
+		walk.asset(ASSET_TYPE_REACTIVEAUDIOPARAMS, asset.unknown110);
 	}
 
 	template <typename Walk>
 	void sound_bank_list::walk(Walk walk, SoundBankListDef& asset)
 	{
-		walk.array(asset.soundBankNames, asset.soundBankCount, 3);
+		walk.array(asset.soundBankNames, asset.soundBankCount, 7);
+	}
+
+	template <typename Walk>
+	void sound_event::walk(Walk, SoundEvent&)
+	{
 	}
 
 	template class walked_asset<sound_bank, SndBank, ASSET_TYPE_SOUND_BANK>;
 	template class walked_asset<sound_bank_transient, SndBankTransient, ASSET_TYPE_SOUND_BANK_TRANSIENT>;
 	template class walked_asset<snd_modifier, SndModifier, ASSET_TYPE_SNDMODIFIER>;
 	template class walked_asset<sound_bank_list, SoundBankListDef, ASSET_TYPE_SOUND_BANK_LIST>;
+	template class walked_asset<sfx_package, WeaponSFXPackage, ASSET_TYPE_SFX_PACKAGE>;
+	template class walked_asset<sound_event, SoundEvent, ASSET_TYPE_SOUNDEVENT>;
 }

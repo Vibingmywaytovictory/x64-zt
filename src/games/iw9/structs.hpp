@@ -3515,24 +3515,41 @@ namespace zonetool::iw9
 		MovementTime movement[32];
 	}; assert_sizeof(FootstepAnim, 0x204);
 
+	struct BlendSpace2DDef;
+
 	struct BlendSpace2DAnimEntry
 	{
-		XAnimParts* anim;
-		vec2_t animCoords;
-	}; assert_sizeof(BlendSpace2DAnimEntry, 0x10);
+		union
+		{
+			XAnimParts* anim;
+			BlendSpace2DDef* blendSpace;
+		};
+		char unknown8[0x10];
+	}; assert_sizeof(BlendSpace2DAnimEntry, 0x18);
+
+	enum BlendSpace2DFlags : std::uint8_t
+	{
+		BLEND_SPACE_2D_FLAG_NESTED = 0x2,
+	};
 
 	struct BlendSpace2DDef
 	{
-		const char* name;
-		vec2_t rangeX;
-		vec2_t rangeY;
+		XHash name;
+		scr_string_t unknown8;
+		scr_string_t unknownC;
+		char unknown10[0x10];
 		BlendSpace2DAnimEntry* animEntries;
 		unsigned int numAnimEntries;
-		unsigned int* triangleCoords;
-		unsigned int numTriangleCoords;
-		int blendTimeMs;
-		bool allAnimsNotify;
-	}; assert_sizeof(BlendSpace2DDef, 0x40);
+		char unknown2C[0x4];
+		unsigned int* unknown30;
+		unsigned int numUnknown30;
+		scr_string_t unknown3C;
+		char unknown40[0xC];
+		std::uint8_t flags;
+		char unknown4D[0x3];
+		scr_string_t unknown50;
+		char unknown54[0xC];
+	}; assert_sizeof(BlendSpace2DDef, 0x60);
 
 	enum weapAnimFiles_t
 	{
@@ -3580,11 +3597,55 @@ namespace zonetool::iw9
 		NUM_WEAP_ANIMS = 614,
 	};
 
+	struct Gesture;
+
+	struct WeaponAnimPackageTimers
+	{
+		char unknown0[0x276];
+	}; assert_sizeof(WeaponAnimPackageTimers, 0x276);
+
+	struct AnimTime
+	{
+		float time;
+		int unknown4;
+	}; assert_sizeof(AnimTime, 0x8);
+
+	struct AnimTimeList
+	{
+		char unknown0[0x4];
+		unsigned short numTimes;
+		char unknown6[0x2];
+		AnimTime* times;
+	}; assert_sizeof(AnimTimeList, 0x10);
+
+	struct AnimTimePair
+	{
+		int leftCount;
+		unsigned short numTimes1;
+		unsigned short numTimes2;
+		AnimTime* times1;
+		AnimTime* times2;
+	}; assert_sizeof(AnimTimePair, 0x18);
+
+	struct AnimTimeCounted
+	{
+		int numTimes;
+		char unknown4[0x4];
+		AnimTime* times;
+	}; assert_sizeof(AnimTimeCounted, 0x10);
+
+	struct WeaponAnimPackageTimeSets
+	{
+		unsigned short unknown0[7][4];
+		AnimTimeCounted* sets;
+	}; assert_sizeof(WeaponAnimPackageTimeSets, 0x40);
+
 	struct WeaponAnimPackage
 	{
-		const char* name;
+		XHash name;
 		XAnimParts** anims;
-		WeaponAnimPackageStateTimers* timers;
+		WeaponAnimPackageTimers* timers;
+		Gesture* gestures[5];
 		int meleeAnimPrimaryType;
 		int meleeAnimPrimaryCount;
 		unsigned char meleeAnimPrimarySet;
@@ -3593,9 +3654,16 @@ namespace zonetool::iw9
 		int meleeAnimAltCount;
 		unsigned char meleeAnimAltSet;
 		bool altMeleeRandomizeAnims;
+		char unknown58[0x8];
 		BlendSpace2DDef** blendSpaces;
-		FootstepAnim* footstep;
-	}; assert_sizeof(WeaponAnimPackage, 0x40);
+		AnimTimePair* footsteps;
+		AnimTimeList* unknown70;
+		AnimTimeList* unknown78;
+		AnimTimePair* unknown80;
+		WeaponAnimPackageTimeSets timeSets[24];
+	}; assert_sizeof(WeaponAnimPackage, 0x688);
+	assert_offsetof(WeaponAnimPackage, meleeAnimPrimaryType, 0x40);
+	assert_offsetof(WeaponAnimPackage, blendSpaces, 0x60);
 
 	struct XModelDetailCollision
 	{
@@ -4386,41 +4454,39 @@ namespace zonetool::iw9
 	struct WeaponSFXPackageSounds
 	{
 		const char* name;
-		SndAliasLookup sounds[96];
-	}; assert_sizeof(WeaponSFXPackageSounds, 0x308);
+		std::uint64_t sounds[119];
+	}; assert_sizeof(WeaponSFXPackageSounds, 0x3C0);
+
+	struct ReactiveAudioPackage;
+	struct ReactiveAudioParams;
+
+	struct WeaponSFXReactiveAudio
+	{
+		ReactiveAudioPackage* unknown0[14];
+		ReactiveAudioPackage* unknown70[14];
+	}; assert_sizeof(WeaponSFXReactiveAudio, 0xE0);
 
 	struct WeaponSFXPackage
 	{
-		const char* name;
+		XHash name;
 		WeaponSFXPackageSounds* sounds;
-		WeaponSFXPackage* transientFallbackPackage;
-		SndBankTransient* detailSoundBankNPC;
-		SndBankTransient* detailSoundBankPlayer;
-		unsigned char rattleSoundType;
-		const char* szAdsrBaseSetting;
-		const char* szWeapSndReflectionClass;
-		const char* szWeapSndReflFrontOverride;
-		const char* szWeapSndReflDistantOverride;
-		float weapSndFireVolumeShot1;
-		float weapSndFireVolumeShot2;
-		float weapSndFireVolumeShot3;
-		float weapSndProneFireLFEVolume;
-		float weapSndMediumRangeStart;
-		float weapSndFarRangeStart;
-		float weapSndDistantRangeStart;
-		unsigned int projExplosionReflClass;
-		int sfxImpactType;
-		MeleeImpactType sfxMeleeImpactType;
-		int sfxMaterialType;
-		const char* szMountEnterExitString;
-		const char* szMountImpactString;
-		unsigned int whizbyType;
-		unsigned int adsContextType;
-		unsigned int adsContextValue;
-		float speedOfSoundMult;
-		TriggerDisconnectSoundData triggerDisconnectSoundData;
-	}; assert_sizeof(WeaponSFXPackage, 0xB0);
-	assert_offsetof(WeaponSFXPackage, szMountEnterExitString, 0x80);
+		WeaponSFXPackage* unknown10;
+		WeaponSFXPackage* unknown18;
+		WeaponSFXReactiveAudio* reactiveAudio;
+		SndBankTransient* unknown28;
+		SndBankTransient* unknown30;
+		char unknown38[0x18];
+		const char* unknown50;
+		const char* unknown58;
+		const char* unknown60;
+		char unknown68[0x40];
+		const char* unknownA8;
+		const char* unknownB0;
+		char unknownB8[0x50];
+		ReactiveAudioParams* unknown108;
+		ReactiveAudioParams* unknown110;
+		char unknown118[0x8];
+	}; assert_sizeof(WeaponSFXPackage, 0x120);
 
 	enum GfxDecalVolumeMaterialFlags : std::uint32_t
 	{
@@ -7349,10 +7415,11 @@ namespace zonetool::iw9
 
 	struct SoundBankListDef
 	{
-		const char* name;
+		XHash name;
+		std::uint64_t* soundBankNames;
 		unsigned short soundBankCount;
-		unsigned int* soundBankNames;
-	}; assert_sizeof(SoundBankListDef, 0x18);
+		char unknown12[0xE];
+	}; assert_sizeof(SoundBankListDef, 0x20);
 
 	struct FootstepVFX;
 	struct XCompositeModelDef;
@@ -8252,6 +8319,8 @@ namespace zonetool::iw9
 	assert_offsetof(ScriptableDef, models, 0x88);
 
 	struct WeaponAttachment;
+	struct AttachmentBlueprint;
+	struct Camo;
 	struct WeaponDef;
 	struct NoteTrackToSoundEntry;
 	struct NoteTrackToSuitSoundEntry;
@@ -8878,15 +8947,6 @@ namespace zonetool::iw9
 		bool enabled;
 	}; assert_sizeof(HyperBurstInfo, 0xC);
 
-	struct WeaponDefOverlay
-	{
-		Material* materials[4];
-		GfxImage* images[4];
-		char unknown40[0x18];
-		const char* unknown58;
-		char unknown60[0x10];
-	}; assert_sizeof(WeaponDefOverlay, 0x70);
-
 	struct WeaponDefRumbleGraphs
 	{
 		char unknown0[0x18];
@@ -8953,8 +9013,8 @@ namespace zonetool::iw9
 
 	struct WeaponDefAnimData
 	{
-		char unknown0[0x104];
-	}; assert_sizeof(WeaponDefAnimData, 0x104);
+		char unknown0[0x84];
+	}; assert_sizeof(WeaponDefAnimData, 0x84);
 
 	struct WeaponDefAnimDataList
 	{
@@ -9032,6 +9092,19 @@ namespace zonetool::iw9
 		char unknown0[0x10];
 	}; assert_sizeof(WeaponDefSmallData, 0x10);
 
+	struct TriggerEffect
+	{
+		XHash name;
+		char unknown8[0x10];
+	}; assert_sizeof(TriggerEffect, 0x18);
+
+	struct WeaponAccuracyDef
+	{
+		XHash name;
+		unsigned short knotCount;
+		vec2_t* knots;
+	}; assert_sizeof(WeaponAccuracyDef, 0x18);
+
 	struct WeaponDef
 	{
 		const char* szInternalName;
@@ -9040,7 +9113,7 @@ namespace zonetool::iw9
 		XModel* unknown98;
 		XModel* unknownA0;
 		char unknownA8[0x8];
-		WeaponAnimPackage* unknownB0;
+		WeaponAnimPackage* szXAnims;
 		WeaponAnimPackage* unknownB8;
 		WeaponAnimPackage* unknownC0;
 		WeaponAnimPackage* unknownC8;
@@ -9050,7 +9123,15 @@ namespace zonetool::iw9
 		XAnimParts* unknownE8;
 		XAnimParts* unknownF0;
 		XAnimParts* unknownF8;
-		char unknown100[0x1A0];
+		WeaponDamageCommon damageData[6];
+		AnimDamageType deathAnimDamageType;
+		float terminateAtRange;
+		char unknown1F8[0x78];
+		int iFireTime;
+		int iFireDelay;
+		char unknown278[0x4];
+		int iFireTimeAkimbo;
+		char unknown280[0x20];
 		const char* unknown2A0;
 		const char* unknown2A8;
 		scr_string_t* unknown2B0;
@@ -9060,7 +9141,22 @@ namespace zonetool::iw9
 		unsigned int* unknown2D0;
 		char unknown2D8[0x30];
 		GfxImage* unknown308;
-		char unknown310[0x68];
+		char unknown310[0x8];
+		weapFireType_t fireType;
+		turretFireType_t turretFireType;
+		int burstCount;
+		targetAssistType_t targetAssistType;
+		targetAssistBehavior_t targetAssistBehavior;
+		float targetAssistRange;
+		float targetAssistAngle;
+		float targetAssistLosOffsetForward;
+		float targetAssistLosOffsetRight;
+		float targetAssistLosOffsetUp;
+		bool targetAssistOnlyAvailableInAds;
+		char unknown341[0x3];
+		ReloadType reloadType;
+		float burstFireCooldown;
+		char unknown34C[0x2C];
 		WeaponVFXPackage* vfxPackage;
 		char unknown380[0x8];
 		WeaponSFXPackage* sfxPackage;
@@ -9070,7 +9166,48 @@ namespace zonetool::iw9
 		Material* unknown3A8;
 		Material* unknown3B0;
 		Material* unknown3B8;
-		char unknown3C0[0x120];
+		int iReticleCenterSize;
+		int iReticleSideSize;
+		int iReticleMinOfs;
+		bool reticleCenterPulse;
+		char unknown3CD[0x3];
+		int iReticleShakeDuration;
+		int iReticleSettleDuration;
+		int iReticleNumBulletsToRapidFire;
+		activeReticleType_t activeReticleType;
+		bool useTurretViewmodelAnims;
+		bool useTurret3pIK;
+		char unknown3E2[0x2];
+		turret3pAnimType_t turret3pAnimType;
+		float turretFireAnimMinTime;
+		char unknown3EC[0xC];
+		vec3_t vStandOfsRot;
+		vec3_t vStandOfsRotPivot;
+		char unknown410[0xC];
+		vec3_t vStandRot;
+		vec3_t strafeMove;
+		vec3_t strafeRot;
+		AdsOffsetInterpolationType hipOffsetLerpType;
+		char unknown444[0x30];
+		vec3_t vDuckedRot;
+		char unknown480[0xC];
+		vec3_t vProneMove;
+		vec3_t vProneRot;
+		float adsForwardOffset;
+		float adsRoll;
+		float fPosMoveRate;
+		float fPosProneMoveRate;
+		float fStandMoveMinSpeed;
+		float fDuckedMoveMinSpeed;
+		float fProneMoveMinSpeed;
+		float fPosRotRate;
+		float fPosProneRotRate;
+		char unknown4C8[0x4];
+		float fStandRotMinSpeed;
+		float fDuckedRotMinSpeed;
+		float fProneRotMinSpeed;
+		float fReticleShakeMagnitude;
+		float fReticleRapidFireMultiplier;
 		XModel* unknown4E0;
 		XModel* unknown4E8;
 		GfxImage* unknown4F0;
@@ -9079,16 +9216,132 @@ namespace zonetool::iw9
 		GfxImage* unknown508;
 		Material* unknown510;
 		Material* unknown518;
-		char unknown520[0x38];
+		bool hideWarningIcons;
+		char unknown521[0x3];
+		float warningIconsDelay;
+		ammoCounterClipType_t ammoCounterClip;
+		int iStartAmmo;
+		char unknown530[0x1C];
+		int iMaxAmmo;
+		int shotCount;
+		char unknown554[0x4];
 		const char* unknown558;
-		char unknown560[0x98];
-		WeaponDefOverlay overlay;
-		char unknown668[0x290];
+		char unknown560[0x28];
+		bool hasMeleeFinisher;
+		char unknown589[0x3];
+		float autoAimRange;
+		float aimAssistRange;
+		float aimAssistRangeAds;
+		float aimAssistPitchSlowdown;
+		float aimAssistPitchSlowdownAds;
+		float aimAssistYawSlowdown;
+		float aimAssistYawSlowdownAds;
+		float aimAssistLockonStrength;
+		char unknown5AC[0x44];
+		float sprintDurationScale;
+		float sprintRestoreDelay;
+		ADSOverlay overlay;
+		WeapOverlayInteface_t overlayInterface;
+		float fAdsBobFactor;
+		float fAdsViewBobMult;
+		char unknown674[0x8];
+		float fAdsGunBobPitchScale;
+		char unknown680[0x4];
+		float fAdsGunBobTiltPitchScale;
+		float fAdsGunBobTiltYawScale;
+		float fAdsGunBobTiltRollScale;
+		float fAdsGunBobTiltBulletDirScale;
+		float fAdsGunBobTiltOffset;
+		float fAdsGunBobCrouchFactor;
+		char unknown69C[0x1C8];
+		float fHipSpreadStandMin;
+		float fHipSpreadDuckedMin;
+		float fHipSpreadProneMin;
+		float hipSpreadSprintMin;
+		float hipSpreadInAirMin;
+		float hipSpreadStandMax;
+		float hipSpreadDuckedMax;
+		float hipSpreadProneMax;
+		float hipSpreadSprintMax;
+		char unknown888[0x4];
+		float fHipSpreadDecayRate;
+		float fHipSpreadFireAdd;
+		float fHipSpreadTurnAdd;
+		float fHipSpreadMoveAdd;
+		float fHipSpreadDuckedDecay;
+		float fHipSpreadProneDecay;
+		float hipSpreadSprintDecay;
+		float hipSpreadInAirDecay;
+		float fHipReticleSidePos;
+		float fAdsIdleAmount;
+		float fHipIdleAmount;
+		float adsIdleSpeed;
+		float hipIdleSpeed;
+		float fIdleCrouchFactor;
+		float fIdleProneFactor;
+		char unknown8C8[0x8];
+		float fViewMaxPitch;
+		float fViewMaxYaw;
+		float adsIdleLerpStartTime;
+		float adsIdleLerpTime;
+		bool useUninterruptedAdsIdleMotion;
+		bool disableInputDrivenViewReturnDampening;
+		char unknown8E2[0x2];
+		float slideSpreadMin;
+		float slideSpreadMax;
+		float slideSpreadDecayRate;
+		float slideSpreadFireAdd;
+		float slideSpreadTurnAdd;
 		WeaponDefRumbleBlock unknown8F8;
 		char unknown9F8[0xA8];
 		WeaponDefAnimBlock unknownAA0;
 		WeaponDefRumblePair unknownAC8[2];
-		char unknownBF8[0xC30];
+		char unknownBF8[0xB70];
+		float adsFireAnimFrac;
+		float fireTimerLerpToAdsScale;
+		bool alwaysFireAtMaxRangeInAds;
+		bool adsAlignEnabled;
+		bool disableTagAlignX;
+		char unknown1773[0x1];
+		vec3_t adsAlignOffset;
+		AdsOffsetInterpolationType adsAlignOffsetLerpType;
+		AdsOffsetInterpolationType adsAlignLerpType;
+		float adsMovementAnimLerpStart;
+		float adsMovementAnimLerpEnd;
+		float dualWieldViewModelOffset;
+		float fScopeDriftDelay;
+		float fScopeDriftLerpInTime;
+		float fScopeDriftSteadyTime;
+		float fScopeDriftLerpOutTime;
+		float fScopeDriftSteadyFactor;
+		float fScopeDriftUnsteadyFactor;
+		weaponIconRatioType_t killIconRatio;
+		int iReloadAmmoAdd;
+		int iReloadStartAdd;
+		bool reloadTwoRound;
+		char unknown17B9[0x3];
+		int ammoDropStockMin;
+		int ammoDropClipPercentMin;
+		int ammoDropClipPercentMax;
+		float cameraShakeScale;
+		int cameraShakeDuration;
+		float cameraShakeRadius;
+		int iExplosionRadius;
+		int iExplosionRadiusMin;
+		int iExplosionForceRadius;
+		int iExplosionInnerDamage;
+		int iExplosionOuterDamage;
+		char unknown17E8[0x8];
+		float bulletExplDmgMultMin;
+		float bulletExplDmgMult;
+		char unknown17F8[0x4];
+		int iProjectileSpeed;
+		int iProjectileSpeedUp;
+		int iProjectileSpeedForward;
+		int iProjectileActivateDist;
+		int iProjectileDetonationRadius;
+		float projLifetime;
+		char unknown1814[0x14];
 		XModel* unknown1828;
 		char unknown1830[0x8];
 		ParticleSystemDef* unknown1838;
@@ -9104,9 +9357,60 @@ namespace zonetool::iw9
 		ParticleSystemDef* unknown18C8;
 		ParticleSystemDef* unknown18D0;
 		ParticleSystemDef* unknown18D8;
-		char unknown18E0[0x18];
+		vec3_t vProjectileColor;
+		guidedMissileType_t guidedMissileType;
+		float maxSteeringAccel;
+		int projIgnitionDelay;
 		ParticleSystemDef* unknown18F8;
-		char unknown1900[0x580];
+		float fAdsAimPitch;
+		float adsInCrosshairAlphaStart;
+		float adsInCrosshairAlphaEnd;
+		float adsOutCrosshairAlphaStart;
+		float adsOutCrosshairAlphaEnd;
+		char unknown1914[0xC];
+		float fAdsSpread;
+		float fAdsSpreadNVG;
+		float adsSpreadStartFrac;
+		float adsSpreadEndFrac;
+		char unknown1930[0x28];
+		float hipStartingGunKickPercent;
+		float hipStartingViewKickPercent;
+		int adsStartingKickBullets;
+		float adsStartingGunKickPercent;
+		float adsStartingViewKickPercent;
+		float hipEndingGunKickPercent;
+		float hipEndingViewKickPercent;
+		int adsEndingKickBullets;
+		float adsEndingGunKickPercent;
+		float adsEndingViewKickPercent;
+		char unknown1980[0xC];
+		float adsGunTiltOffset;
+		char unknown1990[0x4];
+		float hipGunTiltYawFactor;
+		float hipGunTiltRollFactor;
+		float hipGunTiltOffset;
+		char unknown19A0[0xFC];
+		float hipAngularViewKickDir[6];
+		float hipAngularViewKickDev[6];
+		float hipAngularViewKickStrengthMin[6];
+		float hipAngularViewKickStrengthMax[6];
+		float hipAngularViewKickPitchScale[6];
+		char unknown1B14[0x60];
+		float adsAngularViewKickPitchScale[6];
+		int adsAngularViewKickBullet[6];
+		char unknown1BA4[0x288];
+		float hipGunKickReturnAccelScale;
+		float adsGunKickReturnAccelScale;
+		char unknown1E34[0x4];
+		float adsGunKickReturnSpeedCurveScale;
+		char unknown1E3C[0x28];
+		float hipSpreadStandMoveMax;
+		float hipSpreadDuckedMoveMax;
+		float hipSpreadProneMoveMax;
+		float hipSpreadSprintMoveMax;
+		float hipSpreadInAirMoveMax;
+		float slideSpreadMoveMax;
+		char unknown1E7C[0x4];
 		WeaponDefCurvePair unknown1E80[10];
 		WeaponDefCountedBlock unknown2100[4];
 		WeaponDefRumbleEntry* unknown22A0;
@@ -9114,8 +9418,8 @@ namespace zonetool::iw9
 		char unknown22AC[0x4];
 		WeaponDefRumbleEntry** unknown22B0;
 		char unknown22B8[0x10];
-		void* accuracy;
-		char unknown22D0[0x68];
+		WeaponAccuracyDef* accuracyGraphs[2];
+		char unknown22D8[0x60];
 		const char* unknown2338;
 		const char* unknown2340;
 		char unknown2348[0x30];
@@ -9123,19 +9427,59 @@ namespace zonetool::iw9
 		char unknown2380[0x120];
 		RumbleInfo* unknown24A0;
 		RumbleInfo* unknown24A8;
-		void* unknown24B0;
-		void* unknown24B8;
-		char unknown24C0[0x18];
+		TriggerEffect* unknown24B0;
+		TriggerEffect* unknown24B8;
+		float heatAccumulationPerShot;
+		float heatDissipationPerSecond;
+		float heatSmokeStartThreshold;
+		float heatSmokeStopThreshold;
+		bool heatIsOpenBolt;
+		char unknown24D1[0x3];
+		tracerStyle_t tracerStyle;
 		TracerDef* unknown24D8;
 		TracerDef* unknown24E0;
 		LaserDef* unknown24E8;
 		LaserDef* unknown24F0;
 		LaserDef* unknown24F8;
 		LaserDef* unknown2500;
-		char unknown2508[0x28];
+		bool turretADSEnabled;
+		char unknown2509[0x3];
+		float turretADSTime;
+		float turretFov;
+		float turretFovADS;
+		float turretScopeZoomRate;
+		float turretScopeZoomMin;
+		float turretScopeZoomMax;
+		float turretOverheatPenalty;
+		char unknown2528[0x8];
 		ParticleSystemDef* unknown2530;
 		RumbleInfo* unknown2538;
-		char unknown2540[0xE0];
+		float turretBarrelSpinSpeed;
+		float turretBarrelSpinUpTime;
+		float turretBarrelSpinDownTime;
+		char unknown254C[0x5C];
+		float missileConeSoundRadiusAtTop;
+		float missileConeSoundRadiusAtBase;
+		float missileConeSoundHeight;
+		float missileConeSoundOriginOffset;
+		float missileConeSoundVolumescaleAtCore;
+		float missileConeSoundVolumescaleAtEdge;
+		float missileConeSoundVolumescaleCoreSize;
+		float missileConeSoundPitchAtTop;
+		float missileConeSoundPitchAtBottom;
+		float missileConeSoundPitchTopSize;
+		float missileConeSoundPitchBottomSize;
+		float missileConeSoundCrossfadeTopSize;
+		float missileConeSoundCrossfadeBottomSize;
+		bool meleeOverrideValues;
+		char unknown25DD[0x3];
+		float aim_automelee_lerp;
+		char unknown25E4[0x8];
+		float aim_automelee_maxPitchMovement;
+		float aim_automelee_maxYawMovement;
+		float player_meleeHeight;
+		float player_meleeWidth;
+		char unknown25FC[0x24];
 		Gesture* unknown2620;
 		Gesture* unknown2628;
 		Gesture* unknown2630;
@@ -9146,9 +9490,27 @@ namespace zonetool::iw9
 		RumbleInfo* unknown2660;
 		char unknown2668[0x10];
 		RumbleInfo* unknown2678;
-		char unknown2680[0xC0];
+		char unknown2680[0x34];
+		char transientBaseViewFlags;
+		char transientBaseWorldFlags;
+		bool hasAnyTransientModels;
+		bool blendFireAnimations;
+		bool sharedAmmo;
+		char unknown26B9[0x87];
 		XModel* unknown2740;
-		char unknown2748[0xE0];
+		char unknown2748[0xBC];
+		float blurSceneAdsInFraction;
+		float blurSceneAdsOutFraction;
+		bool altModeSameWeapon;
+		bool playAltGesturesForOffhandWeapons;
+		bool turretBarrelSpinEnabled;
+		bool missileConeSoundEnabled;
+		bool missileConeSoundPitchshiftEnabled;
+		bool missileConeSoundCrossfadeEnabled;
+		bool offhandHoldIsCancelable;
+		bool doNotAllowAttachmentsToOverrideSpread;
+		bool useScopeDrift;
+		char unknown2815[0x13];
 		Gesture* unknown2828;
 		Gesture* unknown2830;
 		char unknown2838[0x8];
@@ -9162,13 +9524,40 @@ namespace zonetool::iw9
 		Gesture* unknown2880;
 		char unknown2888[0x8];
 		ParticleSystemDef* unknown2890;
-		char unknown2898[0x30];
+		char unknown2898[0x24];
+		float chargeFireAtMaxDamageMultiplier;
+		int chargeMeterEffectBoneCount;
+		char unknown28C4[0x4];
 		ParticleSystemDef* unknown28C8;
-		char unknown28D0[0x58];
+		char unknown28D0[0x50];
+		bool chargeHudReveal;
+		char unknown2921[0x7];
 		RumbleInfo* unknown2928;
 		char unknown2930[0x8];
 		XModel* unknown2938;
-		char unknown2940[0x80];
+		char unknown2940[0x4];
+		WeaponSlot slot;
+		float maxTargetAngle;
+		bool spaceshipSecondaryWeapon;
+		char unknown294D[0x3];
+		float impulseFieldRadius;
+		float impulseFieldInitialSpeed;
+		float impulseFieldMaxSpeed;
+		float impulseFieldAcceleration;
+		float impulseFieldInAirImpulseMultiplier;
+		float impulseFieldInAirImpulseMultiplierInterpTime;
+		float impulseFieldSlideMultiplier;
+		float impulseFieldSlideMultiplierInterpTime;
+		bool impulseFieldIsPush;
+		bool impulseFieldAffectsFriendlies;
+		bool impulseFieldAffectsSelf;
+		bool impulseFieldAffectsProne;
+		bool regenerationEnabled;
+		char unknown2975[0x3];
+		int regenerationTimeMs;
+		int regenerationAddTimeMs;
+		int regenerationAmount;
+		char unknown2984[0x3C];
 		ParticleSystemDef* unknown29C0;
 		char unknown29C8[0x10];
 		unsigned int numAnimOverrides;
@@ -9181,11 +9570,56 @@ namespace zonetool::iw9
 		unsigned int numVfxOverrides;
 		char unknown2A74[0x4];
 		WeaponDefVFXOverride* vfxOverrides;
-		char unknown2A80[0xC0];
+		float reactiveEmitterDelay;
+		float grenadeDangerIconDistance;
+		float bulletDirGunAngleModifierIdleHip;
+		float bulletDirGunAngleModifierIdleAds;
+		float bulletDirGunAngleModifierGunKickHip;
+		float bulletDirGunAngleModifierGunKickAds;
+		float bulletDirGunAngleModifierGunTiltHip;
+		float bulletDirGunAngleModifierGunTiltAds;
+		float viewClampPitchCatchUpTimeSec;
+		float viewClampYawCatchUpTimeSec;
+		bool mountTopEnable;
+		bool mountTopYawClamp;
+		char unknown2AAA[0x2];
+		float mountTopYawMax;
+		char unknown2AB0[0x10];
+		float mountTopGunKickScale;
+		char unknown2AC4[0x4];
+		float mountTopViewKickScale;
+		char unknown2ACC[0x4];
+		int mountTopEnterDurationMs;
+		int mountTopExitDurationMs;
+		float mountTopEdgeToEyeDistanceForward;
+		float mountTopEdgeToEyeDistanceAbove;
+		char unknown2AE0[0x20];
+		float mountSideRoll;
+		float mountSideRollStartFrac;
+		float mountSideRollEndFrac;
+		float mountSideGunKickScale;
+		char unknown2B10[0x4];
+		float mountSideViewKickScale;
+		char unknown2B18[0x4];
+		int mountSideEnterDurationMs;
+		int mountSideExitDurationMs;
+		float mountSideEdgeToEyeDistanceForward;
+		float mountSideEdgeToEyeDistanceAbove;
+		char unknown2B2C[0x14];
 		WeaponDefRumbleScriptBlock unknown2B40;
 		char unknown2D70[0x50];
 		WeaponDefRumbleScriptBlock unknown2DC0;
-		char unknown2FF0[0xD4];
+		char unknown2FF0[0xC];
+		float adsFireMotionBlur;
+		int adsFireMotionBlurDurationMs;
+		float adsFireMotionBlurDecayExponent;
+		float hipFireMotionBlur;
+		int hipFireMotionBlurDurationMs;
+		float hipFireMotionBlurDecayExponent;
+		char unknown3014[0x14];
+		float adsCameraShakeRotationScale;
+		float adsCameraShakeTranslationScale;
+		char unknown3030[0x94];
 		WeaponDefScriptStringEntry unknown30C4[19];
 		WeaponDefScriptStringEntry unknown32D8[19];
 		char unknown34EC[0x4];
@@ -9215,6 +9649,27 @@ namespace zonetool::iw9
 		WeaponCurveSet* sets;
 	}; assert_sizeof(WeaponCurveSetList, 0x10);
 
+	struct WeaponBlueprint
+	{
+		XHash name;
+		char unknown8[0x8];
+		const char* unknown10;
+		WeaponAttachment* attachments[15];
+		AttachmentBlueprint* attachmentBlueprints[15];
+		GfxImage* unknown108[6];
+		char unknown138[0x28];
+		const char* unknown160;
+		char unknown168[0x8];
+		const char* unknown170;
+		char unknown178[0x8];
+		Camo* camo;
+		ScriptBundleData bundle;
+		char unknown1A8[0x20];
+	}; assert_sizeof(WeaponBlueprint, 0x1C8);
+	assert_offsetof(WeaponBlueprint, attachmentBlueprints, 0x90);
+	assert_offsetof(WeaponBlueprint, camo, 0x180);
+	assert_offsetof(WeaponBlueprint, bundle, 0x188);
+
 	struct WeaponBlueprintData
 	{
 		char unknown0[0x12C];
@@ -9224,7 +9679,7 @@ namespace zonetool::iw9
 	{
 		unsigned int numBlueprints;
 		char unknown4[0x4];
-		void** blueprints;
+		WeaponBlueprint** blueprints;
 		WeaponBlueprintData** data;
 	}; assert_sizeof(WeaponBlueprintList, 0x18);
 
@@ -9272,14 +9727,33 @@ namespace zonetool::iw9
 		unsigned char numUnknown388;
 		char unknown381[0x7];
 		unsigned long long* unknown388;
-		char unknown390[0xA8];
+		ZoomSettings zoomSettings;
+		int iAdsTransInTime;
+		int iAdsTransOutTime;
+		int iAdsTransInToOutTime;
+		int iAdsTransOutToInTime;
+		char unknown410[0x10];
+		int iClipSize;
+		ImpactType vfxImpactType;
+		char unknown428[0x8];
+		float penetrateMultiplier;
+		char unknown434[0x4];
 		Material* killIconMat;
 		Material* dpadIconMat;
 		Material* dpadIconInactiveMat;
 		GfxImage* killIconImg;
 		GfxImage* dpadIconImg;
 		GfxImage* dpadIconInactiveImg;
-		char unknown468[0x20];
+		int ammoDropStockMax;
+		bool useSceneDof;
+		char unknown46D[0x3];
+		float adsDofPhysicalFstop;
+		float adsDofPhysicalFocusDistance;
+		bool adsDofPhysicalFocalTag;
+		char unknown479[0x3];
+		float adsDofPhysicalReloadFstop;
+		float adsDofPhysicalReloadFocusDistance;
+		char unknown484[0x4];
 		const char* unknown488;
 		const char* unknown490;
 		char unknown498[0x8];
@@ -9450,41 +9924,28 @@ namespace zonetool::iw9
 		unsigned int attachments[16];
 	}; assert_sizeof(OverrideBindingList, 0x44);
 
+	struct ReactiveVFXPackage;
+
+	struct WeaponVFXReactivePackages
+	{
+		ReactiveVFXPackage* unknown0[14];
+		ReactiveVFXPackage* unknown70[14];
+	}; assert_sizeof(WeaponVFXReactivePackages, 0xE0);
+
+	struct WeaponVFXPackage;
+
 	struct WeaponVFXPackageDefs
 	{
-		FxCombinedDef viewFlashEffect;
-		FxCombinedDef worldFlashEffect;
-		FxCombinedDef viewFlashADSEffect;
-		FxCombinedDef viewFlashFirstEffect;
-		FxCombinedDef worldFlashFirstEffect;
-		FxCombinedDef viewFlashFirstADSEffect;
-		FxCombinedDef viewFlashOverchargeEffect;
-		FxCombinedDef viewFlashOverchargeADSEffect;
-		FxCombinedDef worldFlashOverchargeEffect;
-		FxCombinedDef viewShellEjectEffect;
-		FxCombinedDef worldShellEjectEffect;
-		FxCombinedDef viewLastShotEjectEffect;
-		FxCombinedDef worldLastShotEjectEffect;
-		FxCombinedDef viewMagEjectEffect;
-		FxCombinedDef viewMuzzleSmokeEffect;
-		FxCombinedDef worldMuzzleSmokeEffect;
-		FxCombinedDef viewBarrelSmokeEffect;
-		FxCombinedDef worldBarrelSmokeEffect;
-		FxCombinedDef viewEjectionPortSmokeEffect;
-		FxCombinedDef worldEjectionPortSmokeEffect;
-		FxCombinedDef viewDlcEffect0;
-		FxCombinedDef worldDlcEffect0;
-		FxCombinedDef viewDlcEffect1;
-		FxCombinedDef worldDlcEffect1;
-		FxCombinedDef viewDlcEffect2;
-		FxCombinedDef worldDlcEffect2;
-		FxCombinedDef viewDlcEffect3;
-		FxCombinedDef worldDlcEffect3;
-	}; assert_sizeof(WeaponVFXPackageDefs, 0xE0);
+		FxCombinedDef unknown0[20];
+		WeaponVFXReactivePackages* reactivePackages;
+		FxCombinedDef unknownA8[23];
+		char unknown160[0x8];
+		WeaponVFXPackage* unknown168;
+	}; assert_sizeof(WeaponVFXPackageDefs, 0x170);
 
 	struct WeaponVFXPackage
 	{
-		const char* name;
+		XHash name;
 		WeaponVFXPackageDefs* vfx;
 	}; assert_sizeof(WeaponVFXPackage, 0x10);
 
@@ -10036,12 +10497,12 @@ namespace zonetool::iw9
 		XHash name;
 		int count;
 		char unknownC[4];
-		const char** unknown10;
-		unsigned int* unknown18;
-		char unknown20[0x88];
-		ImpactFxTable** unknownA8;
-		unsigned char* unknownB0;
-		int unknownB8;
+		const char** names;
+		unsigned int* genericToRegistered;
+		int registeredToGeneric[34];
+		ImpactFxTable** tables;
+		unsigned char* runtimeCache;
+		int runtimeCacheSize;
 		char unknownBC[4];
 	}; assert_sizeof(ImpactTypeToImpactFxTable, 0xC0);
 
@@ -13649,21 +14110,15 @@ namespace zonetool::iw9
 
 	struct TracerDef
 	{
-		const char* name;
-		FxCombinedDef effect;
-		FxCombinedDef viewmodelEffect;
-		unsigned int drawInterval;
-		float speed;
-		bool drawLegacyTracer;
-		bool fadeOverTime;
-		float fadeTime;
+		XHash name;
+		char unknown8[0x8];
+		FxCombinedDef effects[10];
+		char unknown60[0x68];
+		TracerDef* unknownC8;
+		char unknownD0[0x8];
 		Material* material;
-		float beamLength;
-		float beamWidth;
-		float screwRadius;
-		float screwDist;
-		vec4_t colors[5];
-	}; assert_sizeof(TracerDef, 0x90);
+		char unknownE0[0x60];
+	}; assert_sizeof(TracerDef, 0x140);
 
 	struct ClientCharacter
 	{
@@ -13731,7 +14186,7 @@ namespace zonetool::iw9
 
 	struct CoverSelector
 	{
-		const char* name;
+		XHash name;
 		scr_string_t scrName;
 		float distanceWeight;
 		bool useDistanceSquared;
@@ -13760,27 +14215,26 @@ namespace zonetool::iw9
 		float heightWeight;
 		float targetHeightWeight;
 		float stickinessWeight;
-	}; assert_sizeof(CoverSelector, 0x78);
+		char unknown78[0x10];
+	}; assert_sizeof(CoverSelector, 0x88);
+
+	struct ReticleImageList
+	{
+		unsigned int numImages;
+		char unknown4[0x4];
+		GfxImage** images;
+	}; assert_sizeof(ReticleImageList, 0x10);
 
 	struct ReticleDef
 	{
-		const char* name;
+		XHash name;
 		const char* widgetName;
-		bool lockReticleToTag;
-		bool primaryAffectedByEMP;
-		bool secondaryAffectedByEMP;
-		float offsetFromTag;
-		bool scaleWithFOV;
-		float primaryDefaultScale;
-		float secondaryDefaultScale;
-		const char* secondaryWidgetName;
-		bool secondaryLockReticleToTag;
-		float secondaryOffsetFromTag;
-		float naturalDistance;
-		int naturalFOV;
-		float minReticleScale;
-		float maxReticleScale;
-	}; assert_sizeof(ReticleDef, 0x48);
+		const char* unknown10;
+		char unknown18[0x20];
+		ReticleImageList* images;
+		char unknown40[0x8];
+		const char* unknown48;
+	}; assert_sizeof(ReticleDef, 0x50);
 
 	struct hkcdSimdTreeNode
 	{
@@ -13956,17 +14410,20 @@ namespace zonetool::iw9
 
 	struct Camo
 	{
-		const char* name;
+		XHash name;
 		scr_string_t internalName;
-		MaterialTextureDef* textureDefs;
-		unsigned int textureDefCount;
-		unsigned int colorTint[3];
-		unsigned int albedoMapScaleBias[3];
-		unsigned int normalMapScaleBias[3];
-		vec4_t uvScaleOffset[3];
-		vec4_t uvRotate[3];
-		char blendMapChannels;
-	}; assert_sizeof(Camo, 0xA8);
+		char unknownC[0x4];
+		GfxImage* unknown10[3];
+		GfxImage* unknown28[3];
+		GfxImage* unknown40[3];
+		GfxImage* unknown58[3];
+		GfxImage* unknown70;
+		char unknown78[0x128];
+		FxCombinedDef unknown1A0;
+		char unknown1A8[0x18];
+		FxCombinedDef unknown1C0;
+		MaterialAnimation* unknown1C8;
+	}; assert_sizeof(Camo, 0x1D0);
 
 	struct StaticModelCollisionCompressedInstance
 	{
@@ -14094,6 +14551,124 @@ namespace zonetool::iw9
 		BehaviorTreeDecorator* decorators;
 	}; assert_sizeof(BehaviorTree, 0x38);
 
+	struct BehaviorSequencerValue
+	{
+		unsigned char type;
+		char unknown1[0x3];
+		scr_string_t value;
+		char unknown8[0x8];
+	}; assert_sizeof(BehaviorSequencerValue, 0x10);
+
+	struct BehaviorSequencerValueList
+	{
+		scr_string_t name;
+		int valueCount;
+		BehaviorSequencerValue* values;
+	}; assert_sizeof(BehaviorSequencerValueList, 0x10);
+
+	struct BehaviorSequencerParamSet
+	{
+		char unknown0[0x8];
+		BehaviorSequencerValueList lists[8];
+	}; assert_sizeof(BehaviorSequencerParamSet, 0x88);
+
+	struct BehaviorSequencerBranch
+	{
+		char unknown0[0x8];
+		BehaviorSequencerValue* unknown8;
+		int numUnknown8;
+		char unknown14[0x4];
+		scr_string_t unknown18;
+		char unknown1C[0xC];
+		BehaviorSequencerValue* unknown28;
+		int numUnknown28;
+		char unknown34[0x4];
+		scr_string_t unknown38;
+		char unknown3C[0x4];
+	}; assert_sizeof(BehaviorSequencerBranch, 0x40);
+
+	union BehaviorSequencerStepData
+	{
+		BehaviorSequencerParamSet params;
+		BehaviorSequencerBranch branch;
+	}; assert_sizeof(BehaviorSequencerStepData, 0x88);
+
+	struct BehaviorSequencerStep
+	{
+		char unknown0[0x4];
+		int numUnknown8;
+		unsigned int* unknown8;
+		int numUnknown18;
+		char unknown14[0x4];
+		unsigned int* unknown18;
+		BehaviorSequencerStepData data;
+		unsigned char dataType;
+		char unknownA9[0xF];
+		scr_string_t unknownB8;
+		scr_string_t unknownBC;
+		scr_string_t unknownC0;
+		scr_string_t unknownC4;
+	}; assert_sizeof(BehaviorSequencerStep, 0xC8);
+
+	struct BehaviorSequencerUnknown10
+	{
+		scr_string_t unknown0;
+		unsigned char hasUnknown8;
+		char unknown5[0x3];
+		scr_string_t unknown8;
+		char unknownC[0xC];
+	}; assert_sizeof(BehaviorSequencerUnknown10, 0x18);
+
+	struct BehaviorSequencerUnknown40
+	{
+		char unknown[0x58];
+	}; assert_sizeof(BehaviorSequencerUnknown40, 0x58);
+
+	struct BehaviorSequencerUnknown50
+	{
+		scr_string_t unknown0;
+		unsigned char hasUnknown8;
+		char unknown5[0x3];
+		scr_string_t unknown8;
+		char unknownC[0x8];
+		unsigned char type;
+		char unknown15[0x3];
+	}; assert_sizeof(BehaviorSequencerUnknown50, 0x18);
+
+	struct BehaviorSequencerUnknown60
+	{
+		BehaviorSequencerValueList list;
+		unsigned char type;
+		char unknown11[0x7];
+	}; assert_sizeof(BehaviorSequencerUnknown60, 0x18);
+
+	struct BehaviorSequencer
+	{
+		XHash name;
+		scr_string_t unknown8;
+		char unknownC[0x4];
+		BehaviorSequencerUnknown10* unknown10;
+		int numUnknown10;
+		int numUnknown20;
+		scr_string_t* unknown20;
+		int stepCount;
+		char unknown2C[0x4];
+		BehaviorSequencerStep* steps;
+		int numUnknown40;
+		char unknown3C[0x4];
+		BehaviorSequencerUnknown40* unknown40;
+		int numUnknown50;
+		char unknown4C[0x4];
+		BehaviorSequencerUnknown50* unknown50;
+		int numUnknown60;
+		char unknown5C[0x4];
+		BehaviorSequencerUnknown60* unknown60;
+		scr_string_t unknown68;
+		scr_string_t unknown6C;
+		scr_string_t unknown70;
+		char unknown74[0x14];
+	}; assert_sizeof(BehaviorSequencer, 0x88);
+
 	struct XStreamName
 	{
 		const char* name;
@@ -14116,15 +14691,18 @@ namespace zonetool::iw9
 
 	struct EquipmentClothData
 	{
-		char* foleyName;
-		char* footstepName;
-	};
+		const char* foleyName;
+		const char* footstepName;
+		SndBankTransient* unknown10;
+		SndBankTransient* unknown18;
+	}; assert_sizeof(EquipmentClothData, 0x20);
 
 	struct EquipmentWeaponRattleData
 	{
-		char* szName;
+		const char* szName;
 		float priority;
-	};
+		char unknownC[0x4];
+	}; assert_sizeof(EquipmentWeaponRattleData, 0x10);
 
 	struct EquipmentSndChance
 	{
@@ -14136,89 +14714,102 @@ namespace zonetool::iw9
 	struct EquipmentChanceMoveTypes
 	{
 		EquipmentSndChance* chances;
-	};
+	}; assert_sizeof(EquipmentChanceMoveTypes, 0x8);
 
 	struct EquipmentChanceRattleTypes
 	{
 		EquipmentChanceMoveTypes* chances;
-	};
+	}; assert_sizeof(EquipmentChanceRattleTypes, 0x8);
 
 	struct EquipmentSoundSet
 	{
-		SndAliasList* soundPLR;
-		SndAliasList* soundNPC;
-	}; assert_sizeof(EquipmentSoundSet, 0x10);
+		char unknown0[0x18];
+	}; assert_sizeof(EquipmentSoundSet, 0x18);
 
 	struct EquipSoundSetFootstepActionType
 	{
-		EquipmentSoundSet left[11];
-		EquipmentSoundSet right[11];
-	};
+		EquipmentSoundSet left[15];
+		EquipmentSoundSet right[15];
+	}; assert_sizeof(EquipSoundSetFootstepActionType, 0x2D0);
 
 	struct EquipSoundSetFootsteps
 	{
 		EquipSoundSetFootstepActionType actionType[4];
-	}; assert_sizeof(EquipSoundSetFootsteps, 0x580);
+	}; assert_sizeof(EquipSoundSetFootsteps, 0xB40);
+
+	struct EquipSoundSetUnknown90
+	{
+		EquipmentSoundSet soundSets[6];
+	}; assert_sizeof(EquipSoundSetUnknown90, 0x90);
 
 	struct EquipSoundSetMoveLeadTypes
 	{
 		EquipmentSoundSet* soundSetsPre;
 		EquipmentSoundSet* soundSetsPost;
-	};
+	}; assert_sizeof(EquipSoundSetMoveLeadTypes, 0x10);
 
 	struct EquipSoundSetMoveTypes
 	{
 		EquipmentSoundSet* soundSets;
-	};
+	}; assert_sizeof(EquipSoundSetMoveTypes, 0x8);
 
 	struct EquipSoundSetMantleTypes
 	{
-		EquipmentSoundSet soundSets[35];
-	}; assert_sizeof(EquipSoundSetMantleTypes, 0x230);
+		EquipmentSoundSet soundSets[87];
+	}; assert_sizeof(EquipSoundSetMantleTypes, 0x828);
 
 	struct EquipSoundSetStanceTypes
 	{
-		EquipmentSoundSet soundSets[4];
-	}; assert_sizeof(EquipSoundSetStanceTypes, 0x40);
+		EquipmentSoundSet soundSets[20];
+	}; assert_sizeof(EquipSoundSetStanceTypes, 0x1E0);
 
 	struct EquipSoundSetMeleeVM
 	{
 		EquipmentSoundSet soundSets[14][3][2][4][3];
-	}; assert_sizeof(EquipSoundSetMeleeVM, 0x3F00);
+	}; assert_sizeof(EquipSoundSetMeleeVM, 0x5E80);
 
 	struct EquipSoundSetMeleeWM
 	{
 		EquipmentSoundSet soundSets[8][3][2][4][3];
-	}; assert_sizeof(EquipSoundSetMeleeWM, 0x2400);
+	}; assert_sizeof(EquipSoundSetMeleeWM, 0x3600);
 
 	struct EquipSoundSetMeleeWorld
 	{
 		EquipmentSoundSet soundSets[8][3][2][4];
-	};
+	}; assert_sizeof(EquipSoundSetMeleeWorld, 0x1200);
 
-	struct EquipmentSoundTable
+	struct EquipmentClothSoundSets
 	{
-		const char* szName;
 		unsigned int numClothTypes;
-		unsigned int numWeaponRattleTypes;
-		unsigned int numMoveTypes;
-		unsigned int numStanceTypes;
+		char unknown4[0x4];
 		EquipmentClothData* clothTypes;
-		EquipmentWeaponRattleData* weaponRattleTypes;
-		EquipmentChanceRattleTypes* chancesPLR;
-		EquipmentChanceRattleTypes* chancesNPC;
 		EquipSoundSetFootsteps* mvmtClothFootstepSoundSets;
 		EquipSoundSetFootsteps* mvmtClothFootstepCeilingSoundSets;
+		EquipSoundSetFootsteps* unknown20;
+		EquipSoundSetUnknown90* unknown28;
 		EquipSoundSetMoveLeadTypes* mvmtClothFoleySoundSets;
-		EquipSoundSetMoveTypes* mvmtRattleSoundSets;
-		EquipSoundSetMoveTypes mvmtAccentSoundSets;
 		EquipSoundSetMantleTypes* mvmtMantleSoundSets;
 		EquipSoundSetStanceTypes* mvmtStanceSoundSets;
 		EquipSoundSetMeleeVM* meleeAttackVMSoundSets;
 		EquipSoundSetMeleeWM* meleeAttackWMSoundSets;
 		EquipSoundSetMeleeWM* meleeCharacterSoundSets;
+	}; assert_sizeof(EquipmentClothSoundSets, 0x60);
+
+	struct EquipmentSoundTable
+	{
+		XHash name;
+		unsigned int numWeaponRattleTypes;
+		unsigned int numMoveTypes;
+		char unknown10[0x8];
+		EquipmentClothSoundSets* clothSoundSets;
+		EquipmentWeaponRattleData* weaponRattleTypes;
+		EquipmentChanceRattleTypes* chancesPLR;
+		EquipmentChanceRattleTypes* chancesNPC;
+		EquipmentChanceRattleTypes* unknown38;
+		EquipSoundSetMoveTypes* mvmtRattleSoundSets;
+		EquipSoundSetMoveTypes mvmtAccentSoundSets;
 		EquipSoundSetMeleeWorld meleeWorldSoundSets;
-	}; assert_sizeof(EquipmentSoundTable, 0xC88);
+	}; assert_sizeof(EquipmentSoundTable, 0x1250);
 
 	enum GestureType : std::int32_t
 	{
@@ -14228,16 +14819,29 @@ namespace zonetool::iw9
 	{
 	};
 
+	struct GestureUnknown88Entry
+	{
+		char unknown0[0x8];
+	}; assert_sizeof(GestureUnknown88Entry, 0x8);
+
+	struct GestureUnknown88
+	{
+		char unknown0[0x4];
+		unsigned short numUnknown8;
+		unsigned short numUnknown10;
+		GestureUnknown88Entry* unknown8;
+		GestureUnknown88Entry* unknown10;
+	}; assert_sizeof(GestureUnknown88, 0x18);
+
 	struct Gesture
 	{
-		const char* name;
-		GestureType type;
-		GesturePriority priority;
-		bool looping;
+		XHash name;
+		char unknown8[0x10];
 		XAnimParts** anims;
-		char __pad0[0x268];
-		scr_string_t ikTargetEntityBoneName;
-	}; assert_sizeof(Gesture, 0x290);
+		char unknown20[0x68];
+		GestureUnknown88 unknown88;
+		char unknownA0[0x38];
+	}; assert_sizeof(Gesture, 0xD8);
 
 	struct ClothAssetBoneMapping
 	{
@@ -14672,7 +15276,7 @@ namespace zonetool::iw9
 
 	struct EnemySelector
 	{
-		const char* name;
+		XHash name;
 		scr_string_t scrName;
 		int threatVisible;
 		int threatFullyAware;
@@ -14699,7 +15303,8 @@ namespace zonetool::iw9
 		float threatDistanceMaxThreat;
 		float threatMinDistToIgnore;
 		float threatMinSuppression;
-	}; assert_sizeof(EnemySelector, 0x70);
+		char unknown70[0x10];
+	}; assert_sizeof(EnemySelector, 0x80);
 
 	struct TTFDef
 	{
@@ -14968,7 +15573,8 @@ namespace zonetool::iw9
 		int reticleCenterSize;
 		int reticleSideSize;
 		const char* szLUICrosshairWidget;
-	}; assert_sizeof(AttGeneral, 0x38);
+		ReticleImageList* unknown38;
+	}; assert_sizeof(AttGeneral, 0x40);
 
 	struct AttAimAssist
 	{
@@ -15302,52 +15908,32 @@ namespace zonetool::iw9
 	{
 		RumbleInfo* fireRumble;
 		RumbleInfo* meleeImpactRumble;
-	}; assert_sizeof(AttRumbles, 0x10);
+		TriggerEffect* unknown10;
+		TriggerEffect* unknown18;
+	}; assert_sizeof(AttRumbles, 0x20);
 
 	struct AttProjectile
 	{
-		char __pad0[0x28];
-		XModel* projectileModel;
-		weapProjExposion_t projExplosionType;
-		FxCombinedDef projExplosionEffect;
-		bool projExplosionEffectForceNormalUp;
-		SndAliasLookup projExplosionSound;
-		unsigned int projExplosionReflClass;
-		FxCombinedDef projDudEffect;
-		FxCombinedDef projTimeoutEffect;
-		SndAliasLookup projDudSound;
-		SndAliasLookup projTimeoutSound;
-		bool disableFxOnTimeout;
-		bool projImpactExplode;
-		bool disableProjectileCrumpleCheck;
-		float destabilizationRateTime;
-		float destabilizationCurvatureMax;
-		int destabilizeDistance;
-		FxCombinedDef vmProjBodyEffect;
-		FxCombinedDef projBodyEffect;
-		FxCombinedDef projTrailEffect;
-		FxCombinedDef projBeaconEffect;
-		int projIgnitionDelay;
-		FxCombinedDef projIgnitionEffect;
-		SndAliasLookup projIgnitionSound;
-		WeapStickinessType stickiness;
-		int fuseTime;
-		int aiFuseTime;
-		bool stickToPlayers;
-		bool stickToVehicles;
-		bool stickToTurrets;
-		bool stickToNonStick;
-		bool timedDetonation;
-		bool isPredictedProjectile;
-		bool useSteppedExplosionDamage;
-		int clientTrajectoryBlendOutTime;
-		int serverTrajectoryBlendInTime;
-		float reactiveMotionRadiusScale;
-		float reactiveMotionFrequencyScale;
-		float reactiveMotionAmplitudeScale;
-		float reactiveMotionFalloff;
-		float reactiveMotionLifetime;
-	}; assert_sizeof(AttProjectile, 0xF0);
+		char unknown0[0x10];
+		XModel* unknown10;
+		char unknown18[0x8];
+		WeaponAttachment* unknown20;
+		char unknown28[0x8];
+		FxCombinedDef unknown30;
+		char unknown38[0x18];
+		FxCombinedDef unknown50;
+		FxCombinedDef unknown58;
+		FxCombinedDef unknown60;
+		FxCombinedDef unknown68;
+		char unknown70[0x20];
+		FxCombinedDef unknown90;
+		FxCombinedDef unknown98;
+		FxCombinedDef unknownA0;
+		FxCombinedDef unknownA8;
+		char unknownB0[0x8];
+		FxCombinedDef unknownB8;
+		char unknownC0[0x48];
+	}; assert_sizeof(AttProjectile, 0x108);
 
 	struct AttCharged
 	{
@@ -15488,178 +16074,305 @@ namespace zonetool::iw9
 		WEAPON_FLAG_OVERRIDE_NUM = 0x3,
 	};
 
+	template <std::size_t Size>
+	struct AttBlob
+	{
+		char data[Size];
+	};
+
+	struct WeaponAttachmentTunables
+	{
+		AttBlob<0x20>* unknown0;
+		AttBlob<0x24>* unknown8;
+		AttBlob<0x10>* unknown10;
+		AttBlob<0xC>* unknown18;
+		AttBlob<0x10>* unknown20;
+		AttBlob<0xC>* unknown28;
+		AttBlob<0x10>* unknown30;
+		AttBlob<0x10>* unknown38;
+		AttBlob<0x20>* unknown40;
+		AttBlob<0x20>* unknown48;
+		AttBlob<0x20>* unknown50;
+		AttBlob<0x20>* unknown58;
+		AttBlob<0x18>* unknown60;
+		AttBlob<0x8>* unknown68;
+		AttBlob<0xC>* unknown70;
+		AttBlob<0xC>* unknown78;
+		AttBlob<0x10>* unknown80;
+		AttBlob<0xC>* unknown88;
+		AttBlob<0x14>* unknown90;
+		AttBlob<0x14>* unknown98;
+		AttBlob<0x20>* unknownA0;
+		AttBlob<0x40>* unknownA8;
+		AttBlob<0x40>* unknownB0;
+		AttBlob<0x7C>* unknownB8;
+		AttBlob<0x50>* unknownC0;
+		AttBlob<0x18>* unknownC8;
+		AttBlob<0x8>* unknownD0[8];
+	}; assert_sizeof(WeaponAttachmentTunables, 0x110);
+
+	struct AttachmentBlueprint
+	{
+		XHash name;
+		const char* unknown8;
+		XModel* unknown10[4];
+		GfxImage* unknown30;
+		GfxImage* unknown38;
+		GfxImage* tracerIcon;
+		GfxImage* tracerAnimation;
+		GfxImage* dismembermentIcon;
+		GfxImage* deathFXImage;
+		const char* unknown60;
+		GfxImage* unknown68;
+		bool hasDismemberment;
+		char unknown71[0x7];
+		TracerDef* tracer;
+		char unknown80;
+		bool hasImpactFxTable;
+		char unknown82[0x6];
+		ImpactFxTable* impactFxTable;
+		char unknown90[0x8];
+		XModel* unknown98;
+		char unknownA0[0x8];
+		ReticleDef* unknownA8;
+		ReticleDef* unknownB0;
+		char unknownB8[0x8];
+		LaserDef* unknownC0[4];
+		char unknownE0[0x8];
+		const char* unknownE8;
+		char unknownF0[0x10];
+		const char* unknown100;
+		char unknown108[0x8];
+		const char* unknown110;
+		const char* unknown118;
+		char unknown120[0x8];
+		ScriptBundleData bundle;
+	}; assert_sizeof(AttachmentBlueprint, 0x148);
+	assert_offsetof(AttachmentBlueprint, tracer, 0x78);
+	assert_offsetof(AttachmentBlueprint, impactFxTable, 0x88);
+	assert_offsetof(AttachmentBlueprint, unknownC0, 0xC0);
+	assert_offsetof(AttachmentBlueprint, bundle, 0x128);
+
+	struct AttachmentBlueprintList
+	{
+		unsigned int numBlueprints;
+		char unknown4[0x4];
+		AttachmentBlueprint** blueprints;
+	}; assert_sizeof(AttachmentBlueprintList, 0x10);
+
+	struct AttImpactFx
+	{
+		char unknown0[0x8];
+		ImpactFxTable* impactFxTable;
+		char unknown10[0x8];
+	}; assert_sizeof(AttImpactFx, 0x18);
+
+	struct AttScriptStringEntry
+	{
+		scr_string_t key;
+		char unknown4[0x18];
+	}; assert_sizeof(AttScriptStringEntry, 0x1C);
+
+	struct AttScriptStringTable
+	{
+		AttScriptStringEntry entries[2][19];
+	}; assert_sizeof(AttScriptStringTable, 0x428);
+
+	struct AttCalculatedCurve
+	{
+		int numEntries;
+		char unknown4[0x4];
+		float* unknown8;
+		float* unknown10;
+		char unknown18[0x10];
+	}; assert_sizeof(AttCalculatedCurve, 0x28);
+
+	struct AttCalculatedCurveInfo
+	{
+		char unknown0[0x20];
+		AttCalculatedCurve* calculated;
+		char unknown28[0x8];
+	}; assert_sizeof(AttCalculatedCurveInfo, 0x30);
+
+	struct AttRumbleGraphs
+	{
+		char unknown0[0x68];
+		RumbleGraph* unknown68;
+		char unknown70[0x30];
+		RumbleGraph* unknownA0;
+		char unknownA8[0x58];
+	}; assert_sizeof(AttRumbleGraphs, 0x100);
+
+	struct AttRumbleGraphPair
+	{
+		char unknown0[0x70];
+		RumbleGraph* unknown70;
+		RumbleGraph* unknown78;
+		char unknown80[0x18];
+	}; assert_sizeof(AttRumbleGraphPair, 0x98);
+
+	struct AttRumbleGraphPairs
+	{
+		AttRumbleGraphPair pairs[2];
+		char unknown130[0xA8];
+	}; assert_sizeof(AttRumbleGraphPairs, 0x1D8);
+
 	struct WeaponAttachment
 	{
+		XHash name;
 		const char* szInternalName;
 		const char* szDisplayName;
 		scr_string_t internalName;
 		scr_string_t overrideCategoryName;
-		bool overrideDisplayName;
-		bool disableWeaponInspect;
-		AttachmentType type;
-		altModePlayerAnimType_t altModePlayerAnimType;
-		weapType_t weaponType;
-		weapClass_t weapClass;
+		char unknown20[0x8];
+		WeaponAttachmentTunables* tunables;
+		AttachmentBlueprintList blueprints;
+		char unknown40[0x98];
+		GfxImage* unknownD8;
+		char unknownE0[0x14];
 		unsigned int numReticles;
 		unsigned int numAltReticles;
+		char unknownFC[0x4];
 		XModel* fallbackWorldModel;
 		XModel* fallbackViewModel;
+		XModel* unknown110;
 		unsigned int numModelVariations;
+		char unknown11C[0x4];
 		XModel** worldModelVariations;
 		XModel** viewModelVariations;
 		scr_string_t attachPoint;
+		scr_string_t unknown134;
 		unsigned int numHideTags;
+		char unknown13C[0x4];
 		scr_string_t* hideTags;
 		unsigned int numHideTagsNonViewModel;
+		char unknown14C[0x4];
 		scr_string_t* hideTagsNonViewModel;
+		char unknown158[0x4];
 		unsigned int numShowTags;
 		scr_string_t* showTags;
+		char unknown168[0x8];
+		WeaponAttachment* unknown170[20];
+		char unknown210[0x8];
+		unsigned int numUnknown220;
+		char unknown21C[0x4];
+		unsigned int* unknown220;
+		unsigned int numUnknown230;
+		char unknown22C[0x4];
+		unsigned int* unknown230;
+		unsigned int numUnknown240;
+		char unknown23C[0x4];
+		unsigned int* unknown240;
 		ReticleDef** reticles;
 		ReticleDef** altReticles;
 		AttAmmoGeneral* ammogeneral;
-		AttAmmoType* ammotype;
+		AttBlob<0x10>* unknown260;
+		AttImpactFx* unknown268;
 		AttImpact* impact;
-		DynamicAttachmentType dynamicAttachmentType;
-		const char* dynamicAttachmentAnimateSeq;
-		const char* dynamicAttachmentIcon;
-		WeaponFlagOverride disableInputDrivenViewReturnDampening;
+		AttBlob<0x2>* unknown278;
+		AttBlob<0x10>* unknown280;
+		char unknown288[0x8];
+		const char* unknown290;
+		GfxImage* unknown298;
+		char unknown2A0[0x8];
+		WeaponAttachment* unknown2A8;
+		WeaponAttachment* unknown2B0;
 		AttAmmoTracer* tracer;
 		AttPenetration* penetration;
-		AttSight* sight;
+		AttBlob<0xBC>* unknown2C8;
 		AttHoldBreath* holdBreath;
-		AttReload* reload;
-		AttAddOns* addOns;
+		AttBlob<0x4>* unknown2D8;
+		AttBlob<0x8>* unknown2E0;
+		AttBlob<0x4>* unknown2E8;
 		AttLaser* laser;
 		AttPost* post;
+		AttBlob<0x2>* unknown300;
 		AttGeneral* general;
 		AttAimAssist* aimAssist;
 		AttTargetAssist* targetAssist;
-		AttAmmunition* ammunition;
-		AttDamage* damage;
+		AttBlob<0x20>* unknown320;
+		AttBlob<0x108>* unknown328;
+		AttBlob<0x28>* unknown330;
 		AttMelee* melee;
-		AttIdleSettings* idleSettings;
-		AttADSSettings* adsSettings;
-		AttADSSettings* adsSettingsMain;
-		AttADSGunBobSettings* adsGunBobSettings;
-		AttADSGunBobSettings* adsGunBobSettingsMain;
+		AttBlob<0xA8>* unknown340;
+		AttBlob<0xCC>* unknown348;
+		AttBlob<0xCC>* unknown350;
+		AttBlob<0x40>* unknown358;
+		AttBlob<0x40>* unknown360;
+		AttBlob<0xD0>* unknown368;
+		AttBlob<0x1C>* unknown370;
 		AttADSReloadSettings* adsReloadSettings;
 		AttScopeDriftSettings* scopeDriftSettings;
 		AttScopeDriftSettings* scopeDriftSettingsMain;
-		AttADSStanceScales* adsStanceScales;
+		AttScriptStringTable* unknown390;
 		AttHipSpread* hipSpread;
+		AttBlob<0x20>* unknown3A0;
+		AttBlob<0x20>* unknown3A8;
 		AttSlideSpread* slideSpread;
-		AttGunKick* gunKick;
+		AttBlob<0x1F0>* unknown3B8;
 		AttGunTilt* gunTilt;
 		AttKickScaling* kickScaling;
-		AttViewKick* viewKick;
+		AttBlob<0x1AC>* unknown3D0;
 		AttADSOverlay* adsOverlay;
 		AttOutline* outline;
 		AttUI* ui;
 		AttRumbles* rumbles;
+		AttBlob<0x58>* unknown3F8;
 		AttProjectile* projectile;
 		AttCharged* charged;
 		AdsAltSwitch* adsAltSwitch;
 		AttRegeneration* regeneration;
 		AttHeat* heat;
-		AttMovement* movement;
-		AttMovement* movementScale;
-		AttMovement* movementScaleMain;
+		AttBlob<0x20>* unknown428;
+		AttBlob<0x20>* unknown430;
+		AttBlob<0x20>* unknown438;
+		AttBlob<0x20>* unknown440;
 		AttBurst* burst;
 		AttHitmarker* hitmarker;
 		AttAdsMovement* adsMovement;
-		BallisticInfo* ballisticInfo;
-		SwaySettings* swaySettings;
-		WeaponOffsetPatternScaleInfo* weaponOffsetPatternScaleInfo;
-		float* locationDamage;
-		float ammunitionScale;
-		float ballisticMuzzleVelocityScale;
-		float damageScale;
-		bool overrideStandOfs;
-		vec3_t standOfs;
-		vec3_t standOfsRot;
-		vec3_t standOfsRotPivot;
-		vec3_t standOfsAdd;
-		vec3_t standOfsRotAdd;
-		bool overridehipOffsetLerpType;
-		AdsOffsetInterpolationType hipOffsetLerpType;
-		float stateTimersScale;
-		float reloadTimersScale;
-		int fireTimeOverride;
-		int fireTimeAkimboOverride;
-		float fireTimersScale;
-		float burstFireCooldownScale;
-		float idleHipMotionScale;
-		float idleADSMotionScale;
-		float idleADSMotionTimeScale;
-		float adsSettingsScale;
-		float adsSettingsScaleMain;
-		float adsSpreadScale;
-		float adsSpreadScaleMain;
-		float hipSpreadScale;
-		float slideSpreadScale;
-		float gunKickPitchScale;
-		float gunKickYawScale;
-		float gunCenterScale;
-		float gunTiltScale;
-		float viewKickPitchScale;
-		float viewKickYawScale;
-		float viewCenterScale;
-		float viewKickMaintainFractionScale;
-		float hipSwayScale;
-		float adsSwayScale;
-		float adsSwayScale2;
-		float adsSwayScale3;
-		float adsSwayMaxAngleScale;
-		float adsSwayLerpSpeedScale;
-		float adsSwayScaleScale;
-		float sprintOutTimerScale;
-		int iAmmoIndex;
-		float heatAccumulationScale;
-		float heatDissipationScale;
-		float heatSmokeThresholdScale;
-		float adsFireMotionBlurScale;
-		float adsFireMotionBlurDurationScale;
-		float hipFireMotionBlurScale;
-		float hipFireMotionBlurDurationScale;
-		float adsCameraShakeRotationScaleScale;
-		float adsCameraShakeTranslationScaleScale;
-		float adsGunBobScaleScale;
-		float adsGunBobScaleScaleMain;
-		float adsGunBobTiltScaleScale;
-		float adsGunBobTiltScaleScaleMain;
-		float adsGunBobTiltBulletDirScaleScale;
-		float adsGunBobTiltBulletDirScaleScaleMain;
-		float adsViewBobScaleScale;
-		float adsBobRateScale;
-		float meleeDamageScale;
-		int meleeCountToFinishAdjust;
-		int loadIndex;
-		int ammoUsedPerShotOverride;
-		unsigned short transientViewFlags;
-		unsigned short transientWorldFlags;
-		bool useAlternateViewModelLaser;
-		bool ignoreIronSights;
-		bool hideIronSightsWithThisAttachment;
-		bool shareAmmoWithAlt;
-		bool useLeftTriggerAltFire;
-		bool forceForegripIK;
-		bool containsIKTag;
-		bool isAkimboAttachment;
-		bool attachLeftWeaponAkimbo;
-		bool attachRightWeaponAkimbo;
-		bool luiWeaponInfoWidgetUsesScopeStencil;
+		AttCalculatedCurveInfo* unknown460;
+		AttBlob<0x1C>* unknown468;
+		AttBlob<0x8>* unknown470;
+		AttBlob<0xA0>* unknown478;
+		AttBlob<0x10>* unknown480;
+		AttBlob<0xC>* unknown488;
+		AttRumbleGraphs* unknown490;
+		AttRumbleGraphPairs* unknown498;
+		AttBlob<0x370>* unknown4A0;
+		AttBlob<0x70>* unknown4A8;
+		AttBlob<0x14C>* unknown4B0;
+		AttBlob<0x20>* unknown4B8;
+		AttBlob<0x18>* unknown4C0;
+		AttScriptStringEntry* unknown4C8;
+		AttBlob<0x14>* unknown4D0;
+		char unknown4D8[0x8];
+		AttBlob<0x58>* unknown4E0;
+		AttBlob<0x1>* unknown4E8;
+		char unknown4F0[0x130];
 		const char* szAltModeName;
 		const char* szAltModeInactiveName;
 		const char* szLUIWeaponInfoWidgetName;
 		const char* szLUIWeaponInfoWidgetTag;
 		GfxImage* altModeIcon;
-		AttDlcOverrides* dlcOverrides;
-		AttDlcScalars* dlcScalars;
-	}; assert_sizeof(WeaponAttachment, 0x3C8);
+		AttBlob<0x28>* unknown648;
+		AttBlob<0x20>* unknown650;
+		char unknown658;
+		unsigned char numUnknown660;
+		char unknown65A[0x6];
+		AttBlob<0x10>* unknown660;
+		char unknown668[0x80];
+	}; assert_sizeof(WeaponAttachment, 0x6E8);
+	assert_offsetof(WeaponAttachment, reticles, 0x248);
+	assert_offsetof(WeaponAttachment, tracer, 0x2B8);
+	assert_offsetof(WeaponAttachment, general, 0x308);
+	assert_offsetof(WeaponAttachment, adsOverlay, 0x3D8);
+	assert_offsetof(WeaponAttachment, unknown4C8, 0x4C8);
+	assert_offsetof(WeaponAttachment, szAltModeName, 0x620);
+	assert_offsetof(WeaponAttachment, unknown660, 0x660);
 
 	struct LaserDef
 	{
-		const char* name;
+		XHash name;
 		Material* laserMaterial;
 		Material* laserLightMaterial;
 		bool ownerOnly;
@@ -15773,29 +16486,32 @@ namespace zonetool::iw9
 
 	struct AI_ASM_State
 	{
-		int m_PowerDownState;
-		int m_PowerDownNumParams;
-		ASM_Function_Param* m_PowerDownParams;
 		scr_string_t m_AnimMode;
 		scr_string_t m_OrientMode;
-		scr_string_t m_AnimModeMP;
+		char unknown8[4];
 		scr_string_t m_OrientModeMP;
-	}; assert_sizeof(AI_ASM_State, 0x20);
+	}; assert_sizeof(AI_ASM_State, 0x10);
 
 	struct Player_ASM_State
 	{
-		ASM_Function m_UpdateFunc;
 		int m_ScriptedAnimState;
 		int m_ScriptedAnimNumParams;
 		ASM_Function_Param* m_ScriptedAnimParams;
-		char padding[16];
-	}; assert_sizeof(Player_ASM_State, 0x40);
+		char unknown10[0x10];
+	}; assert_sizeof(Player_ASM_State, 0x20);
 
 	union ASM_State_Union
 	{
 		AI_ASM_State* m_AIState;
 		Player_ASM_State* m_PlayerState;
 	};
+
+	struct ASM_State_Params
+	{
+		int m_State;
+		int m_NumParams;
+		ASM_Function_Param* m_Params;
+	}; assert_sizeof(ASM_State_Params, 0x10);
 
 	struct ASM_State
 	{
@@ -15813,19 +16529,13 @@ namespace zonetool::iw9
 		ASM_Function m_PlayAnimNoteHandler;
 		ASM_Function m_ChooseAnimFunc;
 		ASM_Function m_TerminateFunc;
+		ASM_Function unknownB8;
 		scr_string_t m_ExitNotify;
 		scr_string_t m_FacialState;
-		int m_DeathState;
-		int m_DeathNumParams;
-		ASM_Function_Param* m_DeathParams;
-		int m_PainState;
-		int m_PainNumParams;
-		ASM_Function_Param* m_PainParams;
-		int m_ExecutionState;
-		int m_ExecutionNumParams;
-		ASM_Function_Param* m_ExecutionParams;
+		ASM_State_Params m_StateParams[4];
 		ASM_State_Union u;
-	}; assert_sizeof(ASM_State, 0xF8);
+	}; assert_sizeof(ASM_State, 0x128);
+	assert_offsetof(ASM_State, m_StateParams, 0xE0);
 
 	struct ASM_LogicGroup
 	{
@@ -15840,7 +16550,8 @@ namespace zonetool::iw9
 		int* m_Services;
 		int m_NumServices;
 		int m_ScriptHandler;
-	}; assert_sizeof(AI_ASM, 0x10);
+		char unknown10[8];
+	}; assert_sizeof(AI_ASM, 0x18);
 
 	struct Player_ASM
 	{
@@ -15855,7 +16566,7 @@ namespace zonetool::iw9
 
 	struct ASM
 	{
-		const char* m_szName;
+		XHash name;
 		scr_string_t m_Name;
 		ASM_State* m_States;
 		int m_NumStates;
@@ -15867,6 +16578,157 @@ namespace zonetool::iw9
 		ASM_Mode m_Mode;
 		ASM_Union u;
 	}; assert_sizeof(ASM, 0x50);
+	assert_offsetof(ASM, m_Mode, 0x40);
+
+	struct AIEvent
+	{
+		char unknown[0x40];
+	}; assert_sizeof(AIEvent, 0x40);
+
+	struct AIEventList
+	{
+		XHash name;
+		AIEvent* events;
+		int eventCount;
+		char unknown14[0x4];
+	}; assert_sizeof(AIEventList, 0x18);
+
+	struct AIInteractionAnims
+	{
+		ASM* aiAsm;
+		int numAnimsets;
+		char unknownC[4];
+		Animset** animsets;
+		scr_string_t unknown18;
+		scr_string_t unknown1C;
+		scr_string_t unknown20;
+		char unknown24[4];
+	}; assert_sizeof(AIInteractionAnims, 0x28);
+
+	struct AIInteractionEntry
+	{
+		scr_string_t unknown0;
+		char unknown4[4];
+		AIInteractionAnims anims;
+	}; assert_sizeof(AIInteractionEntry, 0x30);
+
+	struct AIInteraction
+	{
+		XHash name;
+		scr_string_t unknown8;
+		int numUnknown10;
+		scr_string_t* unknown10;
+		int numUnknown20;
+		char unknown1C[4];
+		scr_string_t* unknown20;
+		int numUnknown30;
+		char unknown2C[4];
+		scr_string_t* unknown30;
+		int numEntries;
+		char unknown3C[4];
+		AIInteractionEntry* entries;
+		BehaviorSequencer* behaviorSequencer;
+		char unknown50[8];
+	}; assert_sizeof(AIInteraction, 0x58);
+
+	struct SightConfigShape
+	{
+		char* unknown0;
+		char unknown8[0x48];
+	}; assert_sizeof(SightConfigShape, 0x50);
+
+	struct SightConfigShapeList
+	{
+		char* unknown0;
+		int count;
+		char unknownC[0x4];
+		char* unknown10;
+		char unknown18[0x50];
+	}; assert_sizeof(SightConfigShapeList, 0x68);
+
+	union SightConfigEntryData
+	{
+		SightConfigShape shape;
+		SightConfigShapeList shapeList;
+	};
+
+	struct SightConfigEntry
+	{
+		char unknown0[0x28];
+		unsigned char type;
+		char unknown29[0x7];
+		SightConfigEntryData data;
+	}; assert_sizeof(SightConfigEntry, 0x98);
+
+	struct SightConfig
+	{
+		XHash name;
+		char unknown8[0x18];
+		SightConfigEntry* entries;
+		int entryCount;
+		char unknown2C[0x4];
+	}; assert_sizeof(SightConfig, 0x30);
+
+	struct SightConfigTemplate
+	{
+		XHash name;
+		SightConfig* configs[4][4];
+	}; assert_sizeof(SightConfigTemplate, 0x88);
+
+	struct SoundEvent
+	{
+		XHash name;
+		char unknown8[0x20];
+	}; assert_sizeof(SoundEvent, 0x28);
+
+	struct ReactiveVfxSetDef
+	{
+		ParticleSystemDef* vfx[13];
+	}; assert_sizeof(ReactiveVfxSetDef, 0x68);
+
+	struct ReactiveVfxPackage
+	{
+		XHash name;
+		ReactiveVfxSetDef sets[2];
+		char unknownD8[8];
+	}; assert_sizeof(ReactiveVfxPackage, 0xE0);
+
+	struct ReactiveOperator
+	{
+		XHash name;
+		int numUnknown10;
+		char unknownC[4];
+		ReactiveVfxPackage** unknown10;
+		int numUnknown20;
+		char unknown1C[4];
+		ReactiveVfxPackage** unknown20;
+		int numUnknown30;
+		char unknown2C[4];
+		ReactiveAudioPackage** unknown30;
+		int numUnknown40;
+		char unknown3C[4];
+		ReactiveAudioPackage** unknown40;
+	}; assert_sizeof(ReactiveOperator, 0x48);
+
+	struct CalloutMarkerPing
+	{
+		XHash name;
+		const char* unknown8;
+		char unknown10[0x18];
+		GfxImage* unknown28;
+		GfxImage* unknown30;
+		char unknown38[0x18];
+		const char* unknown50;
+		unsigned int numUnknown60;
+		char unknown5C[0x4];
+		std::uint64_t* unknown60;
+	}; assert_sizeof(CalloutMarkerPing, 0x68);
+
+	struct CalloutMarkerPingWheel
+	{
+		XHash name;
+		CalloutMarkerPing* pings[8];
+	}; assert_sizeof(CalloutMarkerPingWheel, 0x48);
 
 	struct snd_volmod_info_t
 	{
@@ -16071,35 +16933,33 @@ namespace zonetool::iw9
 		unsigned int animType;
 	}; assert_sizeof(SuitAnimEntry, 0x18);
 
-	struct SuitGestureEntry
-	{
-		Gesture* gesture;
-		std::int32_t gestureAnimType;
-	}; assert_sizeof(SuitGestureEntry, 0x10);
-
 	struct SuitAnimPerWeapClass
 	{
 		SuitAnimEntry* anims;
 		unsigned int numAnims;
 		int weapClasses;
-		SuitGestureEntry* gestures;
+		Gesture** gestures;
+		unsigned char* gestureAnimTypes;
 		unsigned int numGestures;
+		char unknown24[0x4];
 		CinematicMotionDef* cinematicMotion;
-		FootstepAnim footstep[13];
-		float skydiveParachuteSlowSoftLandVelocity;
-		float skydiveParachuteSlowHardLandVelocity;
-		float skydiveParachuteFastLandVelocity;
-	}; assert_sizeof(SuitAnimPerWeapClass, 0x1A68);
+		AnimTimePair unknown30[13];
+		AnimTimeList unknown168[11];
+		AnimTimeList unknown218[11];
+		AnimTimePair unknown2C8[11];
+		char unknown3D0[0x10];
+	}; assert_sizeof(SuitAnimPerWeapClass, 0x3E0);
 
 	struct SuitAnimPackage
 	{
-		const char* name;
+		XHash name;
 		SuitAnimPerWeapClass* animOverrides;
-	}; assert_sizeof(SuitAnimPackage, 0x10);
+		Gesture* gestures[5];
+	}; assert_sizeof(SuitAnimPackage, 0x38);
 
 	struct LocDmgTable
 	{
-		const char* name;
+		XHash name;
 		float mults[22];
 	}; assert_sizeof(LocDmgTable, 0x60);
 
@@ -16150,9 +17010,9 @@ namespace zonetool::iw9
 
 	struct BulletPenetration
 	{
-		const char* name;
-		float depthTable[4][64];
-	}; assert_sizeof(BulletPenetration, 0x408);
+		XHash name;
+		float depthTable[6][64];
+	}; assert_sizeof(BulletPenetration, 0x608);
 
 	struct XCamTargetModel
 	{
@@ -16377,183 +17237,33 @@ namespace zonetool::iw9
 		SUITBODYANIMTYPE_COUNT = 0x2,
 	};
 
+	struct SuitDefEffect
+	{
+		char unknown0[0x8];
+		ParticleSystemDef* effect;
+	}; assert_sizeof(SuitDefEffect, 0x10);
+
 	struct SuitDef
 	{
-		const char* name;
-		float cam_minVelocityForFovIncrease;
-		float cam_maxVelocityForFovIncrease;
-		float cam_velocityToDecreaseFov;
-		float cam_fovIncreaseAtMaxVelocity;
-		float cam_oneOverFovEaseInTimeMs;
-		float cam_oneOverFovEaseOutTimeMs;
+		XHash name;
+		char unknown8[0x18];
 		CameraDef* cam_helmetCam;
-		bool cam_drawHelmet;
-		vec3_t cam_camtoHelmetOffsetOrigin;
-		vec3_t cam_camtoHelmetOffsetAngles;
-		bool enableIKOverride;
-		float player_globalAccelScale;
-		float player_crouchSpeedScale;
-		float player_proneSpeedScale;
-		float player_lastStandCrawlSpeedScale;
-		float player_sprintSpeedScale;
-		bool player_sprintUnlimited;
-		float player_viewBobScale;
-		bool jump_slowdownEnable;
-		float jump_height;
-		float sprintLeap_height;
-		float sprintLeap_forwardVelocityScale;
-		int sprintLeap_minSprintTimeMs;
-		float doubleJump_accel;
-		float doubleJump_speed;
-		float doubleJump_speedNoBoost;
-		float doubleJump_frictionMin;
-		float doubleJump_frictionMax;
-		float doubleJump_initialUpBoostAccel;
-		float doubleJump_standardUpBoostAccel;
-		float doubleJump_energyNeededForInitialUpBoost;
-		float doubleJump_energyNeededForStandardUpBoost;
-		float doubleJump_maxUpwardsVelocity;
-		bool doubleJump_enableMinZVelocity;
-		float doubleJump_minZVelocity;
-		float doubleJump_energyInitialCost;
-		float doubleJump_boostUpEnergyUseRate;
-		float doubleJump_energyUsePerButtonPress;
-		bool doubleJump_hoverOnly;
-		float doubleJump_maxViewPitchDip;
-		float doubleJump_maxViewBackwardsPitchDip;
-		float doubleJump_maxViewRoll;
-		float doubleJump_oneOverEaseInTime;
-		float doubleJump_oneOverEaseOutTimeMs;
-		bool doubleJump_alwaysDipView;
-		SndAliasLookup doubleJump_sound;
-		SndAliasLookup doubleJump_soundPlayer;
-		SndAliasLookup doubleJump_releaseSound;
-		SndAliasLookup doubleJump_releaseSoundPlayer;
-		float slide_strafe_speed_scale;
-		int slide_sprint_penalty_ms;
-		bool slide_allow_firing;
-		bool slide_allow_ads;
-		bool slide_allow_weapon_switch;
-		float slide_jump_speed_scale;
-		float slide_energy_cost_ratio;
-		int slide_max_time_ms;
-		int slide_max_time_reduced_ms;
-		int slide_max_time_base_ms;
-		int slide_inTimeMs;
-		float slide_inMaxSpeedScale;
-		float slide_inAcceleration;
-		float slide_frictionScaleNormal;
-		float slide_frictionScaleDownhill;
-		float slide_frictionScaleUphill;
-		float slide_frictionScaleBlocked;
-		int slide_gestureOutTimeForJumpMs;
-		int slide_sprintDelayMs;
-		bool slide_disableProneTransition;
-		int slide_proneDelayMs;
-		int slide_proneButtonCheckTimeMs;
-		int slide_outTimeMs;
-		float slide_outFrictionScaleStart;
-		float slide_outFrictionScaleFinish;
-		float slide_outSpeedScaleStart;
-		float slide_outSpeedScaleFinish;
-		int slide_inAirTimeMs;
-		float slide_inAirFrictionScaleStart;
-		float slide_inAirFrictionScaleFinish;
-		int slide_viewBlendInTimeMs;
-		int slide_viewBlendOutTimeMs;
-		float wallRun_minZVel;
-		float wallRun_minTriggerSpeed;
-		float wallRun_minMaintainSpeed;
-		int wallRun_delayPeriodMs;
-		float wallRun_minJumpHeight;
-		int wallRun_maxTimeMs;
-		int wallRun_fallStageTimeMs;
-		float wallRun_maxHeight;
-		float wallRun_jumpHeight;
-		float wallRun_jumpVelocity;
-		float wallRun_frictionScale;
-		float wallRun_speedScale;
-		float wallRun_speedScaleADS;
-		float wallRun_energyInitialCost;
-		float wallRun_energyChangePerSecond;
-		float ladder_anchorOffset;
-		float ladder_anchorOffsetWM;
-		float ladder_handDistance;
-		SuitAnimType suitAnimType;
-		bool isMovementCameraIndependent;
-		SuitAnimPackage* animPackage;
-		SuitAnimPackage* animPackageL;
-		SuitAnimPackage* animPackageR;
-		SuitAnimPackage* animPackageRelaxed;
-		SuitAnimPackage* animPackageSafe;
+		char unknown28[0x1F0];
+		SuitAnimPackage* animPackages[8];
 		ASM* asmAsset;
 		Animset* animsetAsset;
-		char facialAnimType;
-		SuitBodyAnimType bodyAnimType;
+		char unknown268[0x18];
 		ScriptableDef* scriptableDef;
-		int viewheight_stand;
-		int viewheight_crouch;
-		int viewheight_prone;
-		int viewheight_laststand;
-		int viewheight_dead;
-		int viewheight_swim;
-		int viewheight_slide;
-		int viewheight_sprint;
-		int bounds_radius;
-		int bounds_height_stand;
-		int bounds_height_crouch;
-		int bounds_height_prone;
-		Bounds bounds_stand;
-		Bounds bounds_crouch;
-		Bounds bounds_prone;
-		int radialMotionBlur_interpTimeIn;
-		int radialMotionBlur_interpTimeOut;
-		float radialMotionBlur_sprintMinRadius;
-		float radialMotionBlur_sprintMaxRadius;
-		float radialMotionBlur_sprintMinStrength;
-		float radialMotionBlur_sprintMaxStrength;
-		float radialMotionBlur_slideMinRadius;
-		float radialMotionBlur_slideMaxRadius;
-		float radialMotionBlur_slideMinStrength;
-		float radialMotionBlur_slideMaxStrength;
-		float radialMotionBlur_doubleJumpMinRadius;
-		float radialMotionBlur_doubleJumpMaxRadius;
-		float radialMotionBlur_doubleJumpMinStrength;
-		float radialMotionBlur_doubleJumpMaxStrength;
-		float radialMotionBlur_wallRunMinRadius;
-		float radialMotionBlur_wallRunMaxRadius;
-		float radialMotionBlur_wallRunMinStrength;
-		float radialMotionBlur_wallRunMaxStrength;
-		float radialMotionBlur_groundPoundMinRadius;
-		float radialMotionBlur_groundPoundMaxRadius;
-		float radialMotionBlur_groundPoundMinStrength;
-		float radialMotionBlur_groundPoundMaxStrength;
-		float radialMotionBlur_rewindMinRadius;
-		float radialMotionBlur_rewindMaxRadius;
-		float radialMotionBlur_rewindMinStrength;
-		float radialMotionBlur_rewindMaxStrength;
-		float radialMotionBlur_dodgeMinRadius;
-		float radialMotionBlur_dodgeMaxRadius;
-		float radialMotionBlur_dodgeMinStrength;
-		float radialMotionBlur_dodgeMaxStrength;
-		float radialMotionBlur_skydiveMinRadius;
-		float radialMotionBlur_skydiveMaxRadius;
-		float radialMotionBlur_skydiveMinStrength;
-		float radialMotionBlur_skydiveMaxStrength;
-		RumbleInfo* groundPound_activationRumble;
-		SndAliasLookup groundPound_activationSound;
-		SndAliasLookup groundPound_activationSoundPlayer;
-		RumbleInfo* groundPound_landingRumble;
-		SndAliasLookup groundPound_landingSound;
-		SndAliasLookup groundPound_landingSoundPlayer;
+		char unknown288[0x128];
+		RumbleInfo* unknownRumble3B0;
+		char unknown3B8[0x10];
+		RumbleInfo* unknownRumble3C8;
+		char unknown3D0[0x10];
 		RumbleInfo* landing_rumbleLowHeight;
 		RumbleInfo* landing_rumbleMediumHeight;
 		RumbleInfo* landing_rumbleHighHeight;
 		RumbleInfo* landing_rumbleExtremeHeight;
-		float landing_speedScale;
-		float footstep_shakeBroadcastRadiusInches;
-		int footstep_shakeDurationMs;
-		float footstep_shakeAmplitude;
+		char unknown400[0x10];
 		RumbleInfo* footstep_rumble;
 		FootstepVFX* footstepvfx_slide;
 		FootstepVFX* footstepvfx_creep_left;
@@ -16564,169 +17274,71 @@ namespace zonetool::iw9
 		FootstepVFX* footstepvfx_run_right;
 		FootstepVFX* footstepvfx_sprint_left;
 		FootstepVFX* footstepvfx_sprint_right;
-		float skydive_mass;
-		float skydive_gravitatationalAcceleration;
-		XModel* skydive_parachuteViewModel;
-		XModel* skydive_parachuteWorldModel;
-		float skydive_baseJumpMinimumHeight;
-		float skydive_baseJumpClearanceRadius;
-		float skydive_baseJumpAutoDeployHeight;
-		float skydive_baseJumpForceFreefallHeight;
-		float skydive_freefallSuperDiveCameraPitch;
-		float skydive_freefallSuperDiveStickInput;
-		float skydive_freefallSuperDiveFovAdjustDegrees;
-		int skydive_freefallSuperDiveFovAdjustInTime;
-		int skydive_freefallSuperDiveFovAdjustOutTime;
+		ParticleSystemDef* effects[7];
+		SuitDefEffect effectList[8];
+		CinematicMotionDef* unknownCinematicMotion518;
+		char unknown520[0x50];
+		XModel* models[4];
+		char unknown590[0x30];
 		CinematicMotionDef* skydive_freefallCinematicMotion;
-		float skydive_freefallThrottleTrackSpeed;
-		float skydive_freefallAnimTrackSpeedThrottle;
-		float skydive_freefallAnimTrackSpeedStrafe;
-		float skydive_freefallAnimTrackSpeedYaw;
-		float skydive_freefallAnimTrackSpeedPitch;
-		float skydive_freefallAnimMinWeight;
-		float skydive_freefallAnimMaxWeight;
-		float skydive_freefallAnimMinPlayRate;
-		float skydive_freefallAnimMaxPlayRate;
-		float skydive_freefallAnimSpeedForMinWeight;
-		float skydive_freefallAnimSpeedForMaxWeight;
-		float skydive_freefallTopGroundSpeed;
-		float skydive_freefallMinPitch;
-		float skydive_freefallMaxPitch;
-		float skydive_freefallPitchSpeed;
-		float skydive_freefallYawSpeed;
-		float skydive_freefallCrossSectionalArea;
-		float skydive_freefallLookHorizForceMin;
-		float skydive_freefallLookHorizForceMax;
+		char unknown5C8[0x50];
 		RumbleGraph* skydive_freefallLookHorizForceGraph;
-		float skydive_freefallStickHorizForceMin;
-		float skydive_freefallStickHorizForceMax;
+		char unknown620[0x8];
 		RumbleGraph* skydive_freefallStickHorizForceGraph;
-		float skydive_freefallDragCoefHoriz;
-		float skydive_freefallLookHorizDragCoeff;
+		char unknown630[0x8];
 		RumbleGraph* skydive_freefallLookHorizDragGraph;
-		float skydive_freefallStickHorizDragCoeff;
+		char unknown640[0x8];
 		RumbleGraph* skydive_freefallStickHorizDragGraph;
-		float skydive_freefallDragCoefVert;
-		float skydive_freefallLookVertDragCoeff;
+		char unknown650[0x8];
 		RumbleGraph* skydive_freefallLookVertDragGraph;
-		float skydive_freefallStickVertDragIncreasePerc;
+		char unknown660[0x8];
 		RumbleGraph* skydive_freefallStickVertDragIncreaseGraph;
-		float skydive_freefallStickVertDragReductionPerc;
+		char unknown670[0x8];
 		RumbleGraph* skydive_freefallStickVertDragReductionGraph;
-		float skydive_freefallStickSidewaysForce;
-		float skydive_freefallMaxBrakeForce;
-		float skydive_freefallMinTurnMultiplier;
-		float skydive_freefallMaxTurnMultiplier;
+		char unknown680[0x10];
 		RumbleGraph* skydive_freefallTurnMultiplierGraph;
-		float skydive_freefallTurnMultiplierMinScale;
-		float skydive_freefallTurnMultiplierMaxScale;
+		char unknown698[0x8];
 		RumbleGraph* skydive_freefallTurnMultiplierPitchGraph;
-		SndAliasLookup skydive_freefallAmbientSound;
-		float skydive_freefallAmbientSoundGroundSpeedWeight;
-		float skydive_freefallAmbientSoundMinVolume;
-		float skydive_freefallAmbientSoundMaxVolume;
-		float skydive_freefallAmbientSoundMinPitch;
-		float skydive_freefallAmbientSoundMaxPitch;
-		float skydive_freefallAmbientSoundMinGroundSpeed;
-		float skydive_freefallAmbientSoundMaxGroundSpeed;
-		float skydive_freefallAmbientSoundMinFallSpeed;
-		float skydive_freefallAmbientSoundMaxFallSpeed;
-		SndAliasLookup skydive_freefallHighSpeedSound;
-		float skydive_freefallHighSpeedSoundGroundSpeedWeight;
-		float skydive_freefallHighSpeedSoundMinVolume;
-		float skydive_freefallHighSpeedSoundMaxVolume;
-		float skydive_freefallHighSpeedSoundMinPitch;
-		float skydive_freefallHighSpeedSoundMaxPitch;
-		float skydive_freefallHighSpeedSoundMinGroundSpeed;
-		float skydive_freefallHighSpeedSoundMaxGroundSpeed;
-		float skydive_freefallHighSpeedSoundMinFallSpeed;
-		float skydive_freefallHighSpeedSoundMaxFallSpeed;
-		float skydive_deployHorizontalDrag;
-		float skydive_deployVerticalDrag;
+		char unknown6A8[0x68];
 		CinematicMotionDef* skydive_canopyCinematicMotion;
-		float skydive_canopyThrottleTrackSpeed;
-		float skydive_canopyAnimTrackSpeedThrottle;
-		float skydive_canopyAnimTrackSpeedStrafe;
-		float skydive_canopyAnimTrackSpeedYaw;
-		float skydive_canopyAnimTrackSpeedPitch;
-		float skydive_canopyAnimMinWeight;
-		float skydive_canopyAnimMaxWeight;
-		float skydive_canopyAnimMinPlayRate;
-		float skydive_canopyAnimMaxPlayRate;
-		float skydive_canopyAnimSpeedForMinWeight;
-		float skydive_canopyAnimSpeedForMaxWeight;
-		float skydive_canopyTopGroundSpeed;
-		float skydive_canopyMinPitch;
-		float skydive_canopyMaxPitch;
-		float skydive_canopyPitchSpeed;
-		float skydive_canopyYawSpeed;
-		float skydive_canopyCrossSectionalArea;
-		float skydive_canopyLookHorizForceMin;
-		float skydive_canopyLookHorizForceMax;
+		char unknown718[0x50];
 		RumbleGraph* skydive_canopyLookHorizForceGraph;
-		float skydive_canopyStickHorizForceMin;
-		float skydive_canopyStickHorizForceMax;
+		char unknown770[0x8];
 		RumbleGraph* skydive_canopyStickHorizForceGraph;
-		float skydive_canopyDragCoefHoriz;
-		float skydive_canopyLookHorizDragCoeff;
+		char unknown780[0x8];
 		RumbleGraph* skydive_canopyLookHorizDragGraph;
-		float skydive_canopyStickHorizDragCoeff;
+		char unknown790[0x8];
 		RumbleGraph* skydive_canopyStickHorizDragGraph;
-		float skydive_canopyDragCoefVert;
-		float skydive_canopyLookVertDragCoeff;
+		char unknown7A0[0x8];
 		RumbleGraph* skydive_canopyLookVertDragGraph;
-		float skydive_canopyStickVertDragIncreasePerc;
+		char unknown7B0[0x8];
 		RumbleGraph* skydive_canopyStickVertDragIncreaseGraph;
-		float skydive_canopyStickVertDragReductionPerc;
+		char unknown7C0[0x8];
 		RumbleGraph* skydive_canopyStickVertDragReductionGraph;
-		float skydive_canopyStickSidewaysForce;
-		float skydive_canopyMaxBrakeForce;
-		float skydive_canopyMinTurnMultiplier;
-		float skydive_canopyMaxTurnMultiplier;
+		char unknown7D0[0x10];
 		RumbleGraph* skydive_canopyTurnMultiplierGraph;
-		float skydive_canopyTurnMultiplierMinScale;
-		float skydive_canopyTurnMultiplierMaxScale;
+		char unknown7E8[0x8];
 		RumbleGraph* skydive_canopyTurnMultiplierPitchGraph;
-		SndAliasLookup skydive_canopyAmbientSound;
-		float skydive_canopyAmbientSoundGroundSpeedWeight;
-		float skydive_canopyAmbientSoundMinVolume;
-		float skydive_canopyAmbientSoundMaxVolume;
-		float skydive_canopyAmbientSoundMinPitch;
-		float skydive_canopyAmbientSoundMaxPitch;
-		float skydive_canopyAmbientSoundMinGroundSpeed;
-		float skydive_canopyAmbientSoundMaxGroundSpeed;
-		float skydive_canopyAmbientSoundMinFallSpeed;
-		float skydive_canopyAmbientSoundMaxFallSpeed;
-		SndAliasLookup skydive_canopyHighSpeedSound;
-		float skydive_canopyHighSpeedSoundGroundSpeedWeight;
-		float skydive_canopyHighSpeedSoundMinVolume;
-		float skydive_canopyHighSpeedSoundMaxVolume;
-		float skydive_canopyHighSpeedSoundMinPitch;
-		float skydive_canopyHighSpeedSoundMaxPitch;
-		float skydive_canopyHighSpeedSoundMinGroundSpeed;
-		float skydive_canopyHighSpeedSoundMaxGroundSpeed;
-		float skydive_canopyHighSpeedSoundMinFallSpeed;
-		float skydive_canopyHighSpeedSoundMaxFallSpeed;
-		float skydive_wmAnimFreefallPitchMin;
-		float skydive_wmAnimFreefallPitchMax;
-		float skydive_wmAnimFreefallPitchTrackSpeed;
-		float skydive_wmAnimFreefallRollTrackSpeed;
-		float skydive_wmAnimFreefallRollReturnSpeed;
+		char unknown7F8[0x70];
 		RumbleGraph* skydive_wmAnimFreefallLeftStickXToRollGraph;
 		RumbleGraph* skydive_wmAnimFreefallRightStickXToRollGraph;
-		float skydive_camFreefallHeightOffset;
+		char unknown878[0x8];
 		RumbleGraph* skydive_camFreefallPitchToDistanceGraph;
 		RumbleGraph* skydive_camFreefallPitchToForwardOffsetGraph;
-		float skydive_camParachuteHeightOffset;
+		char unknown890[0x8];
 		RumbleGraph* skydive_camParachutePitchToDistanceGraph;
 		RumbleGraph* skydive_camParachutePitchToForwardOffsetGraph;
 		RumbleGraph* skydive_camParachutePitchToModelPitchForwardOffsetGraph;
 		RumbleGraph* skydive_camParachutePitchToModelRollSideOffsetGraph;
 		RumbleGraph* skydive_camParachutePitchToModelRollUpOffsetGraph;
-		float skydive_camParachuteBlendInTime;
-		SndAliasLookup nvg_blindSound;
-		float dlcFloat[8];
-	}; assert_sizeof(SuitDef, 0x720);
+		char unknown8C0[0x8];
+		CinematicMotionDef* unknownCinematicMotion8C8;
+		XModel* skydive_parachuteViewModel;
+		XModel* skydive_parachuteWorldModel;
+		char unknown8E0[0x8];
+		Curve* curves[7];
+		char unknown920[0x28];
+	}; assert_sizeof(SuitDef, 0x948);
 
 	struct LuaFile
 	{

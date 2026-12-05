@@ -11,8 +11,16 @@
 	x(ASSET_TYPE_LOCALIZE_ENTRY, localize, LocalizeEntry) \
 	x(ASSET_TYPE_ATTACHMENT, weapon_attachment, WeaponAttachment) \
 	x(ASSET_TYPE_VFX_PACKAGE, vfx_package, WeaponVFXPackage) \
+	x(ASSET_TYPE_WEAPONACCURACY, weapon_accuracy, WeaponAccuracyDef) \
+	x(ASSET_TYPE_TRIGGEREFFECT, trigger_effect, TriggerEffect) \
+	x(ASSET_TYPE_ATTACHMENTBLUEPRINT, attachment_blueprint, AttachmentBlueprint) \
+	x(ASSET_TYPE_WEAPONBLUEPRINT, weapon_blueprint, WeaponBlueprint) \
 	x(ASSET_TYPE_GESTURE, gesture, Gesture) \
 	x(ASSET_TYPE_RETICLE, reticle_def, ReticleDef) \
+	x(ASSET_TYPE_SIGHTCONFIG, sight_config, SightConfig) \
+	x(ASSET_TYPE_SIGHTCONFIGTEMPLATE, sight_config_template, SightConfigTemplate) \
+	x(ASSET_TYPE_CALLOUTMARKERPING, callout_marker_ping, CalloutMarkerPing) \
+	x(ASSET_TYPE_CALLOUTMARKERPINGWHEEL, callout_marker_ping_wheel, CalloutMarkerPingWheel) \
 	x(ASSET_TYPE_ANIM_PACKAGE, weapon_anim_package, WeaponAnimPackage) \
 	x(ASSET_TYPE_SFX_PACKAGE, sfx_package, WeaponSFXPackage) \
 	x(ASSET_TYPE_TRACER, tracer_def, TracerDef) \
@@ -51,11 +59,16 @@
 	x(ASSET_TYPE_DECAL_VOLUME_MASK, decal_volume_mask, GfxDecalVolumeMask) \
 	x(ASSET_TYPE_VFX, vfx, ParticleSystemDef) \
 	x(ASSET_TYPE_VECTORFIELD, vector_field, VectorField) \
+	x(ASSET_TYPE_REACTIVEVFXPACKAGE, reactive_vfx_package, ReactiveVfxPackage) \
+	x(ASSET_TYPE_REACTIVEOPERATOR, reactive_operator, ReactiveOperator) \
 	x(ASSET_TYPE_ACCESSORY, accessory_def, AccessoryDef) \
 	x(ASSET_TYPE_ANIMCLASS, anim_class, AnimationClass) \
 	x(ASSET_TYPE_AI_ANIM_SET, animset, Animset) \
 	x(ASSET_TYPE_AI_ASM, ai_asm, ASM) \
+	x(ASSET_TYPE_AI_EVENTLIST, ai_event_list, AIEventList) \
+	x(ASSET_TYPE_AI_INTERACTION, ai_interaction, AIInteraction) \
 	x(ASSET_TYPE_BEHAVIOR_TREE, behavior_tree, BehaviorTree) \
+	x(ASSET_TYPE_BEHAVIORSEQUENCER, behavior_sequencer, BehaviorSequencer) \
 	x(ASSET_TYPE_BULLET_PENETRATION, bullet_penetration, BulletPenetration) \
 	x(ASSET_TYPE_CAMO, camo, Camo) \
 	x(ASSET_TYPE_CARRY_OBJECT, carry_object, CarryObjectDef) \
@@ -131,6 +144,7 @@
 	x(ASSET_TYPE_SOUND_BANK_TRANSIENT, sound_bank_transient, SndBankTransient) \
 	x(ASSET_TYPE_SNDMODIFIER, snd_modifier, SndModifier) \
 	x(ASSET_TYPE_SOUND_BANK_LIST, sound_bank_list, SoundBankListDef) \
+	x(ASSET_TYPE_SOUNDEVENT, sound_event, SoundEvent) \
 	x(ASSET_TYPE_WEAPON, weapon, WeaponCompleteDef) \
 	x(ASSET_TYPE_STREAMING_INFO, streaming_info, StreamingInfo) \
 	x(ASSET_TYPE_LUA_FILE, lua_file, LuaFile) \
@@ -232,6 +246,8 @@ namespace zonetool::iw9
 #include "assets/settingcontext.hpp"
 #include "assets/sndasset.hpp"
 #include "assets/reticle.hpp"
+#include "assets/sightconfig.hpp"
+#include "assets/calloutmarkerping.hpp"
 #include "assets/rumble.hpp"
 #include "assets/scriptable.hpp"
 #include "assets/scriptfile.hpp"

@@ -7,24 +7,15 @@ namespace zonetool::iw9
 	void suit_def::walk(Walk walk, SuitDef& asset)
 	{
 		walk.asset(ASSET_TYPE_CAMERA, asset.cam_helmetCam);
-		walk.string(asset.doubleJump_sound.name);
-		walk.string(asset.doubleJump_soundPlayer.name);
-		walk.string(asset.doubleJump_releaseSound.name);
-		walk.string(asset.doubleJump_releaseSoundPlayer.name);
-		walk.asset(ASSET_TYPE_SUITANIMPACKAGE, asset.animPackage);
-		walk.asset(ASSET_TYPE_SUITANIMPACKAGE, asset.animPackageL);
-		walk.asset(ASSET_TYPE_SUITANIMPACKAGE, asset.animPackageR);
-		walk.asset(ASSET_TYPE_SUITANIMPACKAGE, asset.animPackageRelaxed);
-		walk.asset(ASSET_TYPE_SUITANIMPACKAGE, asset.animPackageSafe);
+		for (auto& anim_package : asset.animPackages)
+		{
+			walk.asset(ASSET_TYPE_SUITANIMPACKAGE, anim_package);
+		}
 		walk.asset(ASSET_TYPE_AI_ASM, asset.asmAsset);
 		walk.asset(ASSET_TYPE_AI_ANIM_SET, asset.animsetAsset);
 		walk.asset(ASSET_TYPE_SCRIPTABLE, asset.scriptableDef);
-		walk.asset(ASSET_TYPE_RUMBLE, asset.groundPound_activationRumble);
-		walk.string(asset.groundPound_activationSound.name);
-		walk.string(asset.groundPound_activationSoundPlayer.name);
-		walk.asset(ASSET_TYPE_RUMBLE, asset.groundPound_landingRumble);
-		walk.string(asset.groundPound_landingSound.name);
-		walk.string(asset.groundPound_landingSoundPlayer.name);
+		walk.asset(ASSET_TYPE_RUMBLE, asset.unknownRumble3B0);
+		walk.asset(ASSET_TYPE_RUMBLE, asset.unknownRumble3C8);
 		walk.asset(ASSET_TYPE_RUMBLE, asset.landing_rumbleLowHeight);
 		walk.asset(ASSET_TYPE_RUMBLE, asset.landing_rumbleMediumHeight);
 		walk.asset(ASSET_TYPE_RUMBLE, asset.landing_rumbleHighHeight);
@@ -39,8 +30,19 @@ namespace zonetool::iw9
 		walk.asset(ASSET_TYPE_FOOTSTEP_VFX, asset.footstepvfx_run_right);
 		walk.asset(ASSET_TYPE_FOOTSTEP_VFX, asset.footstepvfx_sprint_left);
 		walk.asset(ASSET_TYPE_FOOTSTEP_VFX, asset.footstepvfx_sprint_right);
-		walk.asset(ASSET_TYPE_XMODEL, asset.skydive_parachuteViewModel);
-		walk.asset(ASSET_TYPE_XMODEL, asset.skydive_parachuteWorldModel);
+		for (auto& effect : asset.effects)
+		{
+			walk.asset(ASSET_TYPE_VFX, effect);
+		}
+		for (auto& effect : asset.effectList)
+		{
+			walk.asset(ASSET_TYPE_VFX, effect.effect);
+		}
+		walk.asset(ASSET_TYPE_CINEMATIC_MOTION, asset.unknownCinematicMotion518);
+		for (auto& model : asset.models)
+		{
+			walk.asset(ASSET_TYPE_XMODEL, model);
+		}
 		walk.asset(ASSET_TYPE_CINEMATIC_MOTION, asset.skydive_freefallCinematicMotion);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_freefallLookHorizForceGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_freefallStickHorizForceGraph);
@@ -51,8 +53,6 @@ namespace zonetool::iw9
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_freefallStickVertDragReductionGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_freefallTurnMultiplierGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_freefallTurnMultiplierPitchGraph);
-		walk.string(asset.skydive_freefallAmbientSound.name);
-		walk.string(asset.skydive_freefallHighSpeedSound.name);
 		walk.asset(ASSET_TYPE_CINEMATIC_MOTION, asset.skydive_canopyCinematicMotion);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_canopyLookHorizForceGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_canopyStickHorizForceGraph);
@@ -63,8 +63,6 @@ namespace zonetool::iw9
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_canopyStickVertDragReductionGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_canopyTurnMultiplierGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_canopyTurnMultiplierPitchGraph);
-		walk.string(asset.skydive_canopyAmbientSound.name);
-		walk.string(asset.skydive_canopyHighSpeedSound.name);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_wmAnimFreefallLeftStickXToRollGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_wmAnimFreefallRightStickXToRollGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_camFreefallPitchToDistanceGraph);
@@ -74,7 +72,13 @@ namespace zonetool::iw9
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_camParachutePitchToModelPitchForwardOffsetGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_camParachutePitchToModelRollSideOffsetGraph);
 		walk.asset(ASSET_TYPE_RUMBLE_GRAPH, asset.skydive_camParachutePitchToModelRollUpOffsetGraph);
-		walk.string(asset.nvg_blindSound.name);
+		walk.asset(ASSET_TYPE_CINEMATIC_MOTION, asset.unknownCinematicMotion8C8);
+		walk.asset(ASSET_TYPE_XMODEL, asset.skydive_parachuteViewModel);
+		walk.asset(ASSET_TYPE_XMODEL, asset.skydive_parachuteWorldModel);
+		for (auto& curve : asset.curves)
+		{
+			walk.asset(ASSET_TYPE_CURVE, curve);
+		}
 	}
 
 	template class walked_asset<suit_def, SuitDef, ASSET_TYPE_SUIT>;

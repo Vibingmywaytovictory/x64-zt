@@ -571,7 +571,6 @@ namespace zonetool::iw8::converter::iw9
 			smodels.unknown4 = source.modelCount;
 			smodels.unknown8 = source.collectionCount;
 			smodels.unknownC = source.instanceCount;
-			smodels.unknown10 = source.clutterCollectionCount;
 			smodels.unknown18 = source.lmapTransformsCount;
 			smodels.unknown1C = source.materialCount;
 
@@ -583,8 +582,6 @@ namespace zonetool::iw8::converter::iw9
 				smodels.unknown58[i].unknown0 = xmodel::reference(source.models[i].model, allocator);
 				smodels.unknown58[i].unknown8[0] = static_cast<char>(source.models[i].flags & ~target::STATIC_MODEL_FLAG_UNKNOWN_10); // TODO: needs smodels.unknown20..28 (0x2ede850)
 			}
-
-			smodels.unknown60 = copied_bytes(source.clutterCollections, source.clutterCollectionCount, allocator);
 
 			auto queued_collections = 0u;
 			const auto collections = allocator.allocate_array<target::GfxStaticModelCollection>(source.collectionCount);
@@ -627,7 +624,6 @@ namespace zonetool::iw8::converter::iw9
 
 			smodels.unknownB8 = copied_bytes(source.lmapTransforms, source.lmapTransformsCount, allocator);
 			smodels.unknownC8 = copied_bytes(source.smodelSurfData, source.surfaceCount, allocator);
-			smodels.unknownD8 = copied_bytes(source.clutterCollectionGPUData, source.clutterCollectionCount, allocator);
 
 			const auto expansions = allocator.allocate_array<target::GfxWorldStaticModelExpansion>(source.modelCount);
 			for (auto i = 0u; i < source.modelCount; i++)
@@ -638,6 +634,11 @@ namespace zonetool::iw8::converter::iw9
 
 			smodels.unknown108 = copied_bytes(source.smodelSurfMatIndirection, source.surfaceCount, allocator);
 			smodels.unknown120 = copied_bytes(source.smodelSurfUGBIndirection, source.surfaceCount, allocator);
+
+			if (source.clutterCollectionCount)
+			{
+				ZONETOOL_WARNING("gfxworld \"%s\": %u clutter collections are not converted, they need an IW9 terrain asset", asset->name, source.clutterCollectionCount);
+			}
 
 			if (source.splinedModelInstanceCount || source.clutterTintCount)
 			{

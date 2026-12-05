@@ -369,7 +369,7 @@ namespace zonetool::iw8::converter::iw9::rawfile
 
 		bool is_passthrough(const std::string_view name, const RawFile* asset)
 		{
-			return !asset->len || name.ends_with(".gsc");
+			return !asset->len || name.ends_with(".gsc") || name.ends_with(".atr");
 		}
 	}
 

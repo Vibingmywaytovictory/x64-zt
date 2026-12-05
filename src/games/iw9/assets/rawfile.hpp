@@ -26,6 +26,48 @@ namespace zonetool::iw9
 		static void dump(RawFile* asset);
 	};
 
+	template <typename Walk>
+	void walk_bundle_object(Walk walk, ScriptBundleObject& object);
+
+	template <typename Walk>
+	void walk_bundle_value(Walk walk, ScriptBundleValue& value)
+	{
+		if (value.type == SCRIPT_BUNDLE_VALUE_OBJECT)
+		{
+			walk_bundle_object(walk, value.u.object);
+		}
+		else if (value.type == SCRIPT_BUNDLE_VALUE_ARRAY)
+		{
+			auto& array = value.u.array;
+			if (const auto values = walk.array(array.values, array.valueCount, 7))
+			{
+				for (auto i = 0u; i < array.valueCount; i++)
+				{
+					walk_bundle_value(walk, values[i]);
+				}
+			}
+		}
+	}
+
+	template <typename Walk>
+	void walk_bundle_object(Walk walk, ScriptBundleObject& object)
+	{
+		if (const auto entries = walk.array(object.entries, object.entryCount, 7))
+		{
+			for (auto i = 0u; i < object.entryCount; i++)
+			{
+				walk_bundle_value(walk, entries[i].value);
+			}
+		}
+	}
+
+	template <typename Walk>
+	void walk_script_bundle_data(Walk walk, ScriptBundleData& data)
+	{
+		walk.array(data.buffer, data.bufferSize, 0);
+		walk_bundle_object(walk, data.root);
+	}
+
 	class script_bundle : public walked_asset<script_bundle, ScriptBundle, ASSET_TYPE_SCRIPT_BUNDLE>
 	{
 	public:

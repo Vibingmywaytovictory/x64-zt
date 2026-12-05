@@ -55,28 +55,27 @@ namespace zonetool::iw9
 			walk_function(walk, state.m_PlayAnimNoteHandler);
 			walk_function(walk, state.m_ChooseAnimFunc);
 			walk_function(walk, state.m_TerminateFunc);
+			walk_function(walk, state.unknownB8);
 			walk.script_string(state.m_ExitNotify);
 			walk.script_string(state.m_FacialState);
-			walk_params(walk, state.m_DeathParams, state.m_DeathNumParams);
-			walk_params(walk, state.m_PainParams, state.m_PainNumParams);
-			walk_params(walk, state.m_ExecutionParams, state.m_ExecutionNumParams);
+			for (auto& params : state.m_StateParams)
+			{
+				walk_params(walk, params.m_Params, params.m_NumParams);
+			}
 
 			if (mode == ASM_MODE_PLAYER)
 			{
 				if (const auto player_state = walk.array(state.u.m_PlayerState, 1, 7))
 				{
-					walk_function(walk, player_state->m_UpdateFunc);
 					walk_params(walk, player_state->m_ScriptedAnimParams, player_state->m_ScriptedAnimNumParams);
 				}
 			}
 			else if (mode == ASM_MODE_AI)
 			{
-				if (const auto ai_state = walk.array(state.u.m_AIState, 1, 7))
+				if (const auto ai_state = walk.array(state.u.m_AIState, 1, 3))
 				{
-					walk_params(walk, ai_state->m_PowerDownParams, ai_state->m_PowerDownNumParams);
 					walk.script_string(ai_state->m_AnimMode);
 					walk.script_string(ai_state->m_OrientMode);
-					walk.script_string(ai_state->m_AnimModeMP);
 					walk.script_string(ai_state->m_OrientModeMP);
 				}
 			}

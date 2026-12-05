@@ -3,25 +3,15 @@
 
 namespace zonetool::iw9
 {
-	class tracer_def : public asset_interface
+	class tracer_def : public walked_asset<tracer_def, TracerDef, ASSET_TYPE_TRACER>
 	{
-	private:
-		std::string name_;
-		TracerDef* asset_ = nullptr;
-
 	public:
-		TracerDef* parse(const std::string& name, zone_memory* mem);
+		static constexpr auto folder = "tracer";
+		static constexpr auto extension = ".tracerb";
 
-		void init(const std::string& name, zone_memory* mem) override;
-		void load_depending(zone_base* zone) override;
-
-		void* pointer() override { return asset_; }
-		bool referenced() override { return name_.starts_with(","); }
-		std::string name() override;
-		std::int32_t type() override;
-		static void read(zone_reader& reader, TracerDef* asset);
-		void write(zone_base* zone, zone_buffer* buffer) override;
-
-		static void dump(TracerDef* asset);
+		template <typename Walk>
+		static void walk(Walk walk, TracerDef& asset);
 	};
+
+	extern template class walked_asset<tracer_def, TracerDef, ASSET_TYPE_TRACER>;
 }

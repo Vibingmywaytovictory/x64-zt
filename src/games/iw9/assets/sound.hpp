@@ -320,26 +320,14 @@ namespace zonetool::iw9
 		static void walk(Walk walk, SndModifier& asset);
 	};
 
-	class sfx_package : public asset_interface
+	class sfx_package : public walked_asset<sfx_package, WeaponSFXPackage, ASSET_TYPE_SFX_PACKAGE>
 	{
-	private:
-		std::string name_;
-		WeaponSFXPackage* asset_ = nullptr;
-
 	public:
-		WeaponSFXPackage* parse(const std::string& name, zone_memory* mem);
+		static constexpr auto folder = "sfxpkg";
+		static constexpr auto extension = ".sfxpkgb";
 
-		void init(const std::string& name, zone_memory* mem) override;
-		void load_depending(zone_base* zone) override;
-
-		void* pointer() override { return asset_; }
-		bool referenced() override { return name_.starts_with(","); }
-		std::string name() override;
-		std::int32_t type() override;
-		static void read(zone_reader& reader, WeaponSFXPackage* asset);
-		void write(zone_base* zone, zone_buffer* buffer) override;
-
-		static void dump(WeaponSFXPackage* asset);
+		template <typename Walk>
+		static void walk(Walk walk, WeaponSFXPackage& asset);
 	};
 
 	class sound_bank_list : public walked_asset<sound_bank_list, SoundBankListDef, ASSET_TYPE_SOUND_BANK_LIST>
@@ -352,8 +340,20 @@ namespace zonetool::iw9
 		static void walk(Walk walk, SoundBankListDef& asset);
 	};
 
+	class sound_event : public walked_asset<sound_event, SoundEvent, ASSET_TYPE_SOUNDEVENT>
+	{
+	public:
+		static constexpr auto folder = "soundevent";
+		static constexpr auto extension = ".soundeventb";
+
+		template <typename Walk>
+		static void walk(Walk walk, SoundEvent& asset);
+	};
+
 	extern template class walked_asset<sound_bank, SndBank, ASSET_TYPE_SOUND_BANK>;
 	extern template class walked_asset<sound_bank_transient, SndBankTransient, ASSET_TYPE_SOUND_BANK_TRANSIENT>;
 	extern template class walked_asset<snd_modifier, SndModifier, ASSET_TYPE_SNDMODIFIER>;
 	extern template class walked_asset<sound_bank_list, SoundBankListDef, ASSET_TYPE_SOUND_BANK_LIST>;
+	extern template class walked_asset<sfx_package, WeaponSFXPackage, ASSET_TYPE_SFX_PACKAGE>;
+	extern template class walked_asset<sound_event, SoundEvent, ASSET_TYPE_SOUNDEVENT>;
 }

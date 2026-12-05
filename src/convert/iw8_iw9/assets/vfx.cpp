@@ -34,21 +34,6 @@ namespace zonetool::iw8::converter::iw9::vfx
 			return result;
 		}
 
-		target::ParticleSystemDef* reference(const source::ParticleSystemDef* asset, utils::memory::allocator& allocator)
-		{
-			if (!asset)
-			{
-				return nullptr;
-			}
-
-			if (const auto loaded = static_cast<source::ParticleSystemDef*>(db_find_asset(source::ASSET_TYPE_VFX, asset->name)))
-			{
-				dump(loaded);
-			}
-
-			return name_reference<target::ParticleSystemDef>(asset, allocator);
-		}
-
 		void convert_curve(const source::ParticleCurveDef& curve, target::ParticleCurveDef& result, utils::memory::allocator& allocator)
 		{
 			static_assert(sizeof(target::ParticleCurveControlPointDef) == sizeof(source::ParticleCurveControlPointDef));
@@ -938,6 +923,21 @@ namespace zonetool::iw8::converter::iw9::vfx
 		}
 
 		return result;
+	}
+
+	target::ParticleSystemDef* reference(const ParticleSystemDef* asset, utils::memory::allocator& allocator)
+	{
+		if (!asset)
+		{
+			return nullptr;
+		}
+
+		if (const auto loaded = static_cast<ParticleSystemDef*>(db_find_asset(ASSET_TYPE_VFX, asset->name)))
+		{
+			dump(loaded);
+		}
+
+		return name_reference<target::ParticleSystemDef>(asset, allocator);
 	}
 
 	void dump(ParticleSystemDef* asset)

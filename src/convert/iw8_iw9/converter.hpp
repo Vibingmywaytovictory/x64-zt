@@ -2,6 +2,7 @@
 
 #include "include.hpp"
 
+#include "assets/animpackage.hpp"
 #include "assets/colmap.hpp"
 #include "assets/comworld.hpp"
 #include "assets/edgelist.hpp"
@@ -11,6 +12,7 @@
 #include "assets/glassworld.hpp"
 #include "assets/gradingclut.hpp"
 #include "assets/havok.hpp"
+#include "assets/impactfx.hpp"
 #include "assets/material.hpp"
 #include "assets/mapents.hpp"
 #include "assets/navmesh.hpp"
@@ -26,4 +28,5 @@
 #include "assets/xmodel.hpp"
 #include "assets/xanim.hpp"
 #include "assets/vfx.hpp"
+#include "assets/weapon.hpp"
 #include "assets/xsurface.hpp"

@@ -729,28 +729,7 @@ namespace zonetool::iw9
 		}
 
 	public:
-		T* parse(const std::string& name, zone_memory* mem)
-		{
-			assetmanager::reader read(mem);
-			if (!read.open(file_path(name)))
-			{
-				return nullptr;
-			}
-
-			auto* asset = read.read_single<T>();
-			if constexpr (hashed_name)
-			{
-				asset_name_field(*asset) = parsed_asset_hash(asset_name_field(*asset), name);
-			}
-			else
-			{
-				asset_name_field(*asset) = read.read_string();
-			}
-
-			Asset::walk(parse_script_walk{{read, mem}, this->script_strings_}, *asset);
-			read.close();
-			return asset;
-		}
+		T* parse(const std::string& name, zone_memory* mem);
 
 		void init(const std::string& name, zone_memory* mem) override
 		{
@@ -768,7 +747,7 @@ namespace zonetool::iw9
 					asset_name_field(*this->asset_) = mem->duplicate_string(name.substr(1));
 				}
 
-				if constexpr (Type == ASSET_TYPE_VFX)
+				if constexpr (Type == ASSET_TYPE_VFX || Type == ASSET_TYPE_XANIMPARTS)
 				{
 					this->asset_->debugName = mem->duplicate_string(name.substr(1)); // 0x3266a90
 				}
@@ -778,79 +757,118 @@ namespace zonetool::iw9
 			this->asset_ = this->parse(name, mem);
 		}
 
-		void prepare(zone_buffer* buf, zone_memory*) override
-		{
-			if (!this->referenced())
-			{
-				Asset::walk(prepare_walk{buf, this->script_strings_}, *this->asset_);
-			}
-		}
+		void prepare(zone_buffer* buf, zone_memory*) override;
 
-		void load_depending(zone_base* zone) override
-		{
-			if (!this->referenced())
-			{
-				Asset::walk(depend_walk{zone}, *this->asset_);
-			}
-		}
+		void load_depending(zone_base* zone) override;
 
 		void* pointer() override { return this->asset_; }
 		bool referenced() override { return this->name_.starts_with(","); }
 		std::string name() override { return this->name_; }
 		std::int32_t type() override { return Type; }
 
-		static void read(zone_reader& reader, T* asset)
-		{
-			reader.push_stream(XFILE_BLOCK_VIRTUAL);
-			if constexpr (!hashed_name)
-			{
-				reader.read_string(asset_name_field(*asset));
-			}
+		static void read(zone_reader& reader, T* asset);
 
-			Asset::walk(read_walk{reader}, *asset);
-			reader.pop_stream();
-		}
+		void write(zone_base* zone, zone_buffer* buf) override;
 
-		void write(zone_base* zone, zone_buffer* buf) override
-		{
-			auto* dest = buf->write(this->asset_);
-
-			buf->push_stream(XFILE_BLOCK_VIRTUAL);
-			if constexpr (!hashed_name)
-			{
-				asset_name_field(*dest) = buf->write_str(this->name());
-			}
-
-			Asset::walk(write_walk{zone, buf}, *dest);
-			buf->pop_stream();
-		}
-
-		static void dump(T* asset)
-		{
-			assetmanager::dumper dump;
-			if constexpr (hashed_name)
-			{
-				if (!dump.open(file_path(asset_name_string(asset_name_field(*asset)))))
-				{
-					return;
-				}
-			}
-			else
-			{
-				if (!dump.open(file_path(asset_name_field(*asset))))
-				{
-					return;
-				}
-			}
-
-			dump.dump_single(asset);
-			if constexpr (!hashed_name)
-			{
-				dump.dump_string(asset_name_field(*asset));
-			}
-
-			Asset::walk(dump_walk{dump}, *asset);
-			dump.close();
-		}
+		static void dump(T* asset);
 	};
+
+	template <typename Asset, typename T, XAssetType Type>
+	T* walked_asset<Asset, T, Type>::parse(const std::string& name, zone_memory* mem)
+	{
+		assetmanager::reader read(mem);
+		if (!read.open(file_path(name)))
+		{
+			return nullptr;
+		}
+
+		auto* asset = read.read_single<T>();
+		if constexpr (hashed_name)
+		{
+			asset_name_field(*asset) = parsed_asset_hash(asset_name_field(*asset), name);
+		}
+		else
+		{
+			asset_name_field(*asset) = read.read_string();
+		}
+
+		Asset::walk(parse_script_walk{{read, mem}, this->script_strings_}, *asset);
+		read.close();
+		return asset;
+	}
+
+	template <typename Asset, typename T, XAssetType Type>
+	void walked_asset<Asset, T, Type>::prepare(zone_buffer* buf, zone_memory*)
+	{
+		if (!this->referenced())
+		{
+			Asset::walk(prepare_walk{buf, this->script_strings_}, *this->asset_);
+		}
+	}
+
+	template <typename Asset, typename T, XAssetType Type>
+	void walked_asset<Asset, T, Type>::load_depending(zone_base* zone)
+	{
+		if (!this->referenced())
+		{
+			Asset::walk(depend_walk{zone}, *this->asset_);
+		}
+	}
+
+	template <typename Asset, typename T, XAssetType Type>
+	void walked_asset<Asset, T, Type>::read(zone_reader& reader, T* asset)
+	{
+		reader.push_stream(XFILE_BLOCK_VIRTUAL);
+		if constexpr (!hashed_name)
+		{
+			reader.read_string(asset_name_field(*asset));
+		}
+
+		Asset::walk(read_walk{reader}, *asset);
+		reader.pop_stream();
+	}
+
+	template <typename Asset, typename T, XAssetType Type>
+	void walked_asset<Asset, T, Type>::write(zone_base* zone, zone_buffer* buf)
+	{
+		auto* dest = buf->write(this->asset_);
+
+		buf->push_stream(XFILE_BLOCK_VIRTUAL);
+		if constexpr (!hashed_name)
+		{
+			asset_name_field(*dest) = buf->write_str(this->name());
+		}
+
+		Asset::walk(write_walk{zone, buf}, *dest);
+		buf->pop_stream();
+	}
+
+	template <typename Asset, typename T, XAssetType Type>
+	void walked_asset<Asset, T, Type>::dump(T* asset)
+	{
+		assetmanager::dumper dump;
+		if constexpr (hashed_name)
+		{
+			if (!dump.open(file_path(asset_name_string(asset_name_field(*asset)))))
+			{
+				return;
+			}
+		}
+		else
+		{
+			if (!dump.open(file_path(asset_name_field(*asset))))
+			{
+				return;
+			}
+		}
+
+		dump.dump_single(asset);
+		if constexpr (!hashed_name)
+		{
+			dump.dump_string(asset_name_field(*asset));
+		}
+
+		Asset::walk(dump_walk{dump}, *asset);
+		dump.close();
+	}
 }

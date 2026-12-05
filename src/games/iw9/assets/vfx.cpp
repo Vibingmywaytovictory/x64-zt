@@ -302,7 +302,30 @@ namespace zonetool::iw9
 		}
 	}
 
+	template <typename Walk>
+	void reactive_vfx_package::walk(Walk walk, ReactiveVfxPackage& asset)
+	{
+		for (auto& set : asset.sets)
+		{
+			for (auto& vfx : set.vfx)
+			{
+				walk.asset(ASSET_TYPE_VFX, vfx);
+			}
+		}
+	}
+
+	template <typename Walk>
+	void reactive_operator::walk(Walk walk, ReactiveOperator& asset)
+	{
+		walk_asset_array(walk, ASSET_TYPE_REACTIVEVFXPACKAGE, asset.unknown10, asset.numUnknown10);
+		walk_asset_array(walk, ASSET_TYPE_REACTIVEVFXPACKAGE, asset.unknown20, asset.numUnknown20);
+		walk_asset_array(walk, ASSET_TYPE_REACTIVEAUDIOPACKAGE, asset.unknown30, asset.numUnknown30);
+		walk_asset_array(walk, ASSET_TYPE_REACTIVEAUDIOPACKAGE, asset.unknown40, asset.numUnknown40);
+	}
+
 	template class walked_asset<vfx, ParticleSystemDef, ASSET_TYPE_VFX>;
+	template class walked_asset<reactive_vfx_package, ReactiveVfxPackage, ASSET_TYPE_REACTIVEVFXPACKAGE>;
+	template class walked_asset<reactive_operator, ReactiveOperator, ASSET_TYPE_REACTIVEOPERATOR>;
 	template class walked_asset<vector_field, VectorField, ASSET_TYPE_VECTORFIELD>;
 
 	void footstep_vfx::read(zone_reader& reader, FootstepVFX* asset)

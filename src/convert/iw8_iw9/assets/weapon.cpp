@@ -1,0 +1,593 @@
+#include <std_include.hpp>
+
+#include "../include.hpp"
+#include "animpackage.hpp"
+#include "material.hpp"
+#include "weapon.hpp"
+#include "xmodel.hpp"
+
+namespace zonetool::iw8::converter::iw9::weapon
+{
+	namespace target = zonetool::iw9;
+
+	namespace
+	{
+		target::XHash image_name(const char* name)
+		{
+			return std::string_view(name).find('*') != std::string_view::npos ? target::xhash(name) : target::xhash_named(name);
+		}
+
+		template <typename T>
+		T* named_reference(const char* name, utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate<T>();
+			result->name = target::xhash_named(name);
+			return result;
+		}
+
+		target::GfxImage* image_reference(const GfxImage* image, utils::memory::allocator& allocator)
+		{
+			if (!image)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::GfxImage>();
+			result->name = image_name(image->name);
+			return result;
+		}
+
+		target::WeaponSFXPackage* sfx_package_reference(const WeaponSFXPackage* package, utils::memory::allocator& allocator)
+		{
+			return package ? named_reference<target::WeaponSFXPackage>(package->name, allocator) : nullptr;
+		}
+
+		target::WeaponVFXPackage* vfx_package_reference(const WeaponVFXPackage* package, utils::memory::allocator& allocator)
+		{
+			return package ? named_reference<target::WeaponVFXPackage>(package->name, allocator) : nullptr;
+		}
+
+		target::SceneZoomSettings convert_scene_zoom(const SceneZoomSettings& asset)
+		{
+			target::SceneZoomSettings result{};
+			result.adsZoomCount = asset.adsZoomCount;
+			std::ranges::copy(asset.adsZoomFov, result.adsZoomFov);
+			std::ranges::copy(asset.adsReloadFov, result.adsReloadFov);
+			std::ranges::copy(asset.adsZoomFovTransitionTime, result.adsZoomFovTransitionTime);
+			result.adsZoomFovLerpType = static_cast<target::AdsOffsetInterpolationType>(asset.adsZoomFovLerpType);
+			result.adsZoomInFrac = asset.adsZoomInFrac;
+			result.adsZoomOutFrac = asset.adsZoomOutFrac;
+			result.adsFOVNVG = asset.adsFOVNVG;
+			result.adsReloadFovNVG = asset.adsReloadFovNVG;
+			result.adsZoomLevelIndexResetOnToggle = asset.adsZoomLevelIndexResetOnToggle;
+			return result;
+		}
+
+		target::WeaponZoomSettings convert_weapon_zoom(const WeaponZoomSettings& asset)
+		{
+			target::WeaponZoomSettings result{};
+			result.adsZoomFov = asset.adsZoomFov;
+			result.adsZoomFovLerpType = static_cast<target::AdsOffsetInterpolationType>(asset.adsZoomFovLerpType);
+			result.adsZoomFovXOffset = asset.adsZoomFovXOffset;
+			result.adsReloadZoomFov = asset.adsReloadZoomFov;
+			result.adsReloadZoomFovXOffset = asset.adsReloadZoomFovXOffset;
+			result.adsNVGZoomFov = asset.adsNVGZoomFov;
+			result.adsNVGZoomFovXOffset = asset.adsNVGZoomFovXOffset;
+			result.adsNVGReloadZoomFov = asset.adsNVGReloadZoomFov;
+			result.adsNVGReloadZoomFovXOffset = asset.adsNVGReloadZoomFovXOffset;
+			result.adsZoomInFrac = asset.adsZoomInFrac;
+			result.adsZoomOutFrac = asset.adsZoomOutFrac;
+			result.adsZoomFovXOffsetOverride = asset.adsZoomFovXOffsetOverride;
+			result.adsReloadFovXOffsetOverride = asset.adsReloadFovXOffsetOverride;
+			return result;
+		}
+
+		target::ZoomSettings convert_zoom_settings(const ZoomSettings& asset)
+		{
+			return {convert_scene_zoom(asset.scene), convert_weapon_zoom(asset.weapon)};
+		}
+
+		void convert_damage_data(const WeaponDamageInfo& asset, target::WeaponDef* result)
+		{
+			for (auto i = 0; i < 3; i++)
+			{
+				const auto& source = asset.damageData[i];
+				auto& data = result->damageData[i];
+				data.minDamage = source.minDamage;
+				data.mid1Damage = source.mid1Damage;
+				data.mid2Damage = source.mid2Damage;
+				data.mid3Damage = source.mid3Damage;
+				data.damage = source.damage;
+				data.maxDamageRange = source.maxDamageRange;
+				data.mid1DamageRange = source.mid1DamageRange;
+				data.mid2DamageRange = source.mid2DamageRange;
+				data.mid3DamageRange = source.mid3DamageRange;
+				data.minDamageRange = source.minDamageRange;
+			}
+
+			result->deathAnimDamageType = static_cast<target::AnimDamageType>(asset.deathAnimDamageType);
+			result->terminateAtRange = asset.terminateAtRange;
+		}
+
+		void convert_overlay(const ADSOverlay& asset, target::ADSOverlay& result, utils::memory::allocator& allocator)
+		{
+			result.shaderMat = material::reference(asset.shaderMat, allocator);
+			result.shaderLowResMat = material::reference(asset.shaderLowResMat, allocator);
+			result.shaderEMPMat = material::reference(asset.shaderEMPMat, allocator);
+			result.shaderEMPLowResMat = material::reference(asset.shaderEMPLowResMat, allocator);
+			result.shaderImg = image_reference(asset.shaderImg, allocator);
+			result.shaderLowResImg = image_reference(asset.shaderLowResImg, allocator);
+			result.shaderEMPImg = image_reference(asset.shaderEMPImg, allocator);
+			result.shaderEMPLowResImg = image_reference(asset.shaderEMPLowResImg, allocator);
+			result.applyVisionSet = asset.applyVisionSet;
+			result.reticle = static_cast<target::weapOverlayReticle_t>(asset.reticle);
+			result.width = asset.width;
+			result.height = asset.height;
+			result.widthSplitscreen = asset.widthSplitscreen;
+			result.heightSplitscreen = asset.heightSplitscreen;
+			result.visionSetName = asset.visionSetName;
+			result.visionSetADSFraction = asset.visionSetADSFraction;
+			result.visionSetBlendInTimeMs = asset.visionSetBlendInTimeMs;
+			result.visionSetBlendOutTimeMs = asset.visionSetBlendOutTimeMs;
+		}
+
+		target::WeaponAccuracyDef* convert_accuracy(const char* name, const unsigned short knot_count, const vec2_t* knots,
+			utils::memory::allocator& allocator)
+		{
+			if (!name || !*name)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::WeaponAccuracyDef>();
+			result->name = target::xhash_named(name);
+			result->knotCount = knot_count;
+			result->knots = allocator.allocate_array<target::vec2_t>(knot_count);
+			for (auto i = 0u; i < knot_count; i++)
+			{
+				result->knots[i][0] = knots[i][0];
+				result->knots[i][1] = knots[i][1];
+			}
+			return result;
+		}
+
+		void convert_models(const WeaponDef* asset, target::WeaponDef* result, utils::memory::allocator& allocator)
+		{
+			const XModel* models[]
+			{
+				asset->gunXModel,
+				asset->gunXModelLeftHand,
+				asset->gunXModelRightHand,
+				asset->defaultViewModel,
+				asset->defaultWorldModelLeftHand,
+				asset->defaultWorldModelRightHand,
+				asset->worldModel,
+				asset->worldXModelLeftHand,
+				asset->worldXModelRightHand,
+				asset->defaultWorldModel,
+				asset->censorshipWorldModel,
+				asset->censorshipWorldModelLeftHand,
+				asset->censorshipWorldModelRightHand,
+				asset->playerShadowModel,
+				asset->playerShadowModelLeftHand,
+				asset->playerShadowModelRightHand,
+				asset->handXModel,
+			};
+			static_assert(std::size(models) == std::size(target::WeaponDef{}.models));
+
+			for (auto i = 0u; i < std::size(models); i++)
+			{
+				result->models[i] = xmodel::reference(models[i], allocator);
+			}
+		}
+
+		void convert_scalars(const WeaponDef* asset, target::WeaponDef* result)
+		{
+			result->iFireTime = asset->iFireTime;
+			result->iFireDelay = asset->iFireDelay;
+			result->iFireTimeAkimbo = asset->iFireTimeAkimbo;
+			result->fireType = static_cast<target::weapFireType_t>(asset->fireType);
+			result->turretFireType = static_cast<target::turretFireType_t>(asset->turretFireType);
+			result->burstCount = asset->burstCount;
+			result->targetAssistType = static_cast<target::targetAssistType_t>(asset->targetAssistType);
+			result->targetAssistBehavior = static_cast<target::targetAssistBehavior_t>(asset->targetAssistBehavior);
+			result->targetAssistRange = asset->targetAssistRange;
+			result->targetAssistAngle = asset->targetAssistAngle;
+			result->targetAssistLosOffsetForward = asset->targetAssistLosOffsetForward;
+			result->targetAssistLosOffsetRight = asset->targetAssistLosOffsetRight;
+			result->targetAssistLosOffsetUp = asset->targetAssistLosOffsetUp;
+			result->targetAssistOnlyAvailableInAds = asset->targetAssistOnlyAvailableInAds;
+			result->reloadType = static_cast<target::ReloadType>(asset->reloadType);
+			result->burstFireCooldown = asset->burstFireCooldown;
+			result->iReticleCenterSize = asset->iReticleCenterSize;
+			result->iReticleSideSize = asset->iReticleSideSize;
+			result->iReticleMinOfs = asset->iReticleMinOfs;
+			result->reticleCenterPulse = asset->reticleCenterPulse;
+			result->iReticleShakeDuration = asset->iReticleShakeDuration;
+			result->iReticleSettleDuration = asset->iReticleSettleDuration;
+			result->iReticleNumBulletsToRapidFire = asset->iReticleNumBulletsToRapidFire;
+			result->activeReticleType = static_cast<target::activeReticleType_t>(asset->activeReticleType);
+			result->useTurretViewmodelAnims = asset->useTurretViewmodelAnims;
+			result->useTurret3pIK = asset->useTurret3pIK;
+			result->turret3pAnimType = static_cast<target::turret3pAnimType_t>(asset->turret3pAnimType);
+			result->turretFireAnimMinTime = asset->turretFireAnimMinTime;
+			std::ranges::copy(asset->vStandOfsRot, result->vStandOfsRot);
+			std::ranges::copy(asset->vStandOfsRotPivot, result->vStandOfsRotPivot);
+			std::ranges::copy(asset->vStandRot, result->vStandRot);
+			std::ranges::copy(asset->strafeMove, result->strafeMove);
+			std::ranges::copy(asset->strafeRot, result->strafeRot);
+			result->hipOffsetLerpType = static_cast<target::AdsOffsetInterpolationType>(asset->hipOffsetLerpType);
+			std::ranges::copy(asset->vDuckedRot, result->vDuckedRot);
+			std::ranges::copy(asset->vProneMove, result->vProneMove);
+			std::ranges::copy(asset->vProneRot, result->vProneRot);
+			result->adsForwardOffset = asset->adsForwardOffset;
+			result->adsRoll = asset->adsRoll;
+			result->fPosMoveRate = asset->fPosMoveRate;
+			result->fPosProneMoveRate = asset->fPosProneMoveRate;
+			result->fStandMoveMinSpeed = asset->fStandMoveMinSpeed;
+			result->fDuckedMoveMinSpeed = asset->fDuckedMoveMinSpeed;
+			result->fProneMoveMinSpeed = asset->fProneMoveMinSpeed;
+			result->fPosRotRate = asset->fPosRotRate;
+			result->fPosProneRotRate = asset->fPosProneRotRate;
+			result->fStandRotMinSpeed = asset->fStandRotMinSpeed;
+			result->fDuckedRotMinSpeed = asset->fDuckedRotMinSpeed;
+			result->fProneRotMinSpeed = asset->fProneRotMinSpeed;
+			result->fReticleShakeMagnitude = asset->fReticleShakeMagnitude;
+			result->fReticleRapidFireMultiplier = asset->fReticleRapidFireMultiplier;
+			result->hideWarningIcons = asset->hideWarningIcons;
+			result->warningIconsDelay = asset->warningIconsDelay;
+			result->ammoCounterClip = static_cast<target::ammoCounterClipType_t>(asset->ammoCounterClip);
+			result->iStartAmmo = asset->iStartAmmo;
+			result->iMaxAmmo = asset->iMaxAmmo;
+			result->shotCount = asset->shotCount;
+			result->hasMeleeFinisher = asset->hasMeleeFinisher;
+			result->autoAimRange = asset->autoAimRange;
+			result->aimAssistRange = asset->aimAssistRange;
+			result->aimAssistRangeAds = asset->aimAssistRangeAds;
+			result->aimAssistPitchSlowdown = asset->aimAssistPitchSlowdown;
+			result->aimAssistPitchSlowdownAds = asset->aimAssistPitchSlowdownAds;
+			result->aimAssistYawSlowdown = asset->aimAssistYawSlowdown;
+			result->aimAssistYawSlowdownAds = asset->aimAssistYawSlowdownAds;
+			result->aimAssistLockonStrength = asset->aimAssistLockonStrength;
+			result->sprintDurationScale = asset->sprintDurationScale;
+			result->sprintRestoreDelay = asset->sprintRestoreDelay;
+			result->overlayInterface = static_cast<target::WeapOverlayInteface_t>(asset->overlayInterface);
+			result->fAdsBobFactor = asset->fAdsBobFactor;
+			result->fAdsViewBobMult = asset->fAdsViewBobMult;
+			result->fAdsGunBobPitchScale = asset->fAdsGunBobPitchScale;
+			result->fAdsGunBobTiltPitchScale = asset->fAdsGunBobTiltPitchScale;
+			result->fAdsGunBobTiltYawScale = asset->fAdsGunBobTiltYawScale;
+			result->fAdsGunBobTiltRollScale = asset->fAdsGunBobTiltRollScale;
+			result->fAdsGunBobTiltBulletDirScale = asset->fAdsGunBobTiltBulletDirScale;
+			result->fAdsGunBobTiltOffset = asset->fAdsGunBobTiltOffset;
+			result->fAdsGunBobCrouchFactor = asset->fAdsGunBobCrouchFactor;
+			result->fHipSpreadStandMin = asset->fHipSpreadStandMin;
+			result->fHipSpreadDuckedMin = asset->fHipSpreadDuckedMin;
+			result->fHipSpreadProneMin = asset->fHipSpreadProneMin;
+			result->hipSpreadSprintMin = asset->hipSpreadSprintMin;
+			result->hipSpreadInAirMin = asset->hipSpreadInAirMin;
+			result->hipSpreadStandMax = asset->hipSpreadStandMax;
+			result->hipSpreadDuckedMax = asset->hipSpreadDuckedMax;
+			result->hipSpreadProneMax = asset->hipSpreadProneMax;
+			result->hipSpreadSprintMax = asset->hipSpreadSprintMax;
+			result->fHipSpreadDecayRate = asset->fHipSpreadDecayRate;
+			result->fHipSpreadFireAdd = asset->fHipSpreadFireAdd;
+			result->fHipSpreadTurnAdd = asset->fHipSpreadTurnAdd;
+			result->fHipSpreadMoveAdd = asset->fHipSpreadMoveAdd;
+			result->fHipSpreadDuckedDecay = asset->fHipSpreadDuckedDecay;
+			result->fHipSpreadProneDecay = asset->fHipSpreadProneDecay;
+			result->hipSpreadSprintDecay = asset->hipSpreadSprintDecay;
+			result->hipSpreadInAirDecay = asset->hipSpreadInAirDecay;
+			result->fHipReticleSidePos = asset->fHipReticleSidePos;
+			result->fAdsIdleAmount = asset->fAdsIdleAmount;
+			result->fHipIdleAmount = asset->fHipIdleAmount;
+			result->adsIdleSpeed = asset->adsIdleSpeed;
+			result->hipIdleSpeed = asset->hipIdleSpeed;
+			result->fIdleCrouchFactor = asset->fIdleCrouchFactor;
+			result->fIdleProneFactor = asset->fIdleProneFactor;
+			result->fViewMaxPitch = asset->fViewMaxPitch;
+			result->fViewMaxYaw = asset->fViewMaxYaw;
+			result->adsIdleLerpStartTime = asset->adsIdleLerpStartTime;
+			result->adsIdleLerpTime = asset->adsIdleLerpTime;
+			result->useUninterruptedAdsIdleMotion = asset->useUninterruptedAdsIdleMotion;
+			result->disableInputDrivenViewReturnDampening = asset->disableInputDrivenViewReturnDampening;
+			result->slideSpreadMin = asset->slideSpreadMin;
+			result->slideSpreadMax = asset->slideSpreadMax;
+			result->slideSpreadDecayRate = asset->slideSpreadDecayRate;
+			result->slideSpreadFireAdd = asset->slideSpreadFireAdd;
+			result->slideSpreadTurnAdd = asset->slideSpreadTurnAdd;
+			result->adsFireAnimFrac = asset->adsFireAnimFrac;
+			result->fireTimerLerpToAdsScale = asset->fireTimerLerpToAdsScale;
+			result->alwaysFireAtMaxRangeInAds = asset->alwaysFireAtMaxRangeInAds;
+			result->adsAlignEnabled = asset->adsAlignEnabled;
+			result->disableTagAlignX = asset->disableTagAlignX;
+			std::ranges::copy(asset->adsAlignOffset, result->adsAlignOffset);
+			result->adsAlignOffsetLerpType = static_cast<target::AdsOffsetInterpolationType>(asset->adsAlignOffsetLerpType);
+			result->adsAlignLerpType = static_cast<target::AdsOffsetInterpolationType>(asset->adsAlignLerpType);
+			result->adsMovementAnimLerpStart = asset->adsMovementAnimLerpStart;
+			result->adsMovementAnimLerpEnd = asset->adsMovementAnimLerpEnd;
+			result->dualWieldViewModelOffset = asset->dualWieldViewModelOffset;
+			result->fScopeDriftDelay = asset->fScopeDriftDelay;
+			result->fScopeDriftLerpInTime = asset->fScopeDriftLerpInTime;
+			result->fScopeDriftSteadyTime = asset->fScopeDriftSteadyTime;
+			result->fScopeDriftLerpOutTime = asset->fScopeDriftLerpOutTime;
+			result->fScopeDriftSteadyFactor = asset->fScopeDriftSteadyFactor;
+			result->fScopeDriftUnsteadyFactor = asset->fScopeDriftUnsteadyFactor;
+			result->killIconRatio = static_cast<target::weaponIconRatioType_t>(asset->killIconRatio);
+			result->iReloadAmmoAdd = asset->iReloadAmmoAdd;
+			result->iReloadStartAdd = asset->iReloadStartAdd;
+			result->reloadTwoRound = asset->reloadTwoRound;
+			result->ammoDropStockMin = asset->ammoDropStockMin;
+			result->ammoDropClipPercentMin = asset->ammoDropClipPercentMin;
+			result->ammoDropClipPercentMax = asset->ammoDropClipPercentMax;
+			result->cameraShakeScale = asset->cameraShakeScale;
+			result->cameraShakeDuration = asset->cameraShakeDuration;
+			result->cameraShakeRadius = asset->cameraShakeRadius;
+			result->iExplosionRadius = asset->iExplosionRadius;
+			result->iExplosionRadiusMin = asset->iExplosionRadiusMin;
+			result->iExplosionForceRadius = asset->iExplosionForceRadius;
+			result->iExplosionInnerDamage = asset->iExplosionInnerDamage;
+			result->iExplosionOuterDamage = asset->iExplosionOuterDamage;
+			result->bulletExplDmgMultMin = asset->bulletExplDmgMultMin;
+			result->bulletExplDmgMult = asset->bulletExplDmgMult;
+			result->iProjectileSpeed = asset->iProjectileSpeed;
+			result->iProjectileSpeedUp = asset->iProjectileSpeedUp;
+			result->iProjectileSpeedForward = asset->iProjectileSpeedForward;
+			result->iProjectileActivateDist = asset->iProjectileActivateDist;
+			result->iProjectileDetonationRadius = asset->iProjectileDetonationRadius;
+			result->projLifetime = asset->projLifetime;
+			std::ranges::copy(asset->vProjectileColor, result->vProjectileColor);
+			result->guidedMissileType = static_cast<target::guidedMissileType_t>(asset->guidedMissileType);
+			result->maxSteeringAccel = asset->maxSteeringAccel;
+			result->projIgnitionDelay = asset->projIgnitionDelay;
+			result->fAdsAimPitch = asset->fAdsAimPitch;
+			result->adsInCrosshairAlphaStart = asset->adsInCrosshairAlphaStart;
+			result->adsInCrosshairAlphaEnd = asset->adsInCrosshairAlphaEnd;
+			result->adsOutCrosshairAlphaStart = asset->adsOutCrosshairAlphaStart;
+			result->adsOutCrosshairAlphaEnd = asset->adsOutCrosshairAlphaEnd;
+			result->fAdsSpread = asset->fAdsSpread;
+			result->fAdsSpreadNVG = asset->fAdsSpreadNVG;
+			result->adsSpreadStartFrac = asset->adsSpreadStartFrac;
+			result->adsSpreadEndFrac = asset->adsSpreadEndFrac;
+			result->hipStartingGunKickPercent = asset->hipStartingGunKickPercent;
+			result->hipStartingViewKickPercent = asset->hipStartingViewKickPercent;
+			result->adsStartingKickBullets = asset->adsStartingKickBullets;
+			result->adsStartingGunKickPercent = asset->adsStartingGunKickPercent;
+			result->adsStartingViewKickPercent = asset->adsStartingViewKickPercent;
+			result->hipEndingGunKickPercent = asset->hipEndingGunKickPercent;
+			result->hipEndingViewKickPercent = asset->hipEndingViewKickPercent;
+			result->adsEndingKickBullets = asset->adsEndingKickBullets;
+			result->adsEndingGunKickPercent = asset->adsEndingGunKickPercent;
+			result->adsEndingViewKickPercent = asset->adsEndingViewKickPercent;
+			result->adsGunTiltOffset = asset->adsGunTiltOffset;
+			result->hipGunTiltYawFactor = asset->hipGunTiltYawFactor;
+			result->hipGunTiltRollFactor = asset->hipGunTiltRollFactor;
+			result->hipGunTiltOffset = asset->hipGunTiltOffset;
+			std::ranges::copy(asset->hipAngularViewKickDir, result->hipAngularViewKickDir);
+			std::ranges::copy(asset->hipAngularViewKickDev, result->hipAngularViewKickDev);
+			std::ranges::copy(asset->hipAngularViewKickStrengthMin, result->hipAngularViewKickStrengthMin);
+			std::ranges::copy(asset->hipAngularViewKickStrengthMax, result->hipAngularViewKickStrengthMax);
+			std::ranges::copy(asset->hipAngularViewKickPitchScale, result->hipAngularViewKickPitchScale);
+			std::ranges::copy(asset->adsAngularViewKickPitchScale, result->adsAngularViewKickPitchScale);
+			std::ranges::copy(asset->adsAngularViewKickBullet, result->adsAngularViewKickBullet);
+			result->hipGunKickReturnAccelScale = asset->hipGunKickReturnAccelScale;
+			result->adsGunKickReturnAccelScale = asset->adsGunKickReturnAccelScale;
+			result->adsGunKickReturnSpeedCurveScale = asset->adsGunKickReturnSpeedCurveScale;
+			result->hipSpreadStandMoveMax = asset->hipSpreadStandMoveMax;
+			result->hipSpreadDuckedMoveMax = asset->hipSpreadDuckedMoveMax;
+			result->hipSpreadProneMoveMax = asset->hipSpreadProneMoveMax;
+			result->hipSpreadSprintMoveMax = asset->hipSpreadSprintMoveMax;
+			result->hipSpreadInAirMoveMax = asset->hipSpreadInAirMoveMax;
+			result->slideSpreadMoveMax = asset->slideSpreadMoveMax;
+			result->heatAccumulationPerShot = asset->heatAccumulationPerShot;
+			result->heatDissipationPerSecond = asset->heatDissipationPerSecond;
+			result->heatSmokeStartThreshold = asset->heatSmokeStartThreshold;
+			result->heatSmokeStopThreshold = asset->heatSmokeStopThreshold;
+			result->heatIsOpenBolt = asset->heatIsOpenBolt;
+			result->tracerStyle = static_cast<target::tracerStyle_t>(asset->tracerStyle);
+			result->turretADSEnabled = asset->turretADSEnabled;
+			result->turretADSTime = asset->turretADSTime;
+			result->turretFov = asset->turretFov;
+			result->turretFovADS = asset->turretFovADS;
+			result->turretScopeZoomRate = asset->turretScopeZoomRate;
+			result->turretScopeZoomMin = asset->turretScopeZoomMin;
+			result->turretScopeZoomMax = asset->turretScopeZoomMax;
+			result->turretOverheatPenalty = asset->turretOverheatPenalty;
+			result->turretBarrelSpinSpeed = asset->turretBarrelSpinSpeed;
+			result->turretBarrelSpinUpTime = asset->turretBarrelSpinUpTime;
+			result->turretBarrelSpinDownTime = asset->turretBarrelSpinDownTime;
+			result->missileConeSoundRadiusAtTop = asset->missileConeSoundRadiusAtTop;
+			result->missileConeSoundRadiusAtBase = asset->missileConeSoundRadiusAtBase;
+			result->missileConeSoundHeight = asset->missileConeSoundHeight;
+			result->missileConeSoundOriginOffset = asset->missileConeSoundOriginOffset;
+			result->missileConeSoundVolumescaleAtCore = asset->missileConeSoundVolumescaleAtCore;
+			result->missileConeSoundVolumescaleAtEdge = asset->missileConeSoundVolumescaleAtEdge;
+			result->missileConeSoundVolumescaleCoreSize = asset->missileConeSoundVolumescaleCoreSize;
+			result->missileConeSoundPitchAtTop = asset->missileConeSoundPitchAtTop;
+			result->missileConeSoundPitchAtBottom = asset->missileConeSoundPitchAtBottom;
+			result->missileConeSoundPitchTopSize = asset->missileConeSoundPitchTopSize;
+			result->missileConeSoundPitchBottomSize = asset->missileConeSoundPitchBottomSize;
+			result->missileConeSoundCrossfadeTopSize = asset->missileConeSoundCrossfadeTopSize;
+			result->missileConeSoundCrossfadeBottomSize = asset->missileConeSoundCrossfadeBottomSize;
+			result->meleeOverrideValues = asset->meleeOverrideValues;
+			result->aim_automelee_lerp = asset->aim_automelee_lerp;
+			result->aim_automelee_maxPitchMovement = asset->aim_automelee_maxPitchMovement;
+			result->aim_automelee_maxYawMovement = asset->aim_automelee_maxYawMovement;
+			result->player_meleeHeight = asset->player_meleeHeight;
+			result->player_meleeWidth = asset->player_meleeWidth;
+			result->transientBaseViewFlags = asset->transientBaseViewFlags;
+			result->transientBaseWorldFlags = asset->transientBaseWorldFlags;
+			result->hasAnyTransientModels = asset->hasAnyTransientModels;
+			result->blendFireAnimations = asset->blendFireAnimations;
+			result->sharedAmmo = asset->sharedAmmo;
+			result->blurSceneAdsInFraction = asset->blurSceneAdsInFraction;
+			result->blurSceneAdsOutFraction = asset->blurSceneAdsOutFraction;
+			result->altModeSameWeapon = asset->altModeSameWeapon;
+			result->playAltGesturesForOffhandWeapons = asset->playAltGesturesForOffhandWeapons;
+			result->turretBarrelSpinEnabled = asset->turretBarrelSpinEnabled;
+			result->missileConeSoundEnabled = asset->missileConeSoundEnabled;
+			result->missileConeSoundPitchshiftEnabled = asset->missileConeSoundPitchshiftEnabled;
+			result->missileConeSoundCrossfadeEnabled = asset->missileConeSoundCrossfadeEnabled;
+			result->offhandHoldIsCancelable = asset->offhandHoldIsCancelable;
+			result->doNotAllowAttachmentsToOverrideSpread = asset->doNotAllowAttachmentsToOverrideSpread;
+			result->useScopeDrift = asset->useScopeDrift;
+			result->chargeFireAtMaxDamageMultiplier = asset->chargeFireAtMaxDamageMultiplier;
+			result->chargeMeterEffectBoneCount = asset->chargeMeterEffectBoneCount;
+			result->chargeHudReveal = asset->chargeHudReveal;
+			result->slot = static_cast<target::WeaponSlot>(asset->slot);
+			result->maxTargetAngle = asset->maxTargetAngle;
+			result->spaceshipSecondaryWeapon = asset->spaceshipSecondaryWeapon;
+			result->impulseFieldRadius = asset->impulseFieldRadius;
+			result->impulseFieldInitialSpeed = asset->impulseFieldInitialSpeed;
+			result->impulseFieldMaxSpeed = asset->impulseFieldMaxSpeed;
+			result->impulseFieldAcceleration = asset->impulseFieldAcceleration;
+			result->impulseFieldInAirImpulseMultiplier = asset->impulseFieldInAirImpulseMultiplier;
+			result->impulseFieldInAirImpulseMultiplierInterpTime = asset->impulseFieldInAirImpulseMultiplierInterpTime;
+			result->impulseFieldSlideMultiplier = asset->impulseFieldSlideMultiplier;
+			result->impulseFieldSlideMultiplierInterpTime = asset->impulseFieldSlideMultiplierInterpTime;
+			result->impulseFieldIsPush = asset->impulseFieldIsPush;
+			result->impulseFieldAffectsFriendlies = asset->impulseFieldAffectsFriendlies;
+			result->impulseFieldAffectsSelf = asset->impulseFieldAffectsSelf;
+			result->impulseFieldAffectsProne = asset->impulseFieldAffectsProne;
+			result->regenerationEnabled = asset->regenerationEnabled;
+			result->regenerationTimeMs = asset->regenerationTimeMs;
+			result->regenerationAddTimeMs = asset->regenerationAddTimeMs;
+			result->regenerationAmount = asset->regenerationAmount;
+			result->reactiveEmitterDelay = asset->reactiveEmitterDelay;
+			result->grenadeDangerIconDistance = asset->grenadeDangerIconDistance;
+			result->bulletDirGunAngleModifierIdleHip = asset->bulletDirGunAngleModifierIdleHip;
+			result->bulletDirGunAngleModifierIdleAds = asset->bulletDirGunAngleModifierIdleAds;
+			result->bulletDirGunAngleModifierGunKickHip = asset->bulletDirGunAngleModifierGunKickHip;
+			result->bulletDirGunAngleModifierGunKickAds = asset->bulletDirGunAngleModifierGunKickAds;
+			result->bulletDirGunAngleModifierGunTiltHip = asset->bulletDirGunAngleModifierGunTiltHip;
+			result->bulletDirGunAngleModifierGunTiltAds = asset->bulletDirGunAngleModifierGunTiltAds;
+			result->viewClampPitchCatchUpTimeSec = asset->viewClampPitchCatchUpTimeSec;
+			result->viewClampYawCatchUpTimeSec = asset->viewClampYawCatchUpTimeSec;
+			result->mountTopEnable = asset->mountTopEnable;
+			result->mountTopYawClamp = asset->mountTopYawClamp;
+			result->mountTopYawMax = asset->mountTopYawMax;
+			result->mountTopGunKickScale = asset->mountTopGunKickScale;
+			result->mountTopViewKickScale = asset->mountTopViewKickScale;
+			result->mountTopEnterDurationMs = asset->mountTopEnterDurationMs;
+			result->mountTopExitDurationMs = asset->mountTopExitDurationMs;
+			result->mountTopEdgeToEyeDistanceForward = asset->mountTopEdgeToEyeDistanceForward;
+			result->mountTopEdgeToEyeDistanceAbove = asset->mountTopEdgeToEyeDistanceAbove;
+			result->mountSideRoll = asset->mountSideRoll;
+			result->mountSideRollStartFrac = asset->mountSideRollStartFrac;
+			result->mountSideRollEndFrac = asset->mountSideRollEndFrac;
+			result->mountSideGunKickScale = asset->mountSideGunKickScale;
+			result->mountSideViewKickScale = asset->mountSideViewKickScale;
+			result->mountSideEnterDurationMs = asset->mountSideEnterDurationMs;
+			result->mountSideExitDurationMs = asset->mountSideExitDurationMs;
+			result->mountSideEdgeToEyeDistanceForward = asset->mountSideEdgeToEyeDistanceForward;
+			result->mountSideEdgeToEyeDistanceAbove = asset->mountSideEdgeToEyeDistanceAbove;
+			result->adsFireMotionBlur = asset->adsFireMotionBlur;
+			result->adsFireMotionBlurDurationMs = asset->adsFireMotionBlurDurationMs;
+			result->adsFireMotionBlurDecayExponent = asset->adsFireMotionBlurDecayExponent;
+			result->hipFireMotionBlur = asset->hipFireMotionBlur;
+			result->hipFireMotionBlurDurationMs = asset->hipFireMotionBlurDurationMs;
+			result->hipFireMotionBlurDecayExponent = asset->hipFireMotionBlurDecayExponent;
+			result->adsCameraShakeRotationScale = asset->adsCameraShakeRotationScale;
+			result->adsCameraShakeTranslationScale = asset->adsCameraShakeTranslationScale;
+		}
+
+		target::WeaponDef* convert_def(const WeaponCompleteDef* complete, const WeaponDef* asset, utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate<target::WeaponDef>();
+			result->szInternalName = complete->szInternalName;
+			convert_models(asset, result, allocator);
+			result->szXAnims = animpackage::reference(asset->szXAnims, allocator);
+			if (asset->szXAnimsRightHanded || asset->szXAnimsLeftHanded)
+			{
+				ZONETOOL_WARNING("weapon \"%s\": right and left handed anim packages are not converted", complete->szInternalName);
+			}
+
+			convert_damage_data(asset->damageInfo, result);
+			convert_overlay(asset->overlay, result->overlay, allocator);
+			convert_scalars(asset, result);
+			result->vfxPackage = vfx_package_reference(asset->vfxPackage, allocator);
+			result->sfxPackage = sfx_package_reference(asset->sfxPackage, allocator);
+
+			for (auto i = 0u; i < std::size(result->accuracyGraphs); i++)
+			{
+				result->accuracyGraphs[i] = convert_accuracy(asset->accuracyGraphName[i], complete->accuracyGraphKnotCount[i],
+					complete->accuracyGraphKnots[i], allocator);
+			}
+
+			return result;
+		}
+
+		scr_string_t* copy_script_strings(const scr_string_t* strings, const unsigned int count, utils::memory::allocator& allocator)
+		{
+			if (!strings || !count)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate_array<scr_string_t>(count);
+			std::copy_n(strings, count, result);
+			return result;
+		}
+	}
+
+	target::WeaponCompleteDef* convert(const WeaponCompleteDef* asset, utils::memory::allocator& allocator)
+	{
+		const auto result = allocator.allocate<target::WeaponCompleteDef>();
+		result->name = target::xhash_named(asset->szInternalName);
+		result->szInternalName = asset->szInternalName;
+		result->weapDef = convert_def(asset, asset->weapDef, allocator);
+		result->szDisplayName = asset->szDisplayName;
+
+		if (asset->notetrackSoundMapKeys && asset->notetrackSoundMapValues)
+		{
+			result->numNotetrackSoundMappings = asset->numNotetrackSoundMappings;
+			result->notetrackSoundMapKeys = copy_script_strings(asset->notetrackSoundMapKeys, asset->numNotetrackSoundMappings, allocator);
+			result->notetrackSoundMapValues = copy_script_strings(asset->notetrackSoundMapValues, asset->numNotetrackSoundMappings, allocator);
+		}
+
+		result->killIconMat = material::reference(asset->killIconMat, allocator);
+		result->dpadIconMat = material::reference(asset->dpadIconMat, allocator);
+		result->dpadIconInactiveMat = material::reference(asset->dpadIconInactiveMat, allocator);
+		result->killIconImg = image_reference(asset->killIconImg, allocator);
+		result->dpadIconImg = image_reference(asset->dpadIconImg, allocator);
+		result->dpadIconInactiveImg = image_reference(asset->dpadIconInactiveImg, allocator);
+		result->zoomSettings = convert_zoom_settings(asset->zoomSettings);
+		result->iAdsTransInTime = asset->iAdsTransInTime;
+		result->iAdsTransOutTime = asset->iAdsTransOutTime;
+		result->iAdsTransInToOutTime = asset->iAdsTransInToOutTime;
+		result->iAdsTransOutToInTime = asset->iAdsTransOutToInTime;
+		result->iClipSize = asset->iClipSize;
+		result->vfxImpactType = static_cast<target::ImpactType>(asset->vfxImpactType);
+		result->penetrateMultiplier = asset->penetrateMultiplier;
+		result->ammoDropStockMax = asset->ammoDropStockMax;
+		result->useSceneDof = asset->useSceneDof;
+		result->adsDofPhysicalFstop = asset->adsDofPhysicalFstop;
+		result->adsDofPhysicalFocusDistance = asset->adsDofPhysicalFocusDistance;
+		result->adsDofPhysicalFocalTag = asset->adsDofPhysicalFocalTag;
+		result->adsDofPhysicalReloadFstop = asset->adsDofPhysicalReloadFstop;
+		result->adsDofPhysicalReloadFocusDistance = asset->adsDofPhysicalReloadFocusDistance;
+		return result;
+	}
+
+	void dump(WeaponCompleteDef* asset)
+	{
+		utils::memory::allocator allocator;
+		const auto converted = convert(asset, allocator);
+		for (auto i = 0u; i < std::size(converted->weapDef->accuracyGraphs); i++)
+		{
+			if (const auto accuracy = converted->weapDef->accuracyGraphs[i])
+			{
+				target::weapon_accuracy::dump(accuracy);
+				add_csv_row("weaponaccuracy", asset->weapDef->accuracyGraphName[i]);
+			}
+		}
+
+		if (const auto package = asset->weapDef->szXAnims; package && package->anims)
+		{
+			animpackage::dump(package);
+		}
+
+		target::weapon::dump(converted);
+		add_csv_row("weapon", asset->szInternalName);
+	}
+}

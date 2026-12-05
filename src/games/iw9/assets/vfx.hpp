@@ -27,6 +27,30 @@ namespace zonetool::iw9
 
 	extern template class walked_asset<vector_field, VectorField, ASSET_TYPE_VECTORFIELD>;
 
+	class reactive_vfx_package : public walked_asset<reactive_vfx_package, ReactiveVfxPackage, ASSET_TYPE_REACTIVEVFXPACKAGE>
+	{
+	public:
+		static constexpr auto folder = "reactivevfxpackage";
+		static constexpr auto extension = ".reactivevfxpackageb";
+
+		template <typename Walk>
+		static void walk(Walk walk, ReactiveVfxPackage& asset);
+	};
+
+	extern template class walked_asset<reactive_vfx_package, ReactiveVfxPackage, ASSET_TYPE_REACTIVEVFXPACKAGE>;
+
+	class reactive_operator : public walked_asset<reactive_operator, ReactiveOperator, ASSET_TYPE_REACTIVEOPERATOR>
+	{
+	public:
+		static constexpr auto folder = "reactiveoperator";
+		static constexpr auto extension = ".reactiveoperatorb";
+
+		template <typename Walk>
+		static void walk(Walk walk, ReactiveOperator& asset);
+	};
+
+	extern template class walked_asset<reactive_operator, ReactiveOperator, ASSET_TYPE_REACTIVEOPERATOR>;
+
 	class footstep_vfx : public asset_interface
 	{
 	private:

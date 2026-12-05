@@ -110,6 +110,16 @@ namespace zonetool::iw8::converter::iw9::netconststrings
 			return;
 		}
 
+		if (*type == zonetool::iw9::NETCONSTSTRINGTYPE_AITYPE)
+		{
+			if (asset->entryCount)
+			{
+				ZONETOOL_WARNING("netconststrings \"%s\": %u IW8 aitype names dropped (DEV ERROR 11358)", asset->name, asset->entryCount);
+			}
+
+			return;
+		}
+
 		auto& strings = level_strings[*type];
 		for (auto i = 0u; i < asset->entryCount; i++)
 		{
@@ -117,6 +127,15 @@ namespace zonetool::iw8::converter::iw9::netconststrings
 			{
 				strings.emplace_back(asset->stringList[i]);
 			}
+		}
+	}
+
+	void add_level_string(const std::size_t type, const std::string& string)
+	{
+		auto& strings = level_strings[type];
+		if (std::ranges::find(strings, string) == strings.end())
+		{
+			strings.emplace_back(string);
 		}
 	}
 

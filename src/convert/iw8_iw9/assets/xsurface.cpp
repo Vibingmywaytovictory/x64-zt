@@ -354,7 +354,9 @@ namespace zonetool::iw8::converter::iw9::xsurface
 
 	target::XModelSurfs* convert(const XModelSurfs* asset, utils::memory::allocator& allocator)
 	{
-		const auto source = read_shared_data(asset);
+		const auto streamed_164 = zonetool::iw8::xmodel_surfs::read_streamed_164(asset);
+		const auto source = streamed_164 ? std::optional<std::string>(streamed_164->data) : read_shared_data(asset);
+		const auto surfaces = streamed_164 ? streamed_164->surfs.data() : asset->surfs;
 		if (!source)
 		{
 			ZONETOOL_ERROR("xmodelsurfs \"%s\": cannot read the vertex data", asset->name);
@@ -372,7 +374,7 @@ namespace zonetool::iw8::converter::iw9::xsurface
 		std::string data;
 		for (auto i = 0; i < asset->numsurfs; i++)
 		{
-			if (!convert_surface(asset, asset->surfs[i], *source, &result->surfs[i], data, allocator))
+			if (!convert_surface(asset, surfaces[i], *source, &result->surfs[i], data, allocator))
 			{
 				return nullptr;
 			}

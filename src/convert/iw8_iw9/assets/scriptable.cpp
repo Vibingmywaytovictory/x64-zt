@@ -2,8 +2,11 @@
 
 #include "../include.hpp"
 #include "material.hpp"
+#include "netconststrings.hpp"
+#include "rawfile.hpp"
 #include "scriptable.hpp"
 #include "sound.hpp"
+#include "xanim.hpp"
 #include "xmodel.hpp"
 
 namespace zonetool::iw8::converter::iw9::scriptable
@@ -24,6 +27,32 @@ namespace zonetool::iw8::converter::iw9::scriptable
 			unsigned short client_stream_size;
 			utils::memory::allocator& allocator;
 		};
+
+		std::set<std::string> anim_trees;
+		std::set<std::string> requested_anims;
+
+		std::string anim_tree_file(const std::string& tree)
+		{
+			return "animtrees/" + tree + ".atr";
+		}
+
+		scr_string_t convert_anim_tree(const ScriptableDef* asset)
+		{
+			if (!(asset->flags & SCRIPTABLE_DEF_FLAG_ANIM_TREE) || !asset->animationTreeName)
+			{
+				return asset->animationTreeName;
+			}
+
+			const std::string tree = SL_ConvertToString(asset->animationTreeName);
+			if (!db_find_asset(ASSET_TYPE_RAWFILE, anim_tree_file(tree)))
+			{
+				ZONETOOL_WARNING("scriptable \"%s\": anim tree \"%s\" is not loaded and keeps its name", asset->name, tree.data());
+				return asset->animationTreeName;
+			}
+
+			anim_trees.insert(tree);
+			return static_cast<scr_string_t>(SL_GetString(("iw8_" + tree).data()));
+		}
 
 		target::XHash hash_name(const char* name)
 		{
@@ -223,6 +252,11 @@ namespace zonetool::iw8::converter::iw9::scriptable
 				const auto& data = event.data.animation;
 				auto& result = converted.data.animation;
 				result.animation = xanim_reference(data.animation, allocator);
+				if (data.animation)
+				{
+					requested_anims.insert(data.animation->name);
+				}
+
 				result.stateful = data.stateful;
 				result.overrideAnimation = data.overrideAnimation;
 				result.pauseOnExit = data.pauseOnExit;
@@ -737,7 +771,7 @@ namespace zonetool::iw8::converter::iw9::scriptable
 		converted->eventStreamSizeRequiredClient = context.client_stream_size;
 		converted->usablePartCount = static_cast<unsigned char>(asset->usablePartCount);
 		converted->ffMemCost = asset->ffMemCost; // TODO: re-verify
-		converted->animationTreeName = asset->animationTreeName;
+		converted->animationTreeName = convert_anim_tree(asset);
 		converted->networkLODRangeOverrideDistance = asset->networkLODRangeOverrideDistance;
 
 		if (asset->models && asset->numXModels)
@@ -759,5 +793,34 @@ namespace zonetool::iw8::converter::iw9::scriptable
 		utils::memory::allocator allocator;
 		zonetool::iw9::scriptable_def::dump(convert(asset, allocator));
 		add_csv_row("scriptable", asset->name);
+	}
+
+	void dump_anim_trees()
+	{
+		for (const auto& tree : std::exchange(anim_trees, {}))
+		{
+			auto file = *static_cast<RawFile*>(db_find_asset(ASSET_TYPE_RAWFILE, anim_tree_file(tree)));
+			const auto name = anim_tree_file("iw8_" + tree);
+			file.name = name.data();
+			rawfile::dump(&file);
+			netconststrings::add_level_string(target::NETCONSTSTRINGTYPE_ATR, "iw8_" + tree);
+		}
+
+		for (const auto& anim : std::exchange(requested_anims, {}))
+		{
+			if (has_csv_row(target::type_to_string(target::ASSET_TYPE_XANIMPARTS), anim))
+			{
+				continue;
+			}
+
+			if (const auto asset = db_find_asset(ASSET_TYPE_XANIMPARTS, anim))
+			{
+				xanim::dump(static_cast<XAnimParts*>(asset));
+			}
+			else
+			{
+				ZONETOOL_WARNING("xanim \"%s\" of a scriptable animation event is not loaded", anim.data());
+			}
+		}
 	}
 }

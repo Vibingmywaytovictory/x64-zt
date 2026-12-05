@@ -145,7 +145,7 @@ namespace zonetool::iw9
 	template <typename Walk>
 	void impact_type_to_impact_fx_table::walk(Walk walk, ImpactTypeToImpactFxTable& asset)
 	{
-		if (const auto strings = walk.array(asset.unknown10, asset.count, 7))
+		if (const auto strings = walk.array(asset.names, asset.count, 7))
 		{
 			for (auto i = 0; i < asset.count; i++)
 			{
@@ -153,11 +153,11 @@ namespace zonetool::iw9
 			}
 		}
 
-		walk.array(asset.unknown18, asset.count, 3);
-		walk_asset_array(walk, ASSET_TYPE_IMPACTFXTABLE, asset.unknownA8, asset.count);
+		walk.array(asset.genericToRegistered, asset.count, 3);
+		walk_asset_array(walk, ASSET_TYPE_IMPACTFXTABLE, asset.tables, asset.count);
 
 		walk.push_stream(XFILE_BLOCK_RUNTIME);
-		walk.array(asset.unknownB0, asset.unknownB8, 3);
+		walk.array(asset.runtimeCache, asset.runtimeCacheSize, 3);
 		walk.pop_stream();
 	}
 

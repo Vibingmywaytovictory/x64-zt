@@ -83,10 +83,6 @@ namespace zonetool::iw8::converter::iw9::streaminginfo
 				auto& reference = references[converted_count++];
 				reference.name = source[i].name;
 				reference.type = static_cast<char>(type);
-				if constexpr (requires { reference.mpParentIndex; })
-				{
-					reference.mpParentIndex = source[i].mpParentIndex;
-				}
 			}
 
 			return references;
@@ -109,8 +105,6 @@ namespace zonetool::iw8::converter::iw9::streaminginfo
 
 			info->forcedStubAssets = convert_references<target::ForcedStubAssetReference>(source.forcedStubAssets, source.forcedStubAssetCount,
 				info->forcedStubAssetCount, allocator);
-			info->transientAssets = convert_references<target::TransientAssetReference>(source.transientAssets, source.transientAssetCount,
-				info->transientAssetCount, allocator);
 
 			const auto map = map_name(asset->name);
 			info->transientFiles = convert_files(source, map.data(), allocator);
@@ -121,11 +115,15 @@ namespace zonetool::iw8::converter::iw9::streaminginfo
 			info->transientSkipLoading.bitCount = source.transientSkipLoading.bitCount;
 
 			const auto dropped_stubs = source.forcedStubAssetCount - info->forcedStubAssetCount;
-			const auto dropped_assets = source.transientAssetCount - info->transientAssetCount;
-			if (dropped_stubs || dropped_assets)
+			if (dropped_stubs)
 			{
-				ZONETOOL_WARNING("streaminginfo \"%s\": %u forced stub and %u transient asset references have no IW9 type and are dropped", asset->name,
-					dropped_stubs, dropped_assets);
+				ZONETOOL_WARNING("streaminginfo \"%s\": %u forced stub references have no IW9 type and are dropped", asset->name, dropped_stubs);
+			}
+
+			if (source.transientAssetCount)
+			{
+				ZONETOOL_WARNING("streaminginfo \"%s\": %u transient asset references are dropped, the IW9 file index and load flag are not mapped",
+					asset->name, source.transientAssetCount);
 			}
 
 			if (source.transientWorldGridTileMapCount || source.transientWorldGridSpatial || source.transientWorldGridBoundsCount)
