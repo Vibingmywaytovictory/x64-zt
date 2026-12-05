@@ -1,6 +1,8 @@
 #pragma once
 #include "../include.hpp"
 
+#include <iw7/common/level_builder.hpp>
+
 namespace zonetool::iw5::converter::iw7
 {
 	namespace gfx_image
@@ -35,9 +37,11 @@ namespace zonetool::iw5::converter::iw7
 			utils::memory::allocator& allocator);
 		zonetool::iw7::GfxImage* build_packed_a(const char* name, const decoded_image& colour, utils::memory::allocator& allocator);
 
-		zonetool::iw7::GfxImage* generate_lightmap_second_unorm(const char* name, unsigned short width, unsigned short height,
-			utils::memory::allocator& allocator);
-		zonetool::iw7::GfxImage* generate_ies_lookup(utils::memory::allocator& allocator);
+		using zonetool::iw7::level_builder::generate_lightmap_second_unorm;
+		using zonetool::iw7::level_builder::generate_ies_lookup;
+		using zonetool::iw7::level_builder::bc6h_float_to_half;
+		using zonetool::iw7::level_builder::bc6h_encode_block;
+		using zonetool::iw7::level_builder::bc6h_surface_bytes;
 		zonetool::iw7::GfxImage* generate_reflection_probe_array(const std::vector<zonetool::iw7::GfxImage*>& probes,
 			utils::memory::allocator& allocator);
 	}

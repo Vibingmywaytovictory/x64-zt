@@ -8,6 +8,20 @@
 
 namespace zonetool::iw7
 {
+	std::unordered_map<std::string, std::string> renamed_assets;
+
+	std::string renamed_asset_name(const std::string& name)
+	{
+		const auto is_reference = name.starts_with(',');
+		const auto renamed = renamed_assets.find(is_reference ? name.substr(1) : name);
+		if (renamed == renamed_assets.end())
+		{
+			return name;
+		}
+
+		return (is_reference ? ","s : ""s) + renamed->second;
+	}
+
 	namespace
 	{
 		struct build_context
@@ -223,6 +237,17 @@ namespace zonetool::iw7
 			}
 		}
 
+		void rename_asset(const std::string& name, const std::string& new_name)
+		{
+			if (name.empty() || new_name.empty())
+			{
+				throw std::runtime_error(std::format("rename row needs a name and a new name (\"{}\")", name));
+			}
+
+			renamed_assets[name] = new_name;
+			filesystem::add_renamed_source(new_name, name);
+		}
+
 		void parse_csv(build_context& context, const std::string& csv_name)
 		{
 			auto parser = open_csv(csv_name);
@@ -257,6 +282,10 @@ namespace zonetool::iw7
 				{
 					context.is_referencing = argument == "true";
 				}
+				else if (command == "rename")
+				{
+					rename_asset(std::string(argument), std::string(field(row, 2)));
+				}
 				else if (command == "iterate")
 				{
 					iterate_assets(context, argument);
@@ -279,6 +308,7 @@ namespace zonetool::iw7
 		void clear_build_state()
 		{
 			ignore_assets.clear();
+			renamed_assets.clear();
 			material::fixed_nml_images_map.clear();
 			techset::vertexdecl_pointers.clear();
 			db_clear();

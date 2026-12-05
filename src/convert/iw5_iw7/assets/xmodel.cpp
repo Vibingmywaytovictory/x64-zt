@@ -9,6 +9,7 @@
 #include <iw7/assets/xmodel.hpp>
 #include <iw7/assets/physics_asset.hpp>
 #include <iw7/common/havok_builder.hpp>
+#include <iw7/common/model_physics.hpp>
 
 namespace zonetool::iw5::converter::iw7
 {
@@ -197,21 +198,6 @@ namespace zonetool::iw5::converter::iw7
 				return value && value[0] == '0';
 			}
 
-			target::PhysicsAsset* make_physics_asset(const char* name, const std::vector<std::uint8_t>& blob, utils::memory::allocator& allocator)
-			{
-				const auto physics_asset = allocator.allocate<target::PhysicsAsset>();
-				physics_asset->name = allocator.duplicate_string(name);
-				physics_asset->havokDataSize = static_cast<unsigned int>(blob.size());
-				physics_asset->havokData = allocator.allocate_array<char>(blob.size());
-				std::memcpy(physics_asset->havokData, blob.data(), blob.size());
-				physics_asset->numRigidBodies = 1;
-				physics_asset->numSFXEventAssets = 1;
-				physics_asset->sfxEventAssets = allocator.allocate_array<target::PhysicsSFXEventAsset*>(1);
-				physics_asset->numVFXEventAssets = 1;
-				physics_asset->vfxEventAssets = allocator.allocate_array<target::PhysicsVFXEventAsset*>(1);
-				return physics_asset;
-			}
-
 			target::PhysicsAsset* generate_dynamic_physics_asset(source::XModel* asset, utils::memory::allocator& allocator)
 			{
 				namespace builder = zonetool::iw7::havok::builder;
@@ -284,7 +270,7 @@ namespace zonetool::iw5::converter::iw7
 
 				ZONETOOL_INFO("XModel \"%s\": dynamic physics asset from %s (%zu hulls, mass %.2f)", asset->name.get(),
 					box_fallback ? "a bounds box" : "the physCollmap", dynamic.convexes.size(), dynamic.mass);
-				return make_physics_asset(asset->name.get(), blob, allocator);
+				return zonetool::iw7::model_physics::make_physics_asset(asset->name.get(), blob, allocator);
 			}
 
 			zonetool::iw7::havok::builder::mesh_input collision_mesh(source::XModel* asset, const float model_scale)
@@ -295,51 +281,6 @@ namespace zonetool::iw5::converter::iw7
 				constexpr auto contents_foliage = 0x2;
 
 				builder::mesh_input mesh{};
-
-				const auto add_triangle = [&mesh, model_scale](const float (&corners)[3][3], const float* normal, const int contents,
-					const unsigned int material_crc, const unsigned short tag, const std::uint64_t user_data)
-				{
-					builder::triangle triangle{};
-					for (auto c = 0; c < 3; c++)
-					{
-						for (auto k = 0; k < 3; k++)
-						{
-							triangle.verts[c][k] = corners[c][k] * model_scale;
-						}
-					}
-
-					float edge_a[3], edge_b[3];
-					for (auto k = 0; k < 3; k++)
-					{
-						edge_a[k] = triangle.verts[1][k] - triangle.verts[0][k];
-						edge_b[k] = triangle.verts[2][k] - triangle.verts[0][k];
-					}
-
-					const float cross[3] = {
-						edge_a[1] * edge_b[2] - edge_a[2] * edge_b[1],
-						edge_a[2] * edge_b[0] - edge_a[0] * edge_b[2],
-						edge_a[0] * edge_b[1] - edge_a[1] * edge_b[0],
-					};
-
-					if (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2] == 0.0f)
-					{
-						return;
-					}
-
-					if (normal && cross[0] * normal[0] + cross[1] * normal[1] + cross[2] * normal[2] < 0.0f)
-					{
-						for (auto k = 0; k < 3; k++)
-						{
-							std::swap(triangle.verts[1][k], triangle.verts[2][k]);
-						}
-					}
-
-					triangle.contents = contents;
-					triangle.material_crc = material_crc;
-					triangle.surface_tag = tag;
-					triangle.user_data = user_data;
-					mesh.triangles.emplace_back(triangle);
-				};
 
 				for (auto i = 0; i < asset->numCollSurfs; i++)
 				{
@@ -358,7 +299,8 @@ namespace zonetool::iw5::converter::iw7
 						float corners[3][3];
 						if (collision_triangle_corners(collision_triangle, corners))
 						{
-							add_triangle(corners, collision_triangle.plane, surface.contents, material_crc, static_cast<unsigned short>(i), user_data);
+							zonetool::iw7::model_physics::add_triangle(mesh, corners, collision_triangle.plane, surface.contents, material_crc,
+								static_cast<unsigned short>(i), user_data, model_scale);
 						}
 					}
 				}
@@ -392,78 +334,13 @@ namespace zonetool::iw5::converter::iw7
 										corners[c][k] = hull.verts[corner_index[c]][k];
 									}
 								}
-								add_triangle(corners, nullptr, contents, 0x1AB7BC33u, 0, user_data);
+								zonetool::iw7::model_physics::add_triangle(mesh, corners, nullptr, contents, 0x1AB7BC33u, 0, user_data, model_scale);
 							}
 						}
 					}
 				}
 
 				return mesh;
-			}
-
-			unsigned int static_body_contents()
-			{
-				const auto value = std::getenv("ZT_MODELS_SOLID");
-				return value && value[0] == '1' ? 0x32180u : 0x3180u;
-			}
-
-			target::PhysicsAsset* generate_static_physics_asset(source::XModel* asset, const zonetool::iw7::havok::builder::mesh_input& mesh,
-				utils::memory::allocator& allocator)
-			{
-				namespace builder = zonetool::iw7::havok::builder;
-
-				if (mesh.triangles.empty())
-				{
-					return nullptr;
-				}
-
-				builder::physics_asset_input input{};
-				input.body_name = asset->name.get();
-				input.body_contents = static_body_contents();
-
-				const auto blob = builder::build_model_physics_asset(mesh, input);
-				return blob.empty() ? nullptr : make_physics_asset(asset->name.get(), blob, allocator);
-			}
-
-			void generate_physics_lod(source::XModel* asset, const zonetool::iw7::havok::builder::mesh_input& mesh,
-				target::XModel* new_asset, utils::memory::allocator& allocator)
-			{
-				namespace builder = zonetool::iw7::havok::builder;
-
-				if (environment_off("ZT_MODEL_PHYSICS_LOD") || mesh.triangles.empty() || !new_asset->physicsAsset)
-				{
-					return;
-				}
-
-				const auto bone = asset->numBones > 0 && asset->boneNames
-					? SL_ConvertToString(static_cast<std::uint32_t>(asset->boneNames.get()[0])) : nullptr;
-				if (!bone || !*bone)
-				{
-					return;
-				}
-
-				std::string bone_name = bone;
-				std::transform(bone_name.begin(), bone_name.end(), bone_name.begin(),
-					[](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-				auto lod_mesh = mesh;
-				for (auto& triangle : lod_mesh.triangles)
-				{
-					triangle.contents |= static_cast<int>(static_body_contents());
-				}
-
-				const auto blob = builder::build_model_physics_lod(lod_mesh, bone_name);
-				if (blob.empty())
-				{
-					return;
-				}
-
-				new_asset->physicsLODDataSize = static_cast<unsigned int>(blob.size());
-				new_asset->physicsLODData = allocator.allocate_array<char>(blob.size());
-				std::memcpy(new_asset->physicsLODData, blob.data(), blob.size());
-				new_asset->physicsLODDataNameCount = 1;
-				new_asset->physicsLODDataNames = allocator.allocate_array<target::scr_string_t>(1);
-				new_asset->physicsLODDataNames[0] = static_cast<target::scr_string_t>(SL_GetString((std::string(asset->name.get()) + "_lod0").data()));
 			}
 		}
 
@@ -563,9 +440,11 @@ namespace zonetool::iw5::converter::iw7
 			new_asset->physicsAsset = generate_dynamic_physics_asset(asset, allocator);
 			if (!new_asset->physicsAsset)
 			{
-				new_asset->physicsAsset = generate_static_physics_asset(asset, mesh, allocator);
+				new_asset->physicsAsset = zonetool::iw7::model_physics::static_physics_asset(asset->name.get(), mesh, allocator);
 			}
-			generate_physics_lod(asset, mesh, new_asset, allocator);
+			const auto root_bone = asset->numBones > 0 && asset->boneNames
+				? SL_ConvertToString(static_cast<std::uint32_t>(asset->boneNames.get()[0])) : nullptr;
+			zonetool::iw7::model_physics::add_physics_lod(new_asset, root_bone, mesh, allocator);
 
 			new_asset->contents = asset->contents;
 

@@ -2,8 +2,14 @@
 
 #include "../include.hpp"
 #include "clipmap.hpp"
+#include "xmodel.hpp"
 
 #include <iw7/assets/clipmap.hpp>
+#include <iw7/assets/mapents.hpp>
+#include <iw7/common/clip_collision.hpp>
+#include <iw7/common/havok_builder.hpp>
+#include <iw7/common/map_ents_builder.hpp>
+#include <iw7/common/navpower_builder.hpp>
 
 #include <xsk/gsc/engine/h1.hpp>
 
@@ -11,459 +17,630 @@ namespace zonetool::h1
 {
 	namespace converter::iw7
 	{
-		namespace
-		{
-			const xsk::gsc::h1::context gsc_ctx{xsk::gsc::instance::server};
-
-			std::string convert_mapents_ids(const std::string& source)
-			{
-				std::string out_buffer;
-
-				const auto lines = utils::string::split(source, '\n');
-
-				for (auto i = 0; i < lines.size(); i++)
-				{
-					const auto _0 = gsl::finally([&]
-					{
-						out_buffer.append("\n");
-					});
-
-					const auto& line = lines[i];
-
-					std::regex expr(R"~((.+) "(.*)")~");
-					std::smatch match{};
-					if (!line.starts_with("0 ") && std::regex_search(line, match, expr))
-					{
-						const auto id = std::atoi(match[1].str().data());
-						const auto value = match[2].str();
-
-						std::string key = gsc_ctx.token_name(
-							static_cast<std::uint16_t>(id));
-						if (!key.starts_with("_id_"))
-						{
-							out_buffer.append(utils::string::va("\"%s\" \"%s\"", key.data(), value.data()));
-							continue;
-						}
-					}
-					out_buffer.append(line);
-				}
-
-				return out_buffer;
-			}
-		}
-
-		namespace mapents
-		{
-			std::uint8_t convert_trigger_type(std::int32_t flags)
-			{
-				std::uint8_t new_flags = 0;
-				auto convert = [&](zonetool::h1::clientTriggerType_t a, zonetool::iw7::clientTriggerType_t b)
-				{
-					if (flags & a)
-						new_flags |= b;
-				};
-
-				convert(zonetool::h1::clientTriggerType_t::CLIENT_TRIGGER_VISIONSET, zonetool::iw7::clientTriggerType_t::CLIENT_TRIGGER_VISIONSET);
-				convert(zonetool::h1::clientTriggerType_t::CLIENT_TRIGGER_AUDIO, zonetool::iw7::clientTriggerType_t::CLIENT_TRIGGER_AUDIO);
-				convert(zonetool::h1::clientTriggerType_t::CLIENT_TRIGGER_BLEND_VISION, zonetool::iw7::clientTriggerType_t::CLIENT_TRIGGER_BLEND_VISION);
-				convert(zonetool::h1::clientTriggerType_t::CLIENT_TRIGGER_BLEND_AUDIO, zonetool::iw7::clientTriggerType_t::CLIENT_TRIGGER_BLEND_AUDIO);
-				convert(zonetool::h1::clientTriggerType_t::CLIENT_TRIGGER_NPC, zonetool::iw7::clientTriggerType_t::CLIENT_TRIGGER_AUDIO_NPC);
-				return new_flags;
-			}
-
-			zonetool::iw7::MapEnts* generate_mapents(clipMap_t* clipmap, utils::memory::allocator& allocator)
-			{
-				const auto* asset = clipmap->mapEnts;
-				auto* new_asset = allocator.allocate<zonetool::iw7::MapEnts>();
-				COPY_VALUE(name);
-
-				const auto str = convert_mapents_ids(
-					std::string{ asset->entityString, static_cast<size_t>(asset->numEntityChars) });
-				new_asset->entityString = allocator.duplicate_string(str);
-				new_asset->numEntityChars = static_cast<int>(str.size());
-
-				COPY_VALUE(trigger.count);
-				new_asset->trigger.models = allocator.allocate_array<zonetool::iw7::TriggerModel>(asset->trigger.count);
-				for (unsigned int i = 0; i < asset->trigger.count; i++)
-				{
-					new_asset->trigger.models[i].contents = asset->trigger.models[i].contents;
-					new_asset->trigger.models[i].hullCount = asset->trigger.models[i].hullCount;
-					new_asset->trigger.models[i].firstHull = asset->trigger.models[i].firstHull;
-					new_asset->trigger.models[i].windingCount = 0;
-					new_asset->trigger.models[i].firstWinding = 0;
-					new_asset->trigger.models[i].flags = 0;
-					new_asset->trigger.models[i].physicsAsset = nullptr;
-					new_asset->trigger.models[i].physicsShapeOverrideIdx = 0xFFFF;
-				}
-
-				COPY_VALUE(trigger.hullCount);
-				REINTERPRET_CAST_SAFE(trigger.hulls);
-				COPY_VALUE(trigger.slabCount);
-				REINTERPRET_CAST_SAFE(trigger.slabs);
-
-				new_asset->clientTrigger.trigger.windingCount = 0;
-				new_asset->clientTrigger.trigger.windings = nullptr;
-				new_asset->clientTrigger.trigger.windingPointCount = 0;
-				new_asset->clientTrigger.trigger.windingPoints = nullptr;
-
-				COPY_VALUE(clientTrigger.trigger.count);
-				new_asset->clientTrigger.trigger.models = allocator.allocate_array<zonetool::iw7::TriggerModel>(asset->clientTrigger.trigger.count);
-				for (unsigned int i = 0; i < asset->clientTrigger.trigger.count; i++)
-				{
-					new_asset->clientTrigger.trigger.models[i].contents = asset->clientTrigger.trigger.models[i].contents;
-					new_asset->clientTrigger.trigger.models[i].hullCount = asset->clientTrigger.trigger.models[i].hullCount;
-					new_asset->clientTrigger.trigger.models[i].firstHull = asset->clientTrigger.trigger.models[i].firstHull;
-					new_asset->clientTrigger.trigger.models[i].windingCount = 0;
-					new_asset->clientTrigger.trigger.models[i].firstWinding = 0;
-					new_asset->clientTrigger.trigger.models[i].flags = 0;
-					new_asset->clientTrigger.trigger.models[i].physicsAsset = nullptr;
-					new_asset->clientTrigger.trigger.models[i].physicsShapeOverrideIdx = 0xFFFF;
-				}
-
-				COPY_VALUE(clientTrigger.trigger.hullCount);
-				REINTERPRET_CAST_SAFE(clientTrigger.trigger.hulls);
-				COPY_VALUE(clientTrigger.trigger.slabCount);
-				REINTERPRET_CAST_SAFE(clientTrigger.trigger.slabs);
-
-				new_asset->clientTrigger.trigger.windingCount = 0;
-				new_asset->clientTrigger.trigger.windings = nullptr;
-				new_asset->clientTrigger.trigger.windingPointCount = 0;
-				new_asset->clientTrigger.trigger.windingPoints = nullptr;
-
-				COPY_VALUE(clientTrigger.triggerStringLength);
-				REINTERPRET_CAST_SAFE(clientTrigger.triggerString);
-
-				REINTERPRET_CAST_SAFE(clientTrigger.visionSetTriggers); // convert?
-
-				new_asset->clientTrigger.triggerType = allocator.allocate_array<unsigned char>(asset->clientTrigger.trigger.count);
-				for (unsigned int i = 0; i < asset->clientTrigger.trigger.count; i++)
-				{
-					new_asset->clientTrigger.triggerType[i] = convert_trigger_type(asset->clientTrigger.triggerType[i]);
-				}
-
-				REINTERPRET_CAST_SAFE(clientTrigger.origins);
-				REINTERPRET_CAST_SAFE(clientTrigger.scriptDelay);
-				REINTERPRET_CAST_SAFE(clientTrigger.audioTriggers);
-				REINTERPRET_CAST_SAFE(clientTrigger.blendLookup);
-				REINTERPRET_CAST_SAFE(clientTrigger.npcTriggers);
-				new_asset->clientTrigger.audioStateIds = allocator.allocate_array<short>(asset->clientTrigger.trigger.count);
-				new_asset->clientTrigger.audioRvbPanInfo = allocator.allocate_array<zonetool::iw7::CTAudRvbPanInfo>(asset->clientTrigger.trigger.count);
-				new_asset->clientTrigger.transientIndex = allocator.allocate_array<short>(asset->clientTrigger.trigger.count);
-				for (unsigned int i = 0; i < asset->clientTrigger.trigger.count; i++)
-				{
-					new_asset->clientTrigger.audioStateIds[i] = -1;
-
-					new_asset->clientTrigger.audioRvbPanInfo[i].hasCustomPosition = false;
-					// has some more data..
-
-					new_asset->clientTrigger.transientIndex[i] = 0;
-				}
-
-				new_asset->clientTrigger.linkTo = allocator.allocate_array<zonetool::iw7::ClientEntityLinkToDef*>(asset->clientTrigger.trigger.count);
-				for (unsigned int i = 0; i < asset->clientTrigger.trigger.count; i++)
-				{
-					new_asset->clientTrigger.linkTo[i] = nullptr;
-				}
-
-				COPY_VALUE(clientTriggerBlend.numClientTriggerBlendNodes);
-				REINTERPRET_CAST_SAFE(clientTriggerBlend.blendNodes);
-
-				COPY_VALUE(spawnList.spawnsCount);
-				new_asset->spawnList.spawns = allocator.allocate_array<zonetool::iw7::SpawnPointEntityRecord>(asset->spawnList.spawnsCount);
-				for (unsigned short i = 0; i < asset->spawnList.spawnsCount; i++)
-				{
-					COPY_VALUE(spawnList.spawns[i].index);
-					COPY_VALUE_CAST(spawnList.spawns[i].name);
-					COPY_VALUE_CAST(spawnList.spawns[i].target);
-					COPY_VALUE_CAST(spawnList.spawns[i].script_noteworthy);
-					COPY_ARR(spawnList.spawns[i].origin);
-					COPY_ARR(spawnList.spawns[i].angles);
-				}
-
-				COPY_VALUE(splineList.splineCount);
-				REINTERPRET_CAST_SAFE(splineList.splines);
-
-				new_asset->havokEntsShapeDataSize = 0;
-				new_asset->havokEntsShapeData = nullptr;
-
-				new_asset->numSubModels = clipmap->numSubModels;
-				new_asset->cmodels = allocator.allocate_array<zonetool::iw7::cmodel_t>(clipmap->numSubModels);
-				for (unsigned int i = 0; i < clipmap->numSubModels; i++)
-				{
-					memcpy(&new_asset->cmodels[i].bounds, &clipmap->cmodels[i].bounds, sizeof(Bounds));
-					new_asset->cmodels[i].radius = clipmap->cmodels[i].radius;
-					new_asset->cmodels[i].info = nullptr; //reinterpret_cast<zonetool::iw7::ClipInfo*>(clipmap->cmodels[i].info);
-					new_asset->cmodels[i].physicsAsset = nullptr;
-					new_asset->cmodels[i].physicsShapeOverrideIdx = 0xFFFF;
-					new_asset->cmodels[i].navObstacleIdx = 0;
-					//new_asset->cmodels[i].edgeFirstIndex = 0;
-				}
-
-				new_asset->dynEntCount[0] = clipmap->dynEntCount[0];
-				new_asset->dynEntCount[1] = clipmap->dynEntCount[1];
-
-				unsigned short reserved_dynents = 64;
-				new_asset->dynEntCount[0] += reserved_dynents;
-
-				unsigned short total_dynents = new_asset->dynEntCount[0] + new_asset->dynEntCount[1];
-				new_asset->dynEntCountTotal = total_dynents;
-
-				new_asset->dynEntDefList[0] = allocator.allocate_array<zonetool::iw7::DynEntityDef>(new_asset->dynEntCount[0]);
-				new_asset->dynEntPoseList[0][0] = allocator.allocate_array<zonetool::iw7::DynEntityPose>(new_asset->dynEntCount[0]);
-				new_asset->dynEntPoseList[1][0] = allocator.allocate_array<zonetool::iw7::DynEntityPose>(new_asset->dynEntCount[0]);
-				new_asset->dynEntClientList[0][0] = allocator.allocate_array<zonetool::iw7::DynEntityClient>(new_asset->dynEntCount[0]);
-				new_asset->dynEntClientList[1][0] = allocator.allocate_array<zonetool::iw7::DynEntityClient>(new_asset->dynEntCount[0]);
-
-				new_asset->dynEntDefList[1] = allocator.allocate_array<zonetool::iw7::DynEntityDef>(new_asset->dynEntCount[1]);
-				new_asset->dynEntPoseList[0][1] = allocator.allocate_array<zonetool::iw7::DynEntityPose>(new_asset->dynEntCount[1]);
-				new_asset->dynEntPoseList[1][1] = allocator.allocate_array<zonetool::iw7::DynEntityPose>(new_asset->dynEntCount[1]);
-				new_asset->dynEntClientList[0][1] = allocator.allocate_array<zonetool::iw7::DynEntityClient>(new_asset->dynEntCount[1]);
-				new_asset->dynEntClientList[1][1] = allocator.allocate_array<zonetool::iw7::DynEntityClient>(new_asset->dynEntCount[1]);
-
-				new_asset->dynEntGlobalIdList[0] = allocator.allocate_array<zonetool::iw7::DynEntityGlobalId>(new_asset->dynEntCountTotal);
-				new_asset->dynEntGlobalIdList[1] = allocator.allocate_array<zonetool::iw7::DynEntityGlobalId>(new_asset->dynEntCountTotal);
-
-				for (auto i = 0; i < reserved_dynents; i++)
-				{
-					auto* dyn = &new_asset->dynEntDefList[0][i];
-					dyn->type = zonetool::iw7::DYNENT_TYPE_SCRIPTABLEINST;
-					dyn->instanceIndex = 500;
-					dyn->spawnEnabled = true;
-				}
-
-				const auto copy_dynents = [&](const auto index)
-				{
-					for (auto i = reserved_dynents; i < new_asset->dynEntCount[index]; i++)
-					{
-						const auto idx = i - reserved_dynents;
-
-						{
-							auto* new_dynent_def = &new_asset->dynEntDefList[index][i];
-							auto* dynent_def = &clipmap->dynEntDefList[index][idx];
-
-							const auto convert_type = [](DynEntityType type) -> zonetool::iw7::DynEntityType
-							{
-								switch (type)
-								{
-								case DYNENT_TYPE_INVALID:
-									return zonetool::iw7::DYNENT_TYPE_INVALID;
-									break;
-								case DYNENT_TYPE_CLUTTER:
-									return zonetool::iw7::DYNENT_TYPE_CLUTTER;
-									break;
-								case DYNENT_TYPE_DESTRUCT:
-									return zonetool::iw7::DYNENT_TYPE_INVALID;
-									break;
-								case DYNENT_TYPE_HINGE:
-									return zonetool::iw7::DYNENT_TYPE_HINGE;
-									break;
-								case DYNENT_TYPE_SCRIPTABLEINST:
-									return zonetool::iw7::DYNENT_TYPE_INVALID; //zonetool::iw7::DYNENT_TYPE_SCRIPTABLEINST;
-									break;
-								case DYNENT_TYPE_SCRIPTABLEPHYSICS:
-									return zonetool::iw7::DYNENT_TYPE_SCRIPTABLEPHYSICS;
-									break;
-								case DYNENT_TYPE_LINKED:
-									return zonetool::iw7::DYNENT_TYPE_LINKED;
-									break;
-								case DYNENT_TYPE_LINKED_NOSHADOW:
-									return zonetool::iw7::DYNENT_TYPE_LINKED_NOSHADOW;
-									break;
-								}
-								return zonetool::iw7::DYNENT_TYPE_INVALID;
-							};
-
-							new_dynent_def->type = convert_type(dynent_def->type);
-							memcpy(&new_dynent_def->pose, &dynent_def->pose, sizeof(GfxPlacement));
-							new_dynent_def->baseModel = reinterpret_cast<zonetool::iw7::XModel*>(dynent_def->baseModel);
-							new_dynent_def->brushModel = dynent_def->brushModel;
-							new_dynent_def->linkTo = reinterpret_cast<zonetool::iw7::DynEntityLinkToDef*>(dynent_def->linkTo);
-							new_dynent_def->instanceIndex = dynent_def->scriptableIndex;
-							new_dynent_def->spawnEnabled = true;
-
-							new_dynent_def->instanceIndex = 0; // remove this for now
-						}
-
-						{
-							auto* dynent_pose_model = &new_asset->dynEntPoseList[zonetool::iw7::DynEntityBasis::DYNENT_BASIS_MODEL][index][i];
-							auto* dynent_pose_brush = &new_asset->dynEntPoseList[zonetool::iw7::DynEntityBasis::DYNENT_BASIS_BRUSH][index][i];
-							auto* dynent_pose = &clipmap->dynEntPoseList[index][idx];
-
-							// model
-							memcpy(&dynent_pose_model->pose, &dynent_pose->pose, sizeof(zonetool::iw7::GfxPlacement));
-							dynent_pose_model->numPoses = 1;
-							dynent_pose_model->poses = allocator.allocate_array<zonetool::iw7::GfxPlacement>(1);
-							memcpy(&dynent_pose_model->poses[0], &dynent_pose_model->pose, sizeof(zonetool::iw7::GfxPlacement));
-							dynent_pose_model->radius = dynent_pose->radius;
-
-							// brush
-							memcpy(&dynent_pose_brush->pose, &dynent_pose->pose, sizeof(zonetool::iw7::GfxPlacement));
-							dynent_pose_brush->numPoses = 1;
-							dynent_pose_brush->poses = allocator.allocate_array<zonetool::iw7::GfxPlacement>(1);
-							memcpy(&dynent_pose_brush->poses[0], &dynent_pose_brush->pose, sizeof(zonetool::iw7::GfxPlacement));
-							dynent_pose_brush->radius = dynent_pose->radius;
-						}
-					}
-				};
-				copy_dynents(0);
-				copy_dynents(1);
-
-				for (auto i = 0; i < new_asset->dynEntCountTotal; i++)
-				{
-					new_asset->dynEntGlobalIdList[0][i].basis = 0;
-					new_asset->dynEntGlobalIdList[0][i].id = i;
-
-					new_asset->dynEntGlobalIdList[1][i].basis = 0;
-					new_asset->dynEntGlobalIdList[1][i].id = i;
-				}
-
-				std::memset(new_asset->dynEntPhysicsSetupHead, 0xFF, sizeof(new_asset->dynEntPhysicsSetupHead));
-				std::memset(new_asset->dynEntPhysicsSetupTail, 0xFF, sizeof(new_asset->dynEntPhysicsSetupTail));
-
-				new_asset->dynEntTransientGroupCount = 0;
-				new_asset->dynEntTransientGroups = nullptr;
-				new_asset->dynEntTransientGroupRuntime[0] = nullptr;
-				new_asset->dynEntTransientGroupRuntime[1] = nullptr;
-				new_asset->dynEntTransientGroupState[0] = nullptr;
-				new_asset->dynEntTransientGroupState[1] = nullptr;
-				new_asset->unk3Count = 0;
-				new_asset->unk3 = nullptr;
-
-				new_asset->clientEntAnchorCount = clipmap->dynEntAnchorCount;
-				new_asset->clientEntAnchors = allocator.allocate_array<zonetool::iw7::ClientEntAnchor>(new_asset->clientEntAnchorCount);
-				for (unsigned int i = 0; i < new_asset->clientEntAnchorCount; i++)
-				{
-					new_asset->clientEntAnchors[i].entNum = 0; // runtime data
-					new_asset->clientEntAnchors[i].name = static_cast<zonetool::iw7::scr_string_t>(clipmap->dynEntAnchorNames[i]);
-				}
-
-				new_asset->scriptableMapEnts.totalInstanceCount = 500;
-				new_asset->scriptableMapEnts.runtimeInstanceCount = 500;
-				new_asset->scriptableMapEnts.reservedInstanceCount = 500;
-
-				new_asset->scriptableMapEnts.instances = allocator.allocate_array<zonetool::iw7::ScriptableInstance>(new_asset->scriptableMapEnts.totalInstanceCount);
-
-				// these are runtime data
-				new_asset->scriptableMapEnts.reservedDynents[0].numReservedDynents = reserved_dynents;
-				new_asset->scriptableMapEnts.reservedDynents[0].reservedDynents = 
-					allocator.allocate_array<zonetool::iw7::ScriptableReservedDynent>(new_asset->scriptableMapEnts.reservedDynents[0].numReservedDynents);
-
-				// these are runtime data
-				new_asset->scriptableMapEnts.reservedDynents[1].numReservedDynents = reserved_dynents;
-				new_asset->scriptableMapEnts.reservedDynents[1].reservedDynents =
-					allocator.allocate_array<zonetool::iw7::ScriptableReservedDynent>(new_asset->scriptableMapEnts.reservedDynents[1].numReservedDynents);
-
-				new_asset->numMayhemScenes = 0;
-				new_asset->mayhemScenes = nullptr;
-
-				new_asset->spawners.spawnerCount = 0;
-				new_asset->spawners.spawnerList = nullptr;
-
-				new_asset->audioPASpeakerCount = 0;
-				new_asset->audioPASpeakers = nullptr;
-
-				return new_asset;
-			}
-
-			zonetool::iw7::MapEnts* convert(clipMap_t* asset, utils::memory::allocator& allocator)
-			{
-				return generate_mapents(asset, allocator);
-			}
-		}
-
 		namespace clip_map
 		{
-			void generate_clip_info(zonetool::iw7::ClipInfo* info, clipMap_t* asset, utils::memory::allocator& allocator)
+			namespace
 			{
-				info->planeCount = asset->info.planeCount;
-				REINTERPRET_CAST_SAFE_TO_FROM(info->planes, asset->info.planes);
+				namespace target = zonetool::iw7;
+				namespace shared = zonetool::iw7::clip_collision;
+				namespace builder = zonetool::iw7::havok::builder;
+				namespace map_ents_builder = zonetool::iw7::map_ents_builder;
+
+				constexpr unsigned short reserved_dynents = 64;
+
+				target::XModel* model_reference(const char* name, utils::memory::allocator& allocator)
+				{
+					const auto reference = allocator.manual_allocate<target::XModel>(sizeof(const char*));
+					reference->name = name;
+					return reference;
+				}
+
+				shared::bounds to_bounds(const Bounds& bounds)
+				{
+					shared::bounds result{};
+					std::memcpy(result.mid_point, bounds.midPoint, sizeof(result.mid_point));
+					std::memcpy(result.half_size, bounds.halfSize, sizeof(result.half_size));
+					return result;
+				}
+
+				shared::source make_source(clipMap_t* clipmap)
+				{
+					shared::source result{};
+					const auto& info = clipmap->info;
+
+					result.name = clipmap->name ? clipmap->name : "";
+					result.static_model_count = info.sCollisionData.numStaticModels;
+					result.trigger_model_count = clipmap->mapEnts ? clipmap->mapEnts->trigger.count : 0u;
+
+					for (auto i = 0u; info.materials && i < info.numMaterials; i++)
+					{
+						const auto& material = info.materials[i];
+						result.materials.push_back({material.name ? material.name : "?", material.surfaceFlags, material.contents,
+							static_cast<std::uint32_t>(xmodel::convert_surface_flags(material.surfaceFlags))});
+					}
+
+					const auto& brushes = info.bCollisionData;
+					for (auto b = 0u; brushes.brushes && brushes.brushBounds && b < brushes.numBrushes; b++)
+					{
+						const auto& brush = brushes.brushes[b];
+
+						shared::source_brush out{};
+						out.bounds = to_bounds(brushes.brushBounds[b]);
+						out.contents = brushes.brushContents ? brushes.brushContents[b] : 0;
+						std::memcpy(out.axial_material, brush.axialMaterialNum, sizeof(out.axial_material));
+
+						for (auto i = 0; brush.sides && i < brush.numsides; i++)
+						{
+							const auto& side = brush.sides[i];
+							if (!info.planes || side.planeIndex >= static_cast<unsigned int>(info.planeCount))
+							{
+								continue;
+							}
+
+							const auto& plane = info.planes[side.planeIndex];
+							shared::source_brush_side out_side{};
+							std::memcpy(out_side.plane.normal, plane.normal, sizeof(out_side.plane.normal));
+							out_side.plane.dist = plane.dist;
+							out_side.material = side.materialNum;
+							out.sides.push_back(out_side);
+						}
+
+						result.brushes.emplace_back(std::move(out));
+					}
+
+					const auto& tree = info.bCollisionTree;
+					for (auto i = 0u; tree.leafbrushNodes && i < tree.leafbrushNodesCount; i++)
+					{
+						const auto& node = tree.leafbrushNodes[i];
+
+						shared::source_leafbrush_node out{};
+						out.leaf_brush_count = node.leafBrushCount;
+						if (node.leafBrushCount > 0)
+						{
+							out.brushes = node.data.leaf.brushes;
+						}
+						else
+						{
+							out.child_offset[0] = node.data.children.childOffset[0];
+							out.child_offset[1] = node.data.children.childOffset[1];
+						}
+						result.leafbrush_nodes.push_back(out);
+					}
+
+					for (auto i = 0; info.pCollisionTree.aabbTrees && i < info.pCollisionTree.aabbTreeCount; i++)
+					{
+						const auto& aabb = info.pCollisionTree.aabbTrees[i];
+						result.aabb_trees.push_back({aabb.materialIndex, aabb.childCount, aabb.u.firstChildIndex});
+					}
+
+					const auto& patches = info.pCollisionData;
+					if (patches.partitions && patches.triIndices && patches.verts && patches.triCount > 0 && patches.vertCount > 0)
+					{
+						for (auto i = 0; i < patches.partitionCount; i++)
+						{
+							const auto& partition = patches.partitions[i];
+							result.partitions.push_back({partition.triCount, partition.firstTri, partition.firstVertSegment});
+						}
+
+						result.tri_indices.assign(patches.triIndices, patches.triIndices + patches.triCount * 3);
+						for (auto i = 0u; i < patches.vertCount; i++)
+						{
+							result.verts.push_back({patches.verts[i][0], patches.verts[i][1], patches.verts[i][2]});
+						}
+					}
+
+					for (auto i = 0u; clipmap->cmodels && i < clipmap->numSubModels; i++)
+					{
+						const auto& cmodel = clipmap->cmodels[i];
+
+						shared::source_cmodel out{};
+						out.bounds = to_bounds(cmodel.bounds);
+						out.leaf_bounds = to_bounds(cmodel.leaf.bounds);
+						out.radius = cmodel.radius;
+						out.leaf_brush_node = cmodel.leaf.leafBrushNode;
+						out.first_coll_aabb = cmodel.leaf.firstCollAabbIndex;
+						out.coll_aabb_count = cmodel.leaf.collAabbCount;
+						out.brush_contents = cmodel.leaf.brushContents;
+						result.cmodels.push_back(out);
+					}
+
+					return result;
+				}
+
+				void convert_map_triggers(const MapTriggers& source, target::MapTriggers& destination, utils::memory::allocator& allocator)
+				{
+					destination.count = source.count;
+					destination.models = allocator.allocate_array<target::TriggerModel>(source.count);
+					for (auto i = 0u; i < source.count; i++)
+					{
+						destination.models[i].contents = source.models[i].contents;
+						destination.models[i].hullCount = source.models[i].hullCount;
+						destination.models[i].firstHull = source.models[i].firstHull;
+						destination.models[i].physicsShapeOverrideIdx = 0xFFFF;
+					}
+
+					static_assert(sizeof(target::TriggerHull) == sizeof(TriggerHull));
+					static_assert(sizeof(target::TriggerSlab) == sizeof(TriggerSlab));
+
+					destination.hullCount = source.hullCount;
+					destination.hulls = reinterpret_cast<target::TriggerHull*>(source.hulls);
+					destination.slabCount = source.slabCount;
+					destination.slabs = reinterpret_cast<target::TriggerSlab*>(source.slabs);
+				}
+
+				const xsk::gsc::h1::context& h1_tokens()
+				{
+					static const auto context = []
+					{
+						auto result = std::make_unique<xsk::gsc::h1::context>(xsk::gsc::instance::server);
+						result->init(xsk::gsc::build::prod, {});
+						return result;
+					}();
+					return *context;
+				}
+
+				std::string decode_entity_keys(const std::string& source)
+				{
+					static const std::regex line_expr(R"entity(^\s*(\d+)(\s+"[^"]*"\s*)$)entity");
+					static const std::regex literal_expr(R"entity(^\s*0\s+("[^"]*"\s+"[^"]*"\s*)$)entity");
+
+					std::string result;
+					result.reserve(source.size());
+					for (const auto& line : utils::string::split(source, '\n'))
+					{
+						std::smatch match{};
+						if (std::regex_match(line, match, literal_expr))
+						{
+							result.append(match[1].str());
+							result.push_back('\n');
+							continue;
+						}
+						if (std::regex_match(line, match, line_expr))
+						{
+							const auto name = h1_tokens().token_name(static_cast<std::uint32_t>(std::stoul(match[1].str())));
+							if (!name.starts_with("_id_"))
+							{
+								result.append(std::format("\"{}\"{}\n", name, match[2].str()));
+								continue;
+							}
+						}
+
+						result.append(line);
+						result.push_back('\n');
+					}
+
+					return result;
+				}
+
+				std::string append_spawn_list(const SpawnPointRecordList& spawn_list)
+				{
+					std::string result;
+					for (auto i = 0u; spawn_list.spawns && i < spawn_list.spawnsCount; i++)
+					{
+						const auto& spawn = spawn_list.spawns[i];
+						const auto classname = SL_ConvertToString(spawn.name);
+						if (!classname || !*classname)
+						{
+							continue;
+						}
+
+						result.append("{\n");
+						result.append(std::format("\"classname\" \"{}\"\n", classname));
+						result.append(std::format("\"origin\" \"{} {} {}\"\n", spawn.origin[0], spawn.origin[1], spawn.origin[2]));
+						result.append(std::format("\"angles\" \"{} {} {}\"\n", spawn.angles[0], spawn.angles[1], spawn.angles[2]));
+						if (const auto target = SL_ConvertToString(spawn.target); target && *target)
+						{
+							result.append(std::format("\"target\" \"{}\"\n", target));
+						}
+						if (const auto noteworthy = SL_ConvertToString(spawn.script_noteworthy); noteworthy && *noteworthy)
+						{
+							result.append(std::format("\"script_noteworthy\" \"{}\"\n", noteworthy));
+						}
+						if (const auto targetname = SL_ConvertToString(spawn.targetname); targetname && *targetname)
+						{
+							result.append(std::format("\"targetname\" \"{}\"\n", targetname));
+						}
+						result.append("}\n");
+					}
+					return result;
+				}
+
+				std::uint8_t convert_client_trigger_type(const short type)
+				{
+					std::uint8_t result = 0;
+					const auto convert = [&](const clientTriggerType_t from, const target::clientTriggerType_t to)
+					{
+						if ((type & from) != 0)
+						{
+							result |= to;
+						}
+					};
+
+					convert(CLIENT_TRIGGER_VISIONSET, target::CLIENT_TRIGGER_VISIONSET);
+					convert(CLIENT_TRIGGER_AUDIO, target::CLIENT_TRIGGER_AUDIO);
+					convert(CLIENT_TRIGGER_BLEND_VISION, target::CLIENT_TRIGGER_BLEND_VISION);
+					convert(CLIENT_TRIGGER_BLEND_AUDIO, target::CLIENT_TRIGGER_BLEND_AUDIO);
+					convert(CLIENT_TRIGGER_NPC, target::CLIENT_TRIGGER_AUDIO_NPC);
+					return result;
+				}
+
+				void convert_client_triggers(const ClientTriggers& source, target::ClientTriggers& destination, utils::memory::allocator& allocator)
+				{
+					convert_map_triggers(source.trigger, destination.trigger, allocator);
+
+					const auto count = source.trigger.count;
+					const auto copy_shorts = [&](const short* values)
+					{
+						const auto memory = allocator.allocate_array<short>(count);
+						for (auto i = 0u; i < count; i++)
+						{
+							memory[i] = values ? values[i] : -1;
+						}
+						return memory;
+					};
+
+					destination.triggerStringLength = source.triggerStringLength;
+					destination.triggerString = source.triggerString;
+					destination.visionSetTriggers = copy_shorts(source.visionSetTriggers);
+					destination.triggerType = allocator.allocate_array<unsigned char>(count);
+					for (auto i = 0u; source.triggerType && i < count; i++)
+					{
+						destination.triggerType[i] = convert_client_trigger_type(source.triggerType[i]);
+					}
+
+					destination.origins = allocator.allocate_array<target::vec3_t>(count);
+					destination.scriptDelay = allocator.allocate_array<float>(count);
+					for (auto i = 0u; i < count; i++)
+					{
+						if (source.origins)
+						{
+							std::memcpy(destination.origins[i], source.origins[i], sizeof(destination.origins[i]));
+						}
+						destination.scriptDelay[i] = source.scriptDelay ? source.scriptDelay[i] : 0.0f;
+					}
+
+					destination.audioTriggers = copy_shorts(source.audioTriggers);
+					destination.blendLookup = copy_shorts(source.blendLookup);
+					destination.npcTriggers = copy_shorts(source.npcTriggers);
+					destination.audioStateIds = copy_shorts(nullptr);
+					destination.audioRvbPanInfo = allocator.allocate_array<target::CTAudRvbPanInfo>(count);
+					destination.transientIndex = allocator.allocate_array<short>(count);
+					destination.linkTo = allocator.allocate_array<target::ClientEntityLinkToDef*>(count);
+				}
+
+				void convert_dynents(clipMap_t* clipmap, target::MapEnts* new_asset, utils::memory::allocator& allocator)
+				{
+					new_asset->dynEntCount[0] = clipmap->dynEntCount[0] + reserved_dynents;
+					new_asset->dynEntCount[1] = clipmap->dynEntCount[1];
+					new_asset->dynEntCountTotal = new_asset->dynEntCount[0] + new_asset->dynEntCount[1];
+
+					for (auto list = 0; list < 2; list++)
+					{
+						const auto count = new_asset->dynEntCount[list];
+						new_asset->dynEntDefList[list] = allocator.allocate_array<target::DynEntityDef>(count);
+						for (auto basis = 0; basis < 2; basis++)
+						{
+							new_asset->dynEntPoseList[basis][list] = allocator.allocate_array<target::DynEntityPose>(count);
+							new_asset->dynEntClientList[basis][list] = allocator.allocate_array<target::DynEntityClient>(count);
+						}
+						new_asset->dynEntGlobalIdList[list] = allocator.allocate_array<target::DynEntityGlobalId>(new_asset->dynEntCountTotal);
+					}
+
+					auto dropped = 0u;
+					for (auto list = 0; list < 2; list++)
+					{
+						for (auto i = 0; i < clipmap->dynEntCount[list]; i++)
+						{
+							const auto dynent_def = &clipmap->dynEntDefList[list][i];
+							const auto new_dynent_def = &new_asset->dynEntDefList[list][i];
+
+							switch (dynent_def->type)
+							{
+							case DYNENT_TYPE_CLUTTER:
+								new_dynent_def->type = target::DYNENT_TYPE_CLUTTER;
+								std::memcpy(&new_dynent_def->initialPose, &dynent_def->pose, sizeof(GfxPlacement));
+								break;
+							case DYNENT_TYPE_HINGE:
+								new_dynent_def->type = target::DYNENT_TYPE_HINGE;
+								break;
+							default:
+								new_dynent_def->type = target::DYNENT_TYPE_INVALID;
+								dropped++;
+								break;
+							}
+
+							std::memcpy(&new_dynent_def->pose, &dynent_def->pose, sizeof(GfxPlacement));
+							new_dynent_def->baseModel = dynent_def->baseModel ? model_reference(dynent_def->baseModel->name, allocator) : nullptr;
+							new_dynent_def->brushModel = dynent_def->brushModel;
+							new_dynent_def->spawnEnabled = true;
+
+							const auto source_pose = &clipmap->dynEntPoseList[list][i];
+							for (auto basis = 0; basis < 2; basis++)
+							{
+								const auto pose = &new_asset->dynEntPoseList[basis][list][i];
+								std::memcpy(&pose->pose, &source_pose->pose, sizeof(GfxPlacement));
+								pose->numPoses = 1;
+								pose->poses = allocator.allocate_array<target::GfxPlacement>(1);
+								std::memcpy(&pose->poses[0], &pose->pose, sizeof(target::GfxPlacement));
+								pose->radius = source_pose->radius;
+								pose->detailBodyToBoneMap = basis == target::DYNENT_BASIS_MODEL ? allocator.allocate_array<char>(1) : nullptr;
+							}
+						}
+					}
+
+					if (dropped)
+					{
+						ZONETOOL_WARNING("mapents: %u dynents of a type IW7 has no conversion for (destruct, scriptable, linked)", dropped);
+					}
+					ZONETOOL_INFO("mapents: dynents %u + %u (%u reserved)", new_asset->dynEntCount[0], new_asset->dynEntCount[1], reserved_dynents);
+
+					const auto reserved_base = clipmap->dynEntCount[0];
+					for (unsigned short i = 0; i < reserved_dynents; i++)
+					{
+						const auto dynent = &new_asset->dynEntDefList[0][reserved_base + i];
+						dynent->type = target::DYNENT_TYPE_SCRIPTABLEINST;
+						dynent->instanceIndex = 500;
+						dynent->unk4 = static_cast<short>(i);
+						dynent->spawnActive = true;
+						dynent->unk5 = 4;
+						dynent->unk6 = 0x666;
+						dynent->spawnEnabled = true;
+					}
+
+					for (auto i = 0u; i < new_asset->dynEntCountTotal; i++)
+					{
+						new_asset->dynEntGlobalIdList[0][i].basis = 0;
+						new_asset->dynEntGlobalIdList[0][i].id = i;
+						new_asset->dynEntGlobalIdList[1][i].basis = 1;
+						new_asset->dynEntGlobalIdList[1][i].id = i;
+					}
+
+					std::fill_n(&new_asset->dynEntPhysicsSetupHead[0][0], 4, static_cast<unsigned short>(0xFFFF));
+					std::fill_n(&new_asset->dynEntPhysicsSetupTail[0][0], 4, static_cast<unsigned short>(0xFFFF));
+				}
+
+				void reserve_scriptables(target::MapEnts* new_asset, utils::memory::allocator& allocator)
+				{
+					auto& scriptable = new_asset->scriptableMapEnts;
+					scriptable.totalInstanceCount = 500;
+					scriptable.runtimeInstanceCount = 500;
+					scriptable.reservedInstanceCount = 500;
+					scriptable.instances = allocator.allocate_array<target::ScriptableInstance>(scriptable.totalInstanceCount);
+
+					const auto capacity = scriptable.totalInstanceCount;
+					scriptable.runtimeData.partRuntimeCount = static_cast<int>(capacity);
+					scriptable.runtimeData.partRuntime = allocator.allocate_array<target::ScriptablePartRuntime>(capacity);
+					scriptable.runtimeData.partRuntimeLocalClientCount = static_cast<int>(capacity);
+					scriptable.runtimeData.partRuntimeLocalClient[0] = allocator.allocate_array<target::ScriptablePartRuntime>(capacity);
+					scriptable.runtimeData.partRuntimeLocalClient[1] = allocator.allocate_array<target::ScriptablePartRuntime>(capacity);
+
+					for (auto client = 0; client < 2; client++)
+					{
+						scriptable.reservedDynents[client].numReservedDynents = reserved_dynents;
+						scriptable.reservedDynents[client].reservedDynents = allocator.allocate_array<target::ScriptableReservedDynent>(reserved_dynents);
+					}
+				}
+
+				target::MapEnts* generate_mapents(clipMap_t* clipmap, const shared::source& clip, utils::memory::allocator& allocator,
+					const std::vector<builder::shape_tag>& world_tags)
+				{
+					const auto asset = clipmap->mapEnts;
+					if (!asset)
+					{
+						ZONETOOL_ERROR("clipmap \"%s\" has no mapents, entities and triggers cannot be converted", clipmap->name);
+						return nullptr;
+					}
+
+					const auto new_asset = allocator.allocate<target::MapEnts>();
+					new_asset->name = asset->name;
+
+					convert_map_triggers(asset->trigger, new_asset->trigger, allocator);
+					convert_client_triggers(asset->clientTrigger, new_asset->clientTrigger, allocator);
+
+					std::vector<shared::bounds> cmodel_bounds;
+					for (const auto& cmodel : clip.cmodels)
+					{
+						cmodel_bounds.push_back(cmodel.bounds);
+					}
+
+					auto entity_string = decode_entity_keys(std::string{asset->entityString, static_cast<std::size_t>(asset->numEntityChars)});
+					entity_string.append(append_spawn_list(asset->spawnList));
+					entity_string = map_ents_builder::fix_entity_model_references(entity_string, cmodel_bounds, new_asset->trigger);
+					entity_string = map_ents_builder::add_default_entities(entity_string, cmodel_bounds.empty() ? nullptr : &cmodel_bounds[0]);
+					entity_string = map_ents_builder::make_spawn_list(entity_string, new_asset->spawnList, allocator);
+					entity_string = map_ents_builder::convert_entity_keys(entity_string);
+					new_asset->entityString = allocator.duplicate_string(entity_string);
+					new_asset->numEntityChars = static_cast<int>(entity_string.size());
+
+					map_ents_builder::audit_trigger_references(new_asset->entityString, new_asset->numEntityChars, new_asset->trigger.count);
+
+					if (asset->clientTriggerBlend.numClientTriggerBlendNodes)
+					{
+						ZONETOOL_WARNING("mapents: %u client trigger blend nodes are not converted", asset->clientTriggerBlend.numClientTriggerBlendNodes);
+					}
+					if (asset->splineList.splineCount)
+					{
+						ZONETOOL_WARNING("mapents: %u splines are not converted", asset->splineList.splineCount);
+					}
+
+					const auto cmodel_shape_index = map_ents_builder::build_entity_shapes(new_asset, clip, world_tags, allocator);
+					static_assert(sizeof(target::cplane_s) == sizeof(cplane_s));
+					map_ents_builder::build_cmodels(new_asset, clip, reinterpret_cast<const target::cplane_s*>(clipmap->info.planes),
+						clipmap->info.planeCount, cmodel_shape_index, allocator);
+
+					convert_dynents(clipmap, new_asset, allocator);
+					reserve_scriptables(new_asset, allocator);
+
+					if (clipmap->scriptableMapEnts.instanceCount)
+					{
+						ZONETOOL_WARNING("mapents: %u scriptable instances are not converted", clipmap->scriptableMapEnts.instanceCount);
+					}
+
+					return new_asset;
+				}
+
+				void add_static_model_triangles(clipMap_t* asset, std::vector<target::navpower::builder::triangle>& triangles)
+				{
+					const auto& models = asset->info.sCollisionData;
+					for (auto i = 0u; models.staticModelList && i < models.numStaticModels; i++)
+					{
+						const auto& model = models.staticModelList[i];
+						if (!model.xmodel)
+						{
+							continue;
+						}
+
+						for (const auto& source : xmodel::collision_triangles(model.xmodel))
+						{
+							if ((source.contents & (target::PHYSICS_CONTENTS_SOLID | target::PHYSICS_CONTENTS_PLAYERCLIP)) == 0)
+							{
+								continue;
+							}
+
+							target::navpower::builder::triangle tri{};
+							for (auto v = 0; v < 3; v++)
+							{
+								for (auto k = 0; k < 3; k++)
+								{
+									tri.verts[v][k] = model.origin[k];
+								}
+
+								for (auto axis = 0; axis < 3; axis++)
+								{
+									const auto& m = model.invScaledAxis;
+									const auto length_squared = m[0][axis] * m[0][axis] + m[1][axis] * m[1][axis] + m[2][axis] * m[2][axis];
+									for (auto k = 0; k < 3; k++)
+									{
+										tri.verts[v][k] += source.verts[v][axis] * m[k][axis] / length_squared;
+									}
+								}
+							}
+
+							triangles.push_back(tri);
+						}
+					}
+				}
+
+				void dump_navmesh(clipMap_t* asset, const shared::source& clip)
+				{
+					std::vector<target::navpower::builder::triangle> floors;
+					for (const auto& source : shared::extract(clip, 1.0f))
+					{
+						if ((source.contents & (target::PHYSICS_CONTENTS_SOLID | target::PHYSICS_CONTENTS_PLAYERCLIP)) == 0)
+						{
+							continue;
+						}
+
+						target::navpower::builder::triangle tri{};
+						std::memcpy(tri.verts, source.verts, sizeof(tri.verts));
+						floors.push_back(tri);
+
+						if (source.is_quad)
+						{
+							std::memcpy(tri.verts[1], source.verts[2], sizeof(tri.verts[1]));
+							std::memcpy(tri.verts[2], source.vert3, sizeof(tri.verts[2]));
+							floors.push_back(tri);
+						}
+					}
+
+					add_static_model_triangles(asset, floors);
+
+					std::vector<std::array<float, 3>> spawns;
+					if (asset->mapEnts && asset->mapEnts->entityString)
+					{
+						spawns = map_ents_builder::find_spawn_origins(
+							decode_entity_keys({asset->mapEnts->entityString, static_cast<std::size_t>(asset->mapEnts->numEntityChars)}));
+					}
+					if (asset->mapEnts)
+					{
+						const auto& spawn_list = asset->mapEnts->spawnList;
+						for (auto i = 0u; spawn_list.spawns && i < spawn_list.spawnsCount; i++)
+						{
+							const auto& s = spawn_list.spawns[i];
+							spawns.push_back({s.origin[0], s.origin[1], s.origin[2]});
+						}
+					}
+					map_ents_builder::dump_navmesh(asset->name, floors, spawns);
+				}
 			}
 
-			zonetool::iw7::clipMap_t* generate_clipmap(clipMap_t* asset, utils::memory::allocator& allocator)
+			target::clipMap_t* convert(clipMap_t* asset, utils::memory::allocator& allocator)
 			{
-				// allocate iw7 clipMap_t structure
-				const auto iw7_asset = allocator.allocate<zonetool::iw7::clipMap_t>();
+				const auto new_asset = allocator.allocate<target::clipMap_t>();
 
-				iw7_asset->name = asset->name;
-				iw7_asset->isInUse = asset->isInUse;
+				new_asset->name = asset->name;
+				new_asset->isInUse = asset->isInUse;
 
-				generate_clip_info(&iw7_asset->info, asset, allocator);
-				iw7_asset->pInfo = &iw7_asset->info;
+				new_asset->info.planeCount = asset->info.planeCount;
+				new_asset->info.planes = reinterpret_cast<target::cplane_s*>(asset->info.planes);
+				new_asset->pInfo = &new_asset->info;
 
-				iw7_asset->numStaticModels = asset->info.sCollisionData.numStaticModels;
-				iw7_asset->staticModelList = allocator.allocate_array<zonetool::iw7::cStaticModel_s>(asset->info.sCollisionData.numStaticModels);
-				for (unsigned int i = 0; i < asset->info.sCollisionData.numStaticModels; i++)
+				const auto& models = asset->info.sCollisionData;
+				new_asset->numStaticModels = models.numStaticModels;
+				new_asset->staticModelList = allocator.allocate_array<target::cStaticModel_s>(models.numStaticModels);
+				for (auto i = 0u; i < models.numStaticModels; i++)
 				{
-					iw7_asset->staticModelList[i].xmodel = reinterpret_cast<zonetool::iw7::XModel*>(asset->info.sCollisionData.staticModelList[i].xmodel);
-					std::memcpy(&iw7_asset->staticModelList[i].origin, &asset->info.sCollisionData.staticModelList[i].origin, sizeof(float[3]));
-					std::memcpy(&iw7_asset->staticModelList[i].invScaledAxis, &asset->info.sCollisionData.staticModelList[i].invScaledAxis, sizeof(float[3][3]));
-					iw7_asset->staticModelList[i].unk1 = false;
-					iw7_asset->staticModelList[i].unk2 = false;
-					iw7_asset->staticModelList[i].hasTransientModel = false;
-					iw7_asset->staticModelList[i].hasTransientPhysicsAsset = false;
+					const auto& source = models.staticModelList[i];
+					auto& model = new_asset->staticModelList[i];
+
+					model.xmodel = source.xmodel ? model_reference(source.xmodel->name, allocator) : nullptr;
+					std::memcpy(model.origin, source.origin, sizeof(model.origin));
+					std::memcpy(model.invScaledAxis, source.invScaledAxis, sizeof(model.invScaledAxis));
 				}
 
-				iw7_asset->staticModelCollisionModelList.numModels = asset->info.sCollisionData.numStaticModels;
-				iw7_asset->staticModelCollisionModelList.staticModelIndex = allocator.allocate_array<int>(asset->info.sCollisionData.numStaticModels);
-				for (unsigned int i = 0; i < asset->info.sCollisionData.numStaticModels; i++)
+				new_asset->staticModelCollisionModelList.numModels = models.numStaticModels;
+				new_asset->staticModelCollisionModelList.staticModelIndex = allocator.allocate_array<int>(models.numStaticModels);
+				for (auto i = 0u; i < models.numStaticModels; i++)
 				{
-					iw7_asset->staticModelCollisionModelList.staticModelIndex[i] = i;
-				}
-				iw7_asset->numStaticModelCollisionModelLists = 0;
-				iw7_asset->staticModelCollisionModelLists = nullptr;
-
-				iw7_asset->mapEnts = allocator.allocate<zonetool::iw7::MapEnts>();
-				iw7_asset->mapEnts->name = asset->mapEnts->name;
-
-				iw7_asset->stageCount = asset->stageCount;
-				iw7_asset->stages = allocator.allocate_array<zonetool::iw7::Stage>(iw7_asset->stageCount);
-				for (unsigned int i = 0; i < iw7_asset->stageCount; i++)
-				{
-					iw7_asset->stages[i].name = asset->stages[i].name;
-					memcpy(&iw7_asset->stages[i].origin, &asset->stages[i].origin, sizeof(float[3]));
-					iw7_asset->stages[i].triggerIndex = asset->stages[i].triggerIndex;
-					iw7_asset->stages[i].sunPrimaryLightIndex = asset->stages[i].sunPrimaryLightIndex;
-					iw7_asset->stages[i].luminanceScale = 0.001f;
+					new_asset->staticModelCollisionModelList.staticModelIndex[i] = static_cast<int>(i);
 				}
 
-				//memcpy(&iw7_asset->stageTrigger, &mapents_converted_asset->trigger, sizeof(MapTriggers));
+				const auto clip = make_source(asset);
+				std::vector<builder::shape_tag> world_tags;
+				map_ents_builder::build_world_shape(shared::extract_world(clip), new_asset, allocator, world_tags);
 
-				iw7_asset->broadphaseMin[0] = -131072.f;
-				iw7_asset->broadphaseMin[1] = -131072.f;
-				iw7_asset->broadphaseMin[2] = -131072.f;
-				iw7_asset->broadphaseMax[0] = 131072.f;
-				iw7_asset->broadphaseMax[1] = 131072.f;
-				iw7_asset->broadphaseMax[2] = 131072.f;
+				new_asset->mapEnts = generate_mapents(asset, clip, allocator, world_tags);
 
-				iw7_asset->physicsCapacities;
+				new_asset->stageCount = asset->stageCount;
+				new_asset->stages = allocator.allocate_array<target::Stage>(asset->stageCount);
+				for (auto i = 0u; i < asset->stageCount; i++)
+				{
+					new_asset->stages[i].name = asset->stages[i].name;
+					std::memcpy(new_asset->stages[i].origin, asset->stages[i].origin, sizeof(float[3]));
+					new_asset->stages[i].triggerIndex = asset->stages[i].triggerIndex;
+					new_asset->stages[i].sunPrimaryLightIndex = static_cast<char>(asset->stages[i].sunPrimaryLightIndex);
+					new_asset->stages[i].entityUID = 0x3A83126F;
+				}
 
-				iw7_asset->havokWorldShapeDataSize = 0;
-				iw7_asset->havokWorldShapeData = nullptr;
+				if (new_asset->stageCount > 1)
+				{
+					ZONETOOL_WARNING("clipmap: %u stages but no stage triggers survive the dump, clamping stageCount to 1", new_asset->stageCount);
+					new_asset->stageCount = 1;
+				}
 
-				iw7_asset->numCollisionHeatmapEntries = 0;
-				iw7_asset->collisionHeatmap = nullptr;
+				for (auto axis = 0; axis < 3; axis++)
+				{
+					new_asset->broadphaseMin[axis] = -131072.0f;
+					new_asset->broadphaseMax[axis] = 131072.0f;
+				}
 
-				iw7_asset->topDownMapData = nullptr;
+				new_asset->checksum = asset->checksum;
 
-				iw7_asset->checksum = asset->checksum;
-
-				return iw7_asset;
-			}
-
-			zonetool::iw7::clipMap_t* convert(clipMap_t* asset, utils::memory::allocator& allocator)
-			{
-				return generate_clipmap(asset, allocator);
+				return new_asset;
 			}
 
 			void dump(clipMap_t* asset)
 			{
 				utils::memory::allocator allocator;
+				const auto new_asset = convert(asset, allocator);
 
-				const auto mapents_converted_asset = mapents::convert(asset, allocator);
-				zonetool::iw7::map_ents::dump(mapents_converted_asset);
+				if (new_asset->mapEnts)
+				{
+					target::map_ents::dump(new_asset->mapEnts);
+				}
 
-				const auto converted_asset = convert(asset, allocator);
-				zonetool::iw7::clip_map::dump(converted_asset);
+				target::clip_map::dump(new_asset);
+				dump_navmesh(asset, make_source(asset));
 			}
 		}
 	}

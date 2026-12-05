@@ -471,13 +471,14 @@ namespace zonetool::iw7
 		}
 	}
 
-	asset_interface* zone_interface::find_asset(std::int32_t type, const std::string& name)
+	asset_interface* zone_interface::find_asset(std::int32_t type, const std::string& _name)
 	{
-		if (name.empty())
+		if (_name.empty())
 		{
 			return nullptr;
 		}
 
+		const auto name = renamed_asset_name(_name);
 		for (std::size_t idx = 0; idx < m_assets.size(); idx++)
 		{
 			if (m_assets[idx]->type() == type && m_assets[idx]->name() == name)
@@ -489,12 +490,14 @@ namespace zonetool::iw7
 		return nullptr;
 	}
 
-	void* zone_interface::get_asset_pointer(std::int32_t type, const std::string& name)
+	void* zone_interface::get_asset_pointer(std::int32_t type, const std::string& _name)
 	{
-		if (name.empty())
+		if (_name.empty())
 		{
 			return nullptr;
 		}
+
+		const auto name = renamed_asset_name(_name);
 
 		std::string ref_name = "," + name;
 		if (name.starts_with(","))
@@ -573,6 +576,8 @@ namespace zonetool::iw7
 				name = ","s + name;
 			}
 		}
+
+		name = renamed_asset_name(name);
 
 		// don't add asset if it already exists
 		if (get_asset_pointer(type, name))

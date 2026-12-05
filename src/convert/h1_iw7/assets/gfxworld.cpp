@@ -2,8 +2,16 @@
 
 #include "../include.hpp"
 #include "gfxworld.hpp"
+#include "comworld.hpp"
 
 #include <iw7/assets/gfxworld.hpp>
+#include <iw7/assets/gfximage.hpp>
+#include <iw7/common/level_builder.hpp>
+
+#include <formats/lightgrid/probes.hpp>
+#include <formats/lightgrid/sh.hpp>
+#include <formats/lightgrid/tree.hpp>
+#include <utils/umbra/tome.hpp>
 
 #pragma warning( push )
 #pragma warning( disable : 4459 )
@@ -47,6 +55,12 @@ namespace zonetool::h1
 	{
 		namespace
 		{
+			bool uses_lightmap(const Material* material)
+			{
+				return !material || !material->techniqueSet || !material->techniqueSet->name
+					|| !std::strstr(material->techniqueSet->name, "_nolm_");
+			}
+
 			std::string clean_name(const std::string& name)
 			{
 				auto new_name = name;
@@ -67,218 +81,1099 @@ namespace zonetool::h1
 
 		namespace
 		{
-			inline void vec3_add(const vec3_t a, const vec3_t b, vec3_t out) {
-				float x = a[0] + b[0], y = a[1] + b[1], z = a[2] + b[2];
-				out[0] = x; out[1] = y; out[2] = z;
-			}
-
-			inline void vec3_sub(const vec3_t a, const vec3_t b, vec3_t out) {
-				float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
-				out[0] = x; out[1] = y; out[2] = z;
-			}
-
-			inline void vec3_cross(const vec3_t a, const vec3_t b, vec3_t out) {
-				float x = a[1] * b[2] - a[2] * b[1];
-				float y = a[2] * b[0] - a[0] * b[2];
-				float z = a[0] * b[1] - a[1] * b[0];
-				out[0] = x; out[1] = y; out[2] = z;
-			}
-
-			inline float vec3_dot(const vec3_t a, const vec3_t b)
+			void expand_bounds(float* lows, float* highs, const Bounds& bounds)
 			{
-				return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-			}
-
-			inline void vec3_scale(const vec3_t v, float s, vec3_t out)
-			{
-				out[0] = v[0] * s;
-				out[1] = v[1] * s;
-				out[2] = v[2] * s;
-			}
-
-			inline void vec3_normalize(vec3_t v) {
-				float sql = (v[0] * v[0]) + (v[1] * v[1]) + (v[2] * v[2]);
-				if (sql > 1e-6f) {
-					float inv = 1.0f / std::sqrt(sql);
-					v[0] *= inv; v[1] *= inv; v[2] *= inv;
-				}
-			}
-
-			bool intersect3(const cplane_s& a, const cplane_s& b, const cplane_s& c, vec3_t out) {
-				vec3_t n2xn3;
-				vec3_cross(b.normal, c.normal, n2xn3);
-				float denom = vec3_dot(a.normal, n2xn3);
-
-				if (std::abs(denom) < 1e-8f) return false;
-
-				vec3_t term1, term2, term3, n3xn1, n1xn2;
-				vec3_scale(n2xn3, a.dist, term1);
-
-				vec3_cross(c.normal, a.normal, n3xn1);
-				vec3_scale(n3xn1, b.dist, term2);
-
-				vec3_cross(a.normal, b.normal, n1xn2);
-				vec3_scale(n1xn2, c.dist, term3);
-
-				out[0] = (term1[0] + term2[0] + term3[0]) / denom;
-				out[1] = (term1[1] + term2[1] + term3[1]) / denom;
-				out[2] = (term1[2] + term2[2] + term3[2]) / denom;
-				return true;
-			}
-
-			bool inside_all(const vec3_t p, const cplane_s* planes, int count)
-			{
-				for (int i = 0; i < count; ++i)
+				for (auto k = 0; k < 3; k++)
 				{
-					if (vec3_dot(planes[i].normal, p) > planes[i].dist + 0.01f)
-						return false;
+					lows[k] = std::min(lows[k], bounds.midPoint[k] - bounds.halfSize[k]);
+					highs[k] = std::max(highs[k], bounds.midPoint[k] + bounds.halfSize[k]);
 				}
-				return true;
 			}
 
-			// Fixed build_vertices to handle the vec3_t array type properly
-			struct vec3_stack { float v[3]; }; // Structs containing arrays ARE copyable
-			std::vector<vec3_stack> build_vertices(const cplane_s* planes, int count)
+			void convert_reflection_probes(GfxWorld* asset, zonetool::iw7::GfxWorld* new_asset, utils::memory::allocator& allocator,
+				zonetool::iw7::GfxImage* probe_array_image)
 			{
-				std::vector<vec3_stack> pts;
+				constexpr auto fallback_half_extent = 262144.0f;
+				constexpr auto fallback_feather = 8.0f;
+				constexpr auto volume_margin = 16.0f;
+				constexpr auto volume_feather = 32.0f;
+				constexpr auto orphan_minimum_half_size = 64.0f;
+				constexpr auto orphan_maximum_half_size = 2048.0f;
 
-				for (int i = 0; i < count; ++i) {
-					for (int j = i + 1; j < count; ++j) {
-						for (int k = j + 1; k < count; ++k) {
-							vec3_t p;
-							if (intersect3(planes[i], planes[j], planes[k], p)) {
-								if (inside_all(p, planes, count)) {
-									// Wrap the raw array in the struct to make it vector-compatible
-									pts.push_back(*(vec3_stack*)p);
+				const unsigned int first_probe = asset->draw.reflectionProbeCount > 1 ? 1u : 0u;
+				const unsigned int probe_count = asset->draw.reflectionProbeCount > first_probe
+					? (asset->draw.reflectionProbeCount - first_probe)
+					: 1u;
+				const unsigned int instance_count = probe_count + 1u;
+
+				auto& data = new_asset->draw.reflectionProbeData;
+				data.reflectionProbeCount = probe_count;
+				data.sharedReflectionProbeCount = 0;
+				data.reflectionProbes = allocator.allocate_array<zonetool::iw7::GfxReflectionProbe>(probe_count);
+				data.reflectionProbeArrayImage = probe_array_image;
+				data.probeRelightingCount = 0;
+				data.probeRelightingData = nullptr;
+				data.reflectionProbeGBufferImageCount = 0;
+				data.reflectionProbeGBufferImages = nullptr;
+				data.reflectionProbeGBufferTextures = nullptr;
+				data.reflectionProbeLightgridSampleData = allocator.allocate_array<zonetool::iw7::GfxReflectionProbeSampleData>(probe_count);
+				data.reflectionProbeLightgridSampleDataBuffer = nullptr;
+				data.reflectionProbeLightgridSampleDataBufferView = nullptr;
+				data.reflectionProbeLightgridSampleDataBufferRWView = nullptr;
+
+				struct probe_region
+				{
+					unsigned int references = 0;
+					float lows[3]{FLT_MAX, FLT_MAX, FLT_MAX};
+					float highs[3]{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+				};
+
+				std::vector<probe_region> regions(asset->draw.reflectionProbeCount);
+				const auto add_bounds = [&](const unsigned int probe, const Bounds& bounds)
+				{
+					if (probe < regions.size())
+					{
+						regions[probe].references++;
+						expand_bounds(regions[probe].lows, regions[probe].highs, bounds);
+					}
+				};
+
+				for (unsigned int i = 0; i < asset->surfaceCount; i++)
+				{
+					add_bounds(asset->dpvs.surfaces[i].laf.fields.reflectionProbeIndex, asset->dpvs.surfacesBounds[i].bounds);
+				}
+
+				for (unsigned int i = 0; i < asset->dpvs.smodelCount; i++)
+				{
+					add_bounds(asset->dpvs.smodelDrawInsts[i].reflectionProbeIndex, asset->dpvs.smodelInsts[i].bounds);
+				}
+
+				const auto nearest_distance = [&](const unsigned int index)
+				{
+					auto best = FLT_MAX;
+					const auto* a = asset->draw.reflectionProbeOrigins[index].origin;
+					for (auto j = first_probe; j < asset->draw.reflectionProbeCount; j++)
+					{
+						if (j == index)
+						{
+							continue;
+						}
+
+						const auto* b = asset->draw.reflectionProbeOrigins[j].origin;
+						const float delta[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+						best = std::min(best, std::sqrt(delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]));
+					}
+
+					return best;
+				};
+
+				data.reflectionProbeInstanceCount = instance_count;
+				const auto instances = allocator.allocate_array<zonetool::iw7::GfxReflectionProbeInstance>(instance_count);
+				data.reflectionProbeInstances = instances;
+				const auto instance_indices = allocator.allocate_array<unsigned int>(instance_count + 1);
+
+				for (unsigned int i = 0; i < probe_count; i++)
+				{
+					const auto source_index = std::min(first_probe + i, asset->draw.reflectionProbeCount - 1);
+					const auto& origin = asset->draw.reflectionProbeOrigins[source_index];
+					auto& probe = data.reflectionProbes[i];
+					auto& instance = instances[i];
+
+					probe.livePath = nullptr;
+					std::memcpy(probe.origin, origin.origin, sizeof(probe.origin));
+					std::memset(probe.angles, 0, sizeof(probe.angles));
+					probe.probeRelightingIndex = static_cast<unsigned int>(-1);
+
+					if (i == 0)
+					{
+						probe.probeInstanceCount = 2;
+						probe.probeInstances = &instance_indices[0];
+						probe.probeInstances[0] = 0;
+						probe.probeInstances[1] = probe_count;
+					}
+					else
+					{
+						probe.probeInstanceCount = 1;
+						probe.probeInstances = &instance_indices[i + 1];
+						probe.probeInstances[0] = i;
+					}
+
+					std::memcpy(instance.probePosition, origin.origin, sizeof(instance.probePosition));
+					instance.probeImageIndex = static_cast<unsigned short>(i);
+					instance.probeRotation[3] = 1.0f;
+					instance.volumeObb.xAxis[0] = 1.0f;
+					instance.volumeObb.yAxis[1] = 1.0f;
+					instance.volumeObb.zAxis[2] = 1.0f;
+
+					float half[3];
+					const auto& region = regions[source_index];
+					if (region.references)
+					{
+						for (auto k = 0; k < 3; k++)
+						{
+							instance.volumeObb.center[k] = (region.lows[k] + region.highs[k]) * 0.5f;
+							half[k] = (region.highs[k] - region.lows[k]) * 0.5f + volume_margin;
+						}
+					}
+					else
+					{
+						auto extent = nearest_distance(source_index) * 0.5f;
+						if (!(extent > 0.0f) || extent > orphan_maximum_half_size)
+						{
+							extent = orphan_maximum_half_size;
+						}
+						extent = std::max(extent, orphan_minimum_half_size);
+						for (auto k = 0; k < 3; k++)
+						{
+							instance.volumeObb.center[k] = origin.origin[k];
+							half[k] = extent;
+						}
+					}
+
+					std::memcpy(instance.volumeObb.halfSize, half, sizeof(half));
+					instance.priority = -(half[0] + half[1] + half[2]);
+					for (auto k = 0; k < 3; k++)
+					{
+						instance.feather[k] = std::min(volume_feather, half[k] * 0.25f);
+					}
+				}
+
+				auto& fallback = instances[probe_count];
+				const auto* fallback_origin = data.reflectionProbes[0].origin;
+				std::memcpy(fallback.probePosition, fallback_origin, sizeof(fallback.probePosition));
+				std::memcpy(fallback.volumeObb.center, fallback_origin, sizeof(fallback.volumeObb.center));
+				fallback.probeImageIndex = 0;
+				fallback.probeRotation[3] = 1.0f;
+				fallback.volumeObb.xAxis[0] = 1.0f;
+				fallback.volumeObb.yAxis[1] = 1.0f;
+				fallback.volumeObb.zAxis[2] = 1.0f;
+				for (auto k = 0; k < 3; k++)
+				{
+					fallback.volumeObb.halfSize[k] = fallback_half_extent;
+					fallback.feather[k] = fallback_feather;
+				}
+				fallback.priority = -FLT_MAX;
+			}
+
+			std::uint64_t lg_key(const int x, const int y, const int z)
+			{
+				return (static_cast<std::uint64_t>(x) << 32) | (static_cast<std::uint64_t>(y) << 16) | static_cast<std::uint64_t>(z);
+			}
+
+			void lg_pos(const std::uint64_t key, int* position)
+			{
+				position[0] = static_cast<int>((key >> 32) & 0xFFFF);
+				position[1] = static_cast<int>((key >> 16) & 0xFFFF);
+				position[2] = static_cast<int>(key & 0xFFFF);
+			}
+
+			void convert_probe_volume_h1(GfxWorld* asset, zonetool::iw7::GfxWorld* new_asset, utils::memory::allocator& allocator)
+			{
+				constexpr float sh_scale = 1.0f;
+				constexpr unsigned int smodel_probe_samples = 2;
+
+				float fallback_sh[28]{};
+				{
+					auto avg_channel = [](const float bins[56][3])
+					{
+						double sum = 0.0;
+						for (unsigned int j = 0; j < 56; j++)
+						{
+							sum += bins[j][0] + bins[j][1] + bins[j][2];
+						}
+						return static_cast<float>(sum / (56.0 * 3.0));
+					};
+
+					const float default_avg = avg_channel(new_asset->lightGrid.defaultLightGridColors.rgb);
+					const float sky_avg = avg_channel(new_asset->lightGrid.skyLightGridColors.rgb);
+					ZONETOOL_INFO("GfxWorld \"%s\": lightGrid default avg=%.4f, sky avg=%.4f", asset->name, default_avg, sky_avg);
+
+					if (default_avg > 0.01f)
+					{
+						lightgrid_probes::project_sh(new_asset->lightGrid.defaultLightGridColors.rgb, lightgrid_sh::grid_basis_dirs, 56, 1.0f, fallback_sh);
+					}
+					else if (sky_avg > 0.01f)
+					{
+						lightgrid_probes::project_sh(new_asset->lightGrid.skyLightGridColors.rgb, lightgrid_sh::grid_basis_dirs, 56, 1.0f, fallback_sh);
+					}
+					else
+					{
+						const float flat_ambient[3] = {0.35f, 0.35f, 0.35f};
+						lightgrid_probes::constant_sh(flat_ambient, 1.0f, fallback_sh);
+					}
+					fallback_sh[27] = 1.0f;
+				}
+
+				using probe_sh = std::array<float, 28>;
+				std::unordered_map<std::uint64_t, probe_sh> grid_samples;
+
+				const auto& src_grid = asset->lightGrid;
+				const auto& src_tree = src_grid.tree[0];
+
+				const lightgrid_sh::encoder_config cfg{
+					static_cast<std::int8_t>(src_grid.rangeExponent8BitsEncoding),
+					static_cast<std::int8_t>(src_grid.rangeExponent12BitsEncoding),
+					static_cast<std::int8_t>(src_grid.rangeExponent16BitsEncoding),
+				};
+
+				std::vector<probe_sh> palette_cache(src_grid.paletteEntryCount, probe_sh{});
+				std::vector<char> palette_cached(src_grid.paletteEntryCount, 0);
+				const auto palette_entry = [&](const unsigned int color_index) -> const probe_sh*
+				{
+					if (!src_grid.paletteBitstream || !src_grid.paletteEntryAddress
+						|| color_index >= src_grid.paletteEntryCount || color_index == src_grid.missingGridColorIndex)
+					{
+						return nullptr;
+					}
+					if (!palette_cached[color_index])
+					{
+						const int addr = src_grid.paletteEntryAddress[color_index];
+						if (addr >= 0 && static_cast<unsigned int>(addr) < src_grid.paletteBitstreamSize)
+						{
+							float bins[56][3]{};
+							lightgrid_sh::sh_coeffs sh{};
+							lightgrid_sh::decode_entry(cfg, src_grid.paletteBitstream + addr, sh);
+							lightgrid_sh::sh_to_hdr_colors(sh, bins);
+							lightgrid_probes::project_sh(bins, lightgrid_sh::grid_basis_dirs, 56, sh_scale, palette_cache[color_index].data());
+						}
+						palette_cached[color_index] = 1;
+					}
+					return &palette_cache[color_index];
+				};
+
+				if (src_tree.nodeCount > 0 && src_tree.p_nodeTable && src_tree.p_leafTable
+					&& src_grid.paletteBitstream && src_grid.paletteEntryAddress && src_grid.paletteEntryCount > 0)
+				{
+					lightgrid_tree::tree_view view{};
+					view.max_depth = src_tree.maxDepth;
+					view.node_count = src_tree.nodeCount;
+					view.coord_min_grid_space = src_tree.coordMinGridSpace;
+					view.coord_max_grid_space = src_tree.coordMaxGridSpace;
+					view.default_color_index_bit_count = src_tree.defaultColorIndexBitCount;
+					view.default_light_index_bit_count = src_tree.defaultLightIndexBitCount;
+					view.node_table = src_tree.p_nodeTable;
+					view.leaf_table_size = src_tree.leafTableSize;
+					view.leaf_table = src_tree.p_leafTable;
+					view.size_bits = lightgrid_tree::leaf_size_bits::h1;
+
+					const int min_x = std::max(0, src_tree.coordMinGridSpace[0]);
+					const int max_x = std::min(0xFFFF, src_tree.coordMaxGridSpace[0]);
+					const int min_y = std::max(0, src_tree.coordMinGridSpace[1]);
+					const int max_y = std::min(0xFFFF, src_tree.coordMaxGridSpace[1]);
+					const int min_z = std::max(0, src_tree.coordMinGridSpace[2]);
+					const int max_z = std::min(0xFFFF, src_tree.coordMaxGridSpace[2]);
+
+					for (int z = min_z; z <= max_z; z++)
+					{
+						for (int y = min_y; y <= max_y; y++)
+						{
+							for (int x = min_x; x <= max_x; x++)
+							{
+								const unsigned short pos[3] = {
+									static_cast<unsigned short>(x),
+									static_cast<unsigned short>(y),
+									static_cast<unsigned short>(z)
+								};
+								lightgrid_tree::raw_result res{};
+								if (!lightgrid_tree::lookup(view, pos, res))
+								{
+									continue;
 								}
+								const auto* entry = palette_entry(res.color_index);
+								if (!entry)
+								{
+									continue;
+								}
+
+								auto cell = *entry;
+								cell[27] = (res.light_index >= 1 && res.light_index <= asset->lastSunPrimaryLightIndex) ? 1.0f : 0.0f;
+								grid_samples[lg_key(x, y, z)] = cell;
 							}
 						}
 					}
 				}
-				return pts;
-			}
 
-			zonetool::iw7::GfxReflectionProbeObb compute_obb(const std::vector<vec3_stack>& pts) {
-				zonetool::iw7::GfxReflectionProbeObb obb{};
-				if (pts.empty()) return obb;
+				ZONETOOL_INFO("GfxWorld \"%s\": %zu H1 lightGrid cells decoded for probe volume", asset->name, grid_samples.size());
 
-				// 1. Compute Center
-				vec3_t center = { 0, 0, 0 };
-				for (const auto& p : pts) {
-					center[0] += p.v[0]; center[1] += p.v[1]; center[2] += p.v[2];
-				}
-				float inv = 1.0f / (float)pts.size();
-				center[0] *= inv; center[1] *= inv; center[2] *= inv;
+				const auto sample = [&](const float* position, float* out_sh)
+				{
+					const auto x = static_cast<int>(std::floor(position[0] / 32.0f)) + 4096;
+					const auto y = static_cast<int>(std::floor(position[1] / 32.0f)) + 4096;
+					const auto z = static_cast<int>(std::floor(position[2] / 64.0f)) + 2048;
 
-				// 2. Covariance for PCA
-				// (Note: For most games, you'd actually prefer AABB or 
-				// orientation-locked OBB, but keeping your PCA logic here)
-				float cov[3][3] = { 0 };
-				for (const auto& p : pts) {
-					float d[3] = { p.v[0] - center[0], p.v[1] - center[1], p.v[2] - center[2] };
-					for (int i = 0; i < 3; ++i)
-						for (int j = 0; j < 3; ++j)
-							cov[i][j] += d[i] * d[j];
-				}
+					const float fraction[3] =
+					{
+						position[0] / 32.0f - std::floor(position[0] / 32.0f),
+						position[1] / 32.0f - std::floor(position[1] / 32.0f),
+						position[2] / 64.0f - std::floor(position[2] / 64.0f),
+					};
 
-				// 3. Define Axes (Gram-Schmidt Orthonormalization)
-				vec3_t xAxis = { cov[0][0], cov[0][1], cov[0][2] };
-				if (vec3_dot(xAxis, xAxis) < 1e-4f) xAxis[0] = 1.0f; // Fallback
-				vec3_normalize(xAxis);
+					float blended[28]{};
+					auto total_weight = 0.0f;
+					for (auto corner = 0; corner < 8; corner++)
+					{
+						const int offset[3] = {corner & 1, (corner >> 1) & 1, (corner >> 2) & 1};
+						if (x + offset[0] > 0xFFFF || y + offset[1] > 0xFFFF || z + offset[2] > 0xFFFF || x < 0 || y < 0 || z < 0)
+						{
+							continue;
+						}
 
-				vec3_t yAxis = { cov[1][0], cov[1][1], cov[1][2] };
-				vec3_normalize(yAxis);
+						const auto found = grid_samples.find(lg_key(x + offset[0], y + offset[1], z + offset[2]));
+						if (found == grid_samples.end())
+						{
+							continue;
+						}
 
-				vec3_t zAxis;
-				vec3_cross(xAxis, yAxis, zAxis);
-				vec3_normalize(zAxis);
-				vec3_cross(zAxis, xAxis, yAxis); // Re-orthogonalize Y
+						auto weight = 1.0f;
+						for (auto axis = 0; axis < 3; axis++)
+						{
+							weight *= offset[axis] ? fraction[axis] : 1.0f - fraction[axis];
+						}
 
-				// 4. Find Bounds
-				vec3_t minv = { FLT_MAX, FLT_MAX, FLT_MAX }, maxv = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-				for (const auto& p : pts) {
-					vec3_t d = { p.v[0] - center[0], p.v[1] - center[1], p.v[2] - center[2] };
-					float px = vec3_dot(d, xAxis);
-					float py = vec3_dot(d, yAxis);
-					float pz = vec3_dot(d, zAxis);
+						for (auto k = 0; k < 28; k++)
+						{
+							blended[k] += found->second[k] * weight;
+						}
+						total_weight += weight;
+					}
 
-					minv[0] = std::min(minv[0], px); maxv[0] = std::max(maxv[0], px);
-					minv[1] = std::min(minv[1], py); maxv[1] = std::max(maxv[1], py);
-					minv[2] = std::min(minv[2], pz); maxv[2] = std::max(maxv[2], pz);
-				}
+					if (total_weight > 0.0f)
+					{
+						for (auto k = 0; k < 28; k++)
+						{
+							out_sh[k] = blended[k] / total_weight;
+						}
+						return;
+					}
 
-				// 5. Finalize OBB
-				for (int i = 0; i < 3; i++) {
-					// Offset center to the actual middle of the point cloud extent
-					float offset = (maxv[i] + minv[i]) * 0.5f;
-					obb.center[0] += xAxis[0] * offset + yAxis[0] * offset + zAxis[0] * offset; // Simplified for brevity
-					// (Realistically you'd apply the offset along each specific axis)
-				}
+					const float* best = nullptr;
+					auto best_distance = 0x7FFFFFFF;
+					for (auto dz = -2; dz <= 2; dz++)
+					{
+						for (auto dy = -2; dy <= 2; dy++)
+						{
+							for (auto dx = -2; dx <= 2; dx++)
+							{
+								if (x + dx < 0 || y + dy < 0 || z + dz < 0 || x + dx > 0xFFFF || y + dy > 0xFFFF || z + dz > 0xFFFF)
+								{
+									continue;
+								}
 
-				memcpy(obb.xAxis, xAxis, sizeof(vec3_t));
-				memcpy(obb.yAxis, yAxis, sizeof(vec3_t));
-				memcpy(obb.zAxis, zAxis, sizeof(vec3_t));
-				obb.halfSize[0] = (maxv[0] - minv[0]) * 0.5f;
-				obb.halfSize[1] = (maxv[1] - minv[1]) * 0.5f;
-				obb.halfSize[2] = (maxv[2] - minv[2]) * 0.5f;
+								const auto found = grid_samples.find(lg_key(x + dx, y + dy, z + dz));
+								if (found == grid_samples.end())
+								{
+									continue;
+								}
 
-				return obb;
-			}
+								const auto distance = dx * dx + dy * dy + 4 * dz * dz;
+								if (distance < best_distance)
+								{
+									best_distance = distance;
+									best = found->second.data();
+								}
+							}
+						}
+					}
 
-			void obb_to_quat(const zonetool::iw7::GfxReflectionProbeObb& obb, vec4_t q)
-			{
-				float m[3][3] = {
-					{obb.xAxis[0], obb.yAxis[0], obb.zAxis[0]},
-					{obb.xAxis[1], obb.yAxis[1], obb.zAxis[1]},
-					{obb.xAxis[2], obb.yAxis[2], obb.zAxis[2]}
+					if (best)
+					{
+						std::memcpy(out_sh, best, sizeof(float) * 28);
+						return;
+					}
+
+					std::memcpy(out_sh, fallback_sh, sizeof(float) * 28);
 				};
 
-				float trace = m[0][0] + m[1][1] + m[2][2];
-
-				if (trace > 0.0f)
+				lightgrid_probes::build_params params{};
+				if (!grid_samples.empty())
 				{
-					float s = sqrt(trace + 1.0f) * 2.0f;
-					q[3] = 0.25f * s;
-					q[0] = (m[2][1] - m[1][2]) / s;
-					q[1] = (m[0][2] - m[2][0]) / s;
-					q[2] = (m[1][0] - m[0][1]) / s;
+					int gx_min = 0x7FFFFFFF, gy_min = 0x7FFFFFFF, gz_min = 0x7FFFFFFF;
+					int gx_max = -0x7FFFFFFF, gy_max = -0x7FFFFFFF, gz_max = -0x7FFFFFFF;
+					for (const auto& cell : grid_samples)
+					{
+						int p[3];
+						lg_pos(cell.first, p);
+						gx_min = std::min(gx_min, p[0]); gx_max = std::max(gx_max, p[0]);
+						gy_min = std::min(gy_min, p[1]); gy_max = std::max(gy_max, p[1]);
+						gz_min = std::min(gz_min, p[2]); gz_max = std::max(gz_max, p[2]);
+					}
+					params.bounds_min[0] = static_cast<float>(gx_min - 4096) * 32.0f - 256.0f;
+					params.bounds_min[1] = static_cast<float>(gy_min - 4096) * 32.0f - 256.0f;
+					params.bounds_min[2] = static_cast<float>(gz_min - 2048) * 64.0f - 256.0f;
+					params.bounds_max[0] = static_cast<float>(gx_max - 4096 + 1) * 32.0f + 256.0f;
+					params.bounds_max[1] = static_cast<float>(gy_max - 4096 + 1) * 32.0f + 256.0f;
+					params.bounds_max[2] = static_cast<float>(gz_max - 2048 + 1) * 64.0f + 256.0f;
 				}
 				else
 				{
-					q[0] = q[1] = q[2] = 0; q[3] = 1;
+					for (auto i = 0; i < 3; i++)
+					{
+						params.bounds_min[i] = asset->bounds.midPoint[i] - asset->bounds.halfSize[i];
+						params.bounds_max[i] = asset->bounds.midPoint[i] + asset->bounds.halfSize[i];
+					}
 				}
+
+				std::unordered_set<std::uint64_t> coarse_samples;
+				for (const auto& cell : grid_samples)
+				{
+					const auto key = cell.first;
+					coarse_samples.insert(lg_key(static_cast<int>(key >> 32) >> 3,
+						static_cast<int>((key >> 16) & 0xFFFF) >> 3, static_cast<int>(key & 0xFFFF) >> 3));
+				}
+
+				if (!grid_samples.empty())
+				{
+					params.cell_occupied = [&grid_samples, &coarse_samples](const float* low, const float size)
+					{
+						const auto low_x = static_cast<int>(std::floor(low[0] / 32.0f)) + 4096 - 1;
+						const auto high_x = static_cast<int>(std::floor((low[0] + size) / 32.0f)) + 4096 + 1;
+						const auto low_y = static_cast<int>(std::floor(low[1] / 32.0f)) + 4096 - 1;
+						const auto high_y = static_cast<int>(std::floor((low[1] + size) / 32.0f)) + 4096 + 1;
+						const auto low_z = static_cast<int>(std::floor(low[2] / 64.0f)) + 2048 - 1;
+						const auto high_z = static_cast<int>(std::floor((low[2] + size) / 64.0f)) + 2048 + 1;
+
+						auto near_samples = false;
+						for (auto z = std::max(low_z, 0) >> 3; !near_samples && z <= std::min(high_z, 0xFFFF) >> 3; z++)
+						{
+							for (auto y = std::max(low_y, 0) >> 3; !near_samples && y <= std::min(high_y, 0xFFFF) >> 3; y++)
+							{
+								for (auto x = std::max(low_x, 0) >> 3; x <= std::min(high_x, 0xFFFF) >> 3; x++)
+								{
+									if (coarse_samples.contains(lg_key(x, y, z)))
+									{
+										near_samples = true;
+										break;
+									}
+								}
+							}
+						}
+						if (!near_samples)
+						{
+							return false;
+						}
+
+						for (auto z = std::max(low_z, 0); z <= std::min(high_z, 0xFFFF); z++)
+						{
+							for (auto y = std::max(low_y, 0); y <= std::min(high_y, 0xFFFF); y++)
+							{
+								for (auto x = std::max(low_x, 0); x <= std::min(high_x, 0xFFFF); x++)
+								{
+									if (grid_samples.contains(lg_key(x, y, z)))
+									{
+										return true;
+									}
+								}
+							}
+						}
+						return false;
+					};
+				}
+
+				const auto build_start = std::chrono::steady_clock::now();
+				auto volume = lightgrid_probes::build(params, sample, sh_scale);
+				ZONETOOL_INFO("GfxWorld \"%s\": probe volume built in %.1fs", asset->name,
+					std::chrono::duration<double>(std::chrono::steady_clock::now() - build_start).count());
+
+				auto& probe_data = new_asset->lightGrid.probeData;
+				probe_data.zoneCount = 1;
+				probe_data.zones = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridZone>(1);
+				auto& zone = probe_data.zones[0];
+
+				unsigned short fallback_probe[32]{};
+				lightgrid_probes::encode_probe_sh(fallback_sh, fallback_probe);
+
+				if (!volume.valid)
+				{
+					ZONETOOL_WARNING("GfxWorld \"%s\": probe volume build failed, using flat ambient probe", asset->name);
+					std::memcpy(zone.fallbackProbeData.coeffs, fallback_probe, sizeof(zone.fallbackProbeData.coeffs));
+					probe_data.gpuVisibleProbesCount = 2;
+					probe_data.gpuVisibleProbePositions = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridProbePosition>(2);
+					for (unsigned int i = 0; i < 2; i++)
+					{
+						std::memcpy(probe_data.gpuVisibleProbePositions[i].origin, asset->bounds.midPoint, sizeof(float[3]));
+					}
+					probe_data.gpuVisibleProbesData = allocator.allocate_array<zonetool::iw7::GfxSHProbeData>(2 + 0x2000);
+					for (unsigned int i = 0; i < 2; i++)
+					{
+						std::memcpy(&probe_data.gpuVisibleProbesData[i], fallback_probe, sizeof(fallback_probe));
+					}
+					for (unsigned int i = 0; i < asset->dpvs.smodelCount; i++)
+					{
+						new_asset->dpvs.smodelDrawInsts[i].firstProbe = 0;
+						new_asset->dpvs.smodelDrawInsts[i].unk2 = 0;
+						new_asset->dpvs.smodelDrawInsts[i].probeCount = 2;
+					}
+					return;
+				}
+
+				ZONETOOL_INFO("GfxWorld \"%s\": probe volume of %u probes, %u tetrahedrons, %u leaves",
+					asset->name, volume.probe_count, volume.tetrahedron_count, volume.leaf_count);
+
+				volume.leaf_nodes.assign(volume.leaf_count, 2);
+				volume.light_list = {16384, 1, 0};
+
+				const auto sample_around_bounds = [&](const Bounds& bounds, float* out_sh)
+				{
+					const float offsets[5][3] =
+					{
+						{bounds.halfSize[0] + 32.0f, 0.0f, 0.0f},
+						{-bounds.halfSize[0] - 32.0f, 0.0f, 0.0f},
+						{0.0f, bounds.halfSize[1] + 32.0f, 0.0f},
+						{0.0f, -bounds.halfSize[1] - 32.0f, 0.0f},
+						{0.0f, 0.0f, bounds.halfSize[2] + 64.0f},
+					};
+
+					float total[28]{};
+					for (const auto& offset : offsets)
+					{
+						const float point[3] =
+						{
+							bounds.midPoint[0] + offset[0],
+							bounds.midPoint[1] + offset[1],
+							bounds.midPoint[2] + offset[2],
+						};
+						float point_sh[28]{};
+						sample(point, point_sh);
+						for (auto k = 0; k < 28; k++)
+						{
+							total[k] += point_sh[k];
+						}
+					}
+					for (auto k = 0; k < 28; k++)
+					{
+						out_sh[k] = total[k] / 5.0f;
+					}
+				};
+
+				unsigned int palette_lit_count = 0;
+				unsigned int lightmap_lit_count = 0;
+
+				const auto smodel_count = asset->dpvs.smodelCount;
+				const auto sample_count = smodel_count * smodel_probe_samples;
+				probe_data.gpuVisibleProbesCount = sample_count;
+				probe_data.gpuVisibleProbePositions = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridProbePosition>(std::max(sample_count, 1u));
+				probe_data.gpuVisibleProbesData = allocator.allocate_array<zonetool::iw7::GfxSHProbeData>(sample_count + 0x2000);
+
+				for (unsigned int i = 0; i < smodel_count; i++)
+				{
+					float position[3];
+					std::memcpy(position, asset->dpvs.smodelInsts[i].lightingOrigin, sizeof(position));
+
+					const auto flags = asset->dpvs.smodelDrawInsts[i].flags;
+					const auto* lighting = asset->dpvs.smodelLightingInsts ? &asset->dpvs.smodelLightingInsts[i] : nullptr;
+					const auto* entry = lighting && (flags & STATIC_MODEL_FLAG_LIGHTGRID_LIGHTING)
+						? palette_entry(lighting->ambientLightingInfo.colorIndex) : nullptr;
+
+					float sh[28]{};
+					if (entry)
+					{
+						std::memcpy(sh, entry->data(), sizeof(sh));
+						sh[27] = std::clamp(lighting->ambientLightingInfo.primaryLightWeight, 0.0f, 1.0f);
+						palette_lit_count++;
+					}
+					else if (flags & STATIC_MODEL_FLAG_LIGHTMAP_LIGHTING)
+					{
+						sample_around_bounds(asset->dpvs.smodelInsts[i].bounds, sh);
+						lightmap_lit_count++;
+					}
+					else
+					{
+						sample(position, sh);
+						if (sh[0] < 0.25f)
+						{
+							float raised[3] = {position[0], position[1], position[2] + 64.0f};
+							float raised_sh[28]{};
+							sample(raised, raised_sh);
+							if (raised_sh[0] > sh[0])
+							{
+								std::memcpy(sh, raised_sh, sizeof(sh));
+							}
+						}
+					}
+					unsigned short coefficients[32];
+					lightgrid_probes::encode_probe_sh(sh, coefficients);
+
+					for (unsigned int k = 0; k < smodel_probe_samples; k++)
+					{
+						const auto slot = i * smodel_probe_samples + k;
+						std::memcpy(probe_data.gpuVisibleProbePositions[slot].origin, position, sizeof(position));
+						std::memcpy(&probe_data.gpuVisibleProbesData[slot], coefficients, sizeof(coefficients));
+					}
+
+					auto& instance = new_asset->dpvs.smodelDrawInsts[i];
+					instance.firstProbe = i * smodel_probe_samples;
+					instance.unk2 = 0;
+					instance.probeCount = static_cast<unsigned short>(smodel_probe_samples);
+				}
+				ZONETOOL_INFO("GfxWorld \"%s\": %u smodels lit from their H1 lightgrid palette entry, %u lightmapped smodels from the grid around their bounds",
+					asset->name, palette_lit_count, lightmap_lit_count);
+
+				static_assert(sizeof(zonetool::iw7::GfxSHProbeData) == sizeof(unsigned short) * 32);
+				probe_data.probeCount = volume.probe_count;
+				probe_data.probes = allocator.allocate_array<zonetool::iw7::GfxSHProbeData>(volume.probe_count);
+				std::memcpy(probe_data.probes, volume.probes.data(), sizeof(unsigned short) * volume.probes.size());
+				probe_data.probePositions = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridProbePosition>(volume.probe_count);
+				std::memcpy(probe_data.probePositions, volume.probe_positions.data(), sizeof(float) * volume.probe_positions.size());
+
+				probe_data.tetrahedronCount = volume.tetrahedron_count;
+				probe_data.tetrahedrons = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridTetrahedron>(volume.tetrahedron_count);
+				std::memcpy(probe_data.tetrahedrons, volume.tetrahedrons.data(), sizeof(unsigned int) * volume.tetrahedrons.size());
+				probe_data.tetrahedronNeighbors = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridTetrahedronNeighbors>(volume.tetrahedron_count);
+				std::memcpy(probe_data.tetrahedronNeighbors, volume.tetrahedron_neighbors.data(), sizeof(unsigned int) * volume.tetrahedron_neighbors.size());
+
+				unsigned int visible_tetrahedrons = 0;
+				for (unsigned int t = 0; t < volume.tetrahedron_count; t++)
+				{
+					for (auto k = 0; k < 4; k++)
+					{
+						if (volume.tetrahedrons[t * 4 + k] & 0x80000000u)
+						{
+							visible_tetrahedrons++;
+							break;
+						}
+					}
+				}
+
+				probe_data.tetrahedronCountVisible = visible_tetrahedrons;
+				probe_data.tetrahedronVisibility = nullptr;
+				if (visible_tetrahedrons)
+				{
+					probe_data.tetrahedronVisibility = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridTetrahedronVisibility>(visible_tetrahedrons);
+					std::memset(probe_data.tetrahedronVisibility, 0xFF, sizeof(zonetool::iw7::GfxGpuLightGridTetrahedronVisibility) * visible_tetrahedrons);
+				}
+
+				probe_data.voxelStartTetrahedronCount = static_cast<unsigned int>(volume.voxel_start_tetrahedron.size());
+				probe_data.voxelStartTetrahedron = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridVoxelStartTetrahedron>(probe_data.voxelStartTetrahedronCount);
+				std::memcpy(probe_data.voxelStartTetrahedron, volume.voxel_start_tetrahedron.data(), sizeof(unsigned int) * volume.voxel_start_tetrahedron.size());
+
+				zone.numProbes = volume.zone_num_probes;
+				zone.firstProbe = volume.zone_first_probe;
+				zone.numTetrahedrons = volume.zone_num_tetrahedrons;
+				zone.firstTetrahedron = volume.zone_first_tetrahedron;
+				zone.firstVoxelTetrahedronIndex = volume.zone_first_voxel_tetrahedron_index;
+				zone.numVoxelTetrahedronIndices = volume.zone_num_voxel_tetrahedron_indices;
+				std::memcpy(zone.fallbackProbeData.coeffs, volume.zone_fallback_coeffs, sizeof(zone.fallbackProbeData.coeffs));
+
+				new_asset->voxelTreeCount = 1;
+				new_asset->voxelTree = allocator.allocate_array<zonetool::iw7::GfxVoxelTree>(1);
+				auto& tree = new_asset->voxelTree[0];
+				for (auto i = 0; i < 3; i++)
+				{
+					tree.zoneBound.midPoint[i] = (volume.bound_min[i] + volume.bound_max[i]) * 0.5f;
+					tree.zoneBound.halfSize[i] = (volume.bound_max[i] - volume.bound_min[i]) * 0.5f;
+				}
+
+				tree.voxelTopDownViewNodeCount = static_cast<int>(volume.top_down_view_nodes.size());
+				tree.voxelInternalNodeCount = static_cast<int>(volume.internal_nodes.size());
+				tree.voxelLeafNodeCount = static_cast<int>(volume.leaf_nodes.size());
+				tree.lightListArraySize = static_cast<int>(volume.light_list.size());
+
+				tree.voxelTreeHeader = allocator.allocate<zonetool::iw7::GfxVoxelTreeHeader>();
+				std::memcpy(tree.voxelTreeHeader->rootNodeDimension, volume.root_node_dimension, sizeof(int[4]));
+				std::memcpy(tree.voxelTreeHeader->nodeCoordBitShift, volume.node_coord_bit_shift, sizeof(int[4]));
+				std::memcpy(&tree.voxelTreeHeader->boundMin, volume.bound_min, sizeof(float[4]));
+				std::memcpy(&tree.voxelTreeHeader->boundMax, volume.bound_max, sizeof(float[4]));
+
+				static_assert(sizeof(zonetool::iw7::GfxVoxelTopDownViewNode) == sizeof(lightgrid_probes::top_down_view_node));
+				static_assert(sizeof(zonetool::iw7::GfxVoxelInternalNode) == sizeof(lightgrid_probes::voxel_tree_node));
+				tree.voxelTopDownViewNodeArray = allocator.allocate_array<zonetool::iw7::GfxVoxelTopDownViewNode>(tree.voxelTopDownViewNodeCount);
+				std::memcpy(tree.voxelTopDownViewNodeArray, volume.top_down_view_nodes.data(), sizeof(zonetool::iw7::GfxVoxelTopDownViewNode) * tree.voxelTopDownViewNodeCount);
+				tree.voxelInternalNodeArray = allocator.allocate_array<zonetool::iw7::GfxVoxelInternalNode>(tree.voxelInternalNodeCount);
+				std::memcpy(tree.voxelInternalNodeArray, volume.internal_nodes.data(), sizeof(zonetool::iw7::GfxVoxelInternalNode) * tree.voxelInternalNodeCount);
+				tree.voxelLeafNodeArray = allocator.allocate_array<zonetool::iw7::GfxVoxelLeafNode>(tree.voxelLeafNodeCount);
+				std::memcpy(tree.voxelLeafNodeArray, volume.leaf_nodes.data(), sizeof(unsigned short) * volume.leaf_nodes.size());
+				tree.lightListArray = allocator.allocate_array<unsigned short>(tree.lightListArraySize);
+				std::memcpy(tree.lightListArray, volume.light_list.data(), sizeof(unsigned short) * volume.light_list.size());
+				tree.voxelInternalNodeDynamicLightList = allocator.allocate_array<unsigned int>(2 * tree.voxelInternalNodeCount);
 			}
 
-			void build_probe_instance(
-				zonetool::iw7::GfxReflectionProbeInstance& out,
-				const cplane_s* planes,
-				int planeCount,
-				const vec3_t origin)
+			void generate_umbra_tome_h1(GfxWorld* asset, zonetool::iw7::GfxWorld* world, utils::memory::allocator& allocator)
 			{
-				memset(&out, 0, sizeof(out));
+				namespace umbra = utils::umbra;
+				constexpr auto tome_version_magic = 0xD6000014u;
+				constexpr auto lod_base_distance = 128.0f;
+				constexpr auto view_volume_half_extent = 262144.0f;
+				constexpr auto box_target = umbra::SCENE_OBJECT_TARGET | umbra::SCENE_OBJECT_VOLUME;
 
-				memcpy(out.probePosition, origin, sizeof(vec3_t));
-				out.priority = -FLT_MAX;
+				world->numUmbraGates = 0;
+				world->umbraGates = nullptr;
+				world->umbraTomePtr = nullptr;
 
-				if (!planes || planeCount == 0)
+				const auto draw_everything_tome = [&]()
+				{
+					static_assert(sizeof(zonetool::iw7::Umbra::ImpTome) == 368);
+					constexpr auto origin = 200000.0f;
+					constexpr auto extent = 64.0f;
+					const auto tome = allocator.allocate<zonetool::iw7::Umbra::ImpTome>();
+					tome->m_versionMagic = tome_version_magic;
+					tome->m_size = sizeof(zonetool::iw7::Umbra::ImpTome);
+					tome->m_lodBaseDistance = lod_base_distance;
+					tome->m_flags = 0;
+					tome->m_treeMin = {origin, origin, origin};
+					tome->m_treeMax = {origin + extent, origin + extent, origin + extent};
+					tome->m_boundsMin = tome->m_treeMin;
+					tome->m_boundsMax = tome->m_treeMax;
+					tome->m_clusterCoordScale = 1.0f;
+					const auto* bytes = reinterpret_cast<const unsigned char*>(&tome->m_size);
+					const auto crc_size = tome->m_size - offsetof(zonetool::iw7::Umbra::ImpTome, m_size);
+					auto crc = 0xFFFFFFFFu;
+					for (std::size_t i = 0; i < crc_size; i++)
+					{
+						crc ^= bytes[i];
+						for (auto bit = 0; bit < 8; bit++)
+						{
+							crc = (crc & 1u) ? ((crc >> 1) ^ 0x82F63B78u) : (crc >> 1);
+						}
+					}
+					tome->m_crc32 = ~crc;
+					world->umbraTomeSize = tome->m_size;
+					world->umbraTomeData = reinterpret_cast<char*>(tome);
+				};
+
+				if (umbra::find_generator().empty() || !asset->dpvs.surfaces || !world->dpvs.sortedSurfIndex)
+				{
+					ZONETOOL_WARNING("umbra: umbra-tomegen.exe or surfaces missing, using draw-everything tome");
+					draw_everything_tome();
 					return;
+				}
 
-				auto pts = build_vertices(planes, planeCount);
-				auto obb = compute_obb(pts);
+				const auto finite3 = [](const float* v)
+				{
+					return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]);
+				};
 
-				out.volumeObb = obb;
+				const auto is_opaque_h1_material = [](const Material* mat)
+				{
+					if (!mat || !mat->stateBitsTable || !mat->stateBitsCount || mat->cameraRegion != CAMERA_REGION_LIT_OPAQUE)
+					{
+						return false;
+					}
+					auto passes = 0u;
+					for (const auto tech : {TECHNIQUE_UNLIT, TECHNIQUE_EMISSIVE, TECHNIQUE_LIT, TECHNIQUE_LIT_DIR, TECHNIQUE_LIT_DIR_SHADOW})
+					{
+						const auto entry = static_cast<unsigned char>(mat->stateBitsEntry[tech]);
+						if (entry == 0xFF || entry >= mat->stateBitsCount)
+						{
+							continue;
+						}
+						passes++;
+						const auto bits0 = mat->stateBitsTable[entry].loadBits[0];
+						const auto bits1 = mat->stateBitsTable[entry].loadBits[1];
+						if (!(bits0 & GFXS0_ATEST_DISABLE)) return false;
+						if (!(bits1 & GFXS1_DEPTHWRITE)) return false;
+						if (bits1 & GFXS1_POLYGON_OFFSET_MASK) return false;
+					}
+					return passes > 0;
+				};
 
-				obb_to_quat(obb, out.probeRotation);
+				umbra::tome_input input;
+				input.name = world->baseName ? world->baseName : "world";
 
-				memcpy(out.feather, obb.halfSize, sizeof(vec3_t));
+				std::unordered_map<unsigned int, unsigned int> sorted_position;
+				sorted_position.reserve(world->dpvs.staticSurfaceCount);
+				for (auto sorted = 0u; sorted < world->dpvs.staticSurfaceCount; sorted++)
+				{
+					sorted_position.emplace(world->dpvs.sortedSurfIndex[sorted], sorted);
+				}
 
-				out.expandProjectionNeg[0] = 0;
-				out.expandProjectionNeg[1] = 0;
-				out.expandProjectionNeg[2] = 0;
+				std::unordered_set<unsigned int> sky_surfaces;
+				for (auto i = 0; i < asset->skyCount; i++)
+				{
+					const auto& sky = asset->skies[i];
+					for (auto j = 0; j < sky.skySurfCount; j++)
+					{
+						const auto value = static_cast<unsigned int>(sky.skyStartSurfs[j]);
+						sky_surfaces.insert(value);
+						if (value < world->dpvs.staticSurfaceCount)
+						{
+							sky_surfaces.insert(world->dpvs.sortedSurfIndex[value]);
+						}
+					}
+				}
 
-				out.expandProjectionPos[0] = 0;
-				out.expandProjectionPos[1] = 0;
-				out.expandProjectionPos[2] = 0;
+				umbra::scene_view_volume volume{};
+				for (auto axis = 0; axis < 3; axis++)
+				{
+					volume.mins[axis] = -view_volume_half_extent;
+					volume.maxs[axis] = view_volume_half_extent;
+				}
+				input.view_volumes.push_back(volume);
+				const auto view_box_model = input.add_box_model(volume.mins, volume.maxs);
+
+				unsigned int occluders = 0, surfaces = 0, smodels = 0;
+				for (auto surface = 0u; surface < asset->surfaceCount; surface++)
+				{
+					const auto sorted = sorted_position.find(surface);
+					if (sorted == sorted_position.end())
+					{
+						continue;
+					}
+					const auto user_id = umbra::USER_ID_SURFACE | (sorted->second & umbra::USER_ID_INDEX_MASK);
+					if (sky_surfaces.contains(surface))
+					{
+						input.objects.push_back({view_box_model, user_id, box_target});
+						continue;
+					}
+
+					const auto& tris = asset->dpvs.surfaces[surface].tris;
+					const auto vertices = asset->draw.vd.vertices;
+					const auto indices = asset->draw.indices;
+					umbra::tome_model model;
+					bool ok = tris.triCount && tris.vertexCount && vertices && indices
+						&& tris.firstVertex <= asset->draw.vertexCount
+						&& tris.vertexCount <= asset->draw.vertexCount - tris.firstVertex
+						&& tris.baseIndex <= asset->draw.indexCount
+						&& tris.triCount * 3u <= asset->draw.indexCount - tris.baseIndex;
+					if (ok)
+					{
+						std::vector<int> remap(tris.vertexCount, -1);
+						model.indices.reserve(static_cast<std::size_t>(tris.triCount) * 3);
+						for (auto i = 0u; i < tris.triCount * 3u; i++)
+						{
+							const auto index = indices[tris.baseIndex + i];
+							if (index >= tris.vertexCount)
+							{
+								ok = false;
+								break;
+							}
+							if (remap[index] == -1)
+							{
+								const auto* xyz = vertices[tris.firstVertex + index].xyz;
+								if (!finite3(xyz))
+								{
+									ok = false;
+									break;
+								}
+								remap[index] = static_cast<int>(model.vertices.size() / 3);
+								model.vertices.insert(model.vertices.end(), xyz, xyz + 3);
+							}
+							model.indices.push_back(static_cast<unsigned int>(remap[index]));
+						}
+					}
+					if (!ok)
+					{
+						input.objects.push_back({view_box_model, user_id, box_target});
+						continue;
+					}
+
+					input.models.emplace_back(std::move(model));
+					const auto model_index = static_cast<unsigned int>(input.models.size() - 1);
+					auto flags = static_cast<unsigned int>(umbra::SCENE_OBJECT_TARGET);
+					if (is_opaque_h1_material(asset->dpvs.surfaces[surface].material))
+					{
+						flags |= umbra::SCENE_OBJECT_OCCLUDER;
+						occluders++;
+					}
+					surfaces++;
+					input.objects.push_back({model_index, user_id, flags});
+				}
+
+				for (auto i = 0u; i < asset->dpvs.smodelCount && i < umbra::USER_ID_INDEX_MASK; i++)
+				{
+					const auto& bounds = asset->dpvs.smodelInsts[i].bounds;
+					float mins[3]{}, maxs[3]{};
+					for (auto axis = 0; axis < 3; axis++)
+					{
+						mins[axis] = bounds.midPoint[axis] - bounds.halfSize[axis];
+						maxs[axis] = bounds.midPoint[axis] + bounds.halfSize[axis];
+					}
+					if (!finite3(mins) || !finite3(maxs))
+					{
+						continue;
+					}
+					input.objects.push_back({input.add_box_model(mins, maxs), umbra::USER_ID_SMODEL | (i + 1), box_target});
+					smodels++;
+				}
+
+				const auto& lights = com_world::last_primary_lights();
+				for (auto i = 0u; i < world->primaryLightCount; i++)
+				{
+					auto model_index = view_box_model;
+					if (i < lights.size())
+					{
+						const auto& light = lights[i];
+						if ((light.type == zonetool::iw7::GFX_LIGHT_TYPE_SPOT || light.type == zonetool::iw7::GFX_LIGHT_TYPE_OMNI)
+							&& light.radius > 0.0f && std::isfinite(light.radius) && finite3(light.origin))
+						{
+							float mins[3]{}, maxs[3]{};
+							for (auto axis = 0; axis < 3; axis++)
+							{
+								mins[axis] = light.origin[axis] - light.radius;
+								maxs[axis] = light.origin[axis] + light.radius;
+							}
+							model_index = input.add_box_model(mins, maxs);
+						}
+					}
+					input.objects.push_back({model_index, umbra::USER_ID_PRIMARY_LIGHT | i, box_target});
+				}
+
+				const auto add_never_culled = [&](const unsigned int type, const unsigned int count)
+				{
+					for (auto i = 0u; i < count; i++)
+					{
+						input.objects.push_back({view_box_model, type | i, box_target});
+					}
+				};
+				add_never_culled(umbra::USER_ID_REFLECTION_PROBE, world->draw.reflectionProbeData.reflectionProbeInstanceCount);
+				add_never_culled(umbra::USER_ID_VOLUMETRIC, world->draw.volumetrics.volumetricCount);
+				add_never_culled(umbra::USER_ID_DECAL, world->draw.decalVolumeCollectionCount);
+
+				const auto log = [](const std::string& line)
+				{
+					ZONETOOL_INFO("umbra: %s", line.data());
+				};
+
+				umbra::tome_result result;
+				for (auto attempt = 0;; attempt++)
+				{
+					if (!umbra::generate_tome(input, result, log))
+					{
+						ZONETOOL_WARNING("umbra: %s, using draw-everything tome", result.error.data());
+						draw_everything_tome();
+						return;
+					}
+
+					const auto ids = umbra::read_user_ids(result.data.data(), result.data.size());
+					const std::unordered_set<unsigned int> present(ids.begin(), ids.end());
+					auto dropped = 0u;
+					for (auto& object : input.objects)
+					{
+						if (!present.contains(object.user_id))
+						{
+							dropped++;
+							object.model = view_box_model;
+							object.flags = box_target;
+						}
+					}
+					if (!dropped)
+					{
+						break;
+					}
+					ZONETOOL_WARNING("umbra: optimizer dropped %u of %zu targets", dropped, input.objects.size());
+					if (attempt > 0)
+					{
+						ZONETOOL_WARNING("umbra: targets still missing after retry, using draw-everything tome");
+						draw_everything_tome();
+						return;
+					}
+				}
+
+				const auto& stats = result.stats;
+				ZONETOOL_INFO("umbra: tome 0x%X, %u bytes, %d objects (%u user IDs), %d tiles, %u cells, %u portals, %u surfaces (%u occluders), %u smodels in %.1fs",
+					stats.version, stats.size, stats.object_count, stats.user_id_count, stats.tile_count, stats.cell_count, stats.portal_count,
+					surfaces, occluders, smodels, result.generation_seconds);
+
+				if (stats.object_count <= 0)
+				{
+					draw_everything_tome();
+					return;
+				}
+
+				const auto data = allocator.allocate_array<char>(result.data.size());
+				std::memcpy(data, result.data.data(), result.data.size());
+				world->umbraTomeSize = static_cast<unsigned int>(result.data.size());
+				world->umbraTomeData = data;
+			}
+
+			zonetool::iw7::GfxImage* convert_h1_lightmap_secondary(GfxImage* src, const char* name, utils::memory::allocator& allocator)
+			{
+				if (!src || !src->pixelData || src->imageFormat != DXGI_FORMAT_R16G16B16A16_FLOAT || src->width == 0 || src->height == 0)
+				{
+					return nullptr;
+				}
+				namespace builder = zonetool::iw7::level_builder;
+				const unsigned int w = src->width;
+				const unsigned int h = src->height;
+				const unsigned int blocks_x = (w + 3) / 4;
+				const unsigned int blocks_y = (h + 3) / 4;
+				const unsigned int byte_size = blocks_x * blocks_y * 16;
+				auto* pixels = allocator.allocate_array<std::uint8_t>(byte_size);
+				const auto* src_h = reinterpret_cast<const std::uint16_t*>(src->pixelData);
+				auto* out = pixels;
+				for (unsigned int by = 0; by < blocks_y; by++)
+				{
+					for (unsigned int bx = 0; bx < blocks_x; bx++)
+					{
+						std::uint16_t texels[16][3]{};
+						for (unsigned int t = 0; t < 16; t++)
+						{
+							const unsigned int x = std::min(bx * 4 + (t % 4), w - 1);
+							const unsigned int y = std::min(by * 4 + (t / 4), h - 1);
+							const auto* p = src_h + (static_cast<std::size_t>(y) * w + x) * 4;
+							for (int c = 0; c < 3; c++)
+							{
+								const float v = std::max(0.0f, half_float::half_to_float(p[c]));
+								texels[t][c] = builder::bc6h_float_to_half(v);
+							}
+						}
+						builder::bc6h_encode_block(texels, out);
+						out += 16;
+					}
+				}
+
+				const auto image = allocator.allocate<zonetool::iw7::GfxImage>();
+				image->name = allocator.duplicate_string(name);
+				image->imageFormat = DXGI_FORMAT_BC6H_UF16;
+				image->flags = 0x3B;
+				image->mapType = zonetool::iw7::MAPTYPE_2D;
+				image->semantic = zonetool::iw7::TS_FUNCTION;
+				image->category = zonetool::iw7::IMG_CATEGORY_LIGHTMAP;
+				image->width = static_cast<unsigned short>(w);
+				image->height = static_cast<unsigned short>(h);
+				image->depth = 1;
+				image->numElements = 1;
+				image->levelCount = 1;
+				image->streamed = false;
+				image->dataLen1 = byte_size;
+				image->dataLen2 = byte_size;
+				image->pixelData = pixels;
+				return image;
+			}
+
+			zonetool::iw7::GfxImage* convert_h1_lightmap_secondunorm(GfxImage* src, const char* name, utils::memory::allocator& allocator)
+			{
+				if (!src || !src->pixelData || src->imageFormat != DXGI_FORMAT_R16G16B16A16_FLOAT || src->width == 0 || src->height < 2)
+				{
+					return nullptr;
+				}
+				const unsigned int w = src->width;
+				const unsigned int h = src->height / 2;
+				const unsigned int byte_size = w * h * 2;
+				auto* pixels = allocator.allocate_array<std::uint8_t>(byte_size);
+				const auto* src_h = reinterpret_cast<const std::uint16_t*>(src->pixelData);
+				const std::size_t half_stride = static_cast<std::size_t>(w) * h * 4;
+				for (unsigned int y = 0; y < h; y++)
+				{
+					for (unsigned int x = 0; x < w; x++)
+					{
+						const std::size_t idx = (static_cast<std::size_t>(y) * w + x) * 4;
+						const float nx = std::clamp(half_float::half_to_float(src_h[idx + 3]), -1.0f, 1.0f);
+						const float ny = std::clamp(half_float::half_to_float(src_h[half_stride + idx + 3]), -1.0f, 1.0f);
+						const float nz = std::sqrt(std::max(0.0f, 1.0f - nx * nx - ny * ny));
+						const float inv_l1 = 1.0f / std::max(std::fabs(nx) + std::fabs(ny) + nz, 1e-6f);
+						const std::size_t out_idx = (static_cast<std::size_t>(y) * w + x) * 2;
+						pixels[out_idx + 0] = static_cast<std::uint8_t>(std::clamp(((nx + ny) * inv_l1 * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f));
+						pixels[out_idx + 1] = static_cast<std::uint8_t>(std::clamp(((nx - ny) * inv_l1 * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f));
+					}
+				}
+
+				const auto image = allocator.allocate<zonetool::iw7::GfxImage>();
+				image->name = allocator.duplicate_string(name);
+				image->imageFormat = DXGI_FORMAT_R8G8_UNORM;
+				image->flags = 0x3B;
+				image->mapType = zonetool::iw7::MAPTYPE_2D;
+				image->semantic = zonetool::iw7::TS_FUNCTION;
+				image->category = zonetool::iw7::IMG_CATEGORY_LIGHTMAP;
+				image->width = static_cast<unsigned short>(w);
+				image->height = static_cast<unsigned short>(h);
+				image->depth = 1;
+				image->numElements = 1;
+				image->levelCount = 1;
+				image->streamed = false;
+				image->dataLen1 = byte_size;
+				image->dataLen2 = byte_size;
+				image->pixelData = pixels;
+				return image;
 			}
 		}
 
@@ -286,92 +1181,120 @@ namespace zonetool::h1
 		{
 			zonetool::iw7::GfxImage* generate_reflection_probe_array_image(GfxWorldDraw* draw, utils::memory::allocator& allocator)
 			{
-				const std::string image_name = "*reflection_probe_array";
-				const std::string image_name_clean = "_reflection_probe_array";
-
-				std::uint32_t width = 0, height = 0, mip_levels = 0;
-				std::uint16_t depth = 0;
-				std::int32_t format = 0;
-				bool once = false;
-
-				std::vector<DirectX::Image> images{};
-
-				for (unsigned int image_index = 1; image_index < draw->reflectionProbeCount; image_index++)
+				constexpr unsigned int first_probe = 1;
+				if (draw->reflectionProbeCount <= first_probe || !draw->reflectionProbes)
 				{
-					GfxImage* probe_image = draw->reflectionProbes[image_index];
-					std::uint8_t* data = probe_image->pixelData;
+					ZONETOOL_WARNING("reflection probes: %u probes, *reflection_probe_array not built", draw->reflectionProbeCount);
+					return nullptr;
+				}
 
-					if (once) {
-						assert(width == probe_image->width && height == probe_image->height && format == probe_image->imageFormat);
-					}
+				const auto probe_count = draw->reflectionProbeCount - first_probe;
+				const auto* reference = draw->reflectionProbes[first_probe];
+				if (!reference)
+				{
+					ZONETOOL_WARNING("reflection probe %u is null, *reflection_probe_array not built", first_probe);
+					return nullptr;
+				}
 
-					width = probe_image->width;
-					height = probe_image->height;
-					depth = probe_image->depth;
-					mip_levels = probe_image->levelCount;
-					format = probe_image->imageFormat;
-					once = true;
-
-					for (auto a = 0; a < 6; a++)
+				const unsigned int width = reference->width;
+				const unsigned int levels = reference->levelCount;
+				for (auto i = first_probe; i < draw->reflectionProbeCount; i++)
+				{
+					const auto* probe = draw->reflectionProbes[i];
+					if (!probe || !probe->pixelData || probe->width != width || probe->height != width
+						|| probe->levelCount != levels || probe->imageFormat != reference->imageFormat || !width || !levels)
 					{
-						unsigned int divider = 1;
-						for (auto i = 0; i < (int)probe_image->levelCount; i++)
+						ZONETOOL_WARNING("reflection probe %u is unusable, *reflection_probe_array not built", i);
+						return nullptr;
+					}
+				}
+
+				namespace builder = zonetool::iw7::level_builder;
+
+				unsigned int face_bytes = 0;
+				for (auto level = 0u; level < levels; level++)
+				{
+					face_bytes += builder::bc6h_surface_bytes(std::max(1u, width >> level));
+				}
+
+				const auto size = face_bytes * 6 * probe_count;
+				const auto pixels = allocator.allocate_array<std::uint8_t>(size);
+				auto* out = pixels;
+
+				for (auto probe_index = 0u; probe_index < probe_count; probe_index++)
+				{
+					const auto* probe = draw->reflectionProbes[first_probe + probe_index];
+					const auto* source = probe->pixelData;
+					for (auto face = 0u; face < 6; face++)
+					{
+						for (auto level = 0u; level < levels; level++)
 						{
-							DirectX::Image srcImg{};
-							srcImg.width = std::max(1u, probe_image->width / divider);
-							srcImg.height = std::max(1u, probe_image->height / divider);
-							srcImg.format = DXGI_FORMAT(probe_image->imageFormat);
-							srcImg.pixels = data;
+							const auto level_width = std::max(1u, width >> level);
 
-							DirectX::ComputePitch(srcImg.format, srcImg.width, srcImg.height, srcImg.rowPitch, srcImg.slicePitch);
+							DirectX::Image face_image{};
+							face_image.width = level_width;
+							face_image.height = level_width;
+							face_image.format = static_cast<DXGI_FORMAT>(probe->imageFormat);
+							face_image.pixels = const_cast<std::uint8_t*>(source);
+							DirectX::ComputePitch(face_image.format, face_image.width, face_image.height, face_image.rowPitch, face_image.slicePitch);
 
-							DirectX::ScratchImage hdrTemp;
-							auto hr = DirectX::Convert(srcImg, DXGI_FORMAT_R16G16B16A16_FLOAT, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, hdrTemp);
+							DirectX::ScratchImage converted;
+							const auto hr = DirectX::Convert(face_image, DXGI_FORMAT_R32G32B32A32_FLOAT, DirectX::TEX_FILTER_DEFAULT,
+								DirectX::TEX_THRESHOLD_DEFAULT, converted);
+							if (FAILED(hr))
+							{
+								ZONETOOL_WARNING("reflection probe %u: convert from format %u failed (0x%08X)",
+									first_probe + probe_index, static_cast<unsigned int>(probe->imageFormat), static_cast<unsigned int>(hr));
+								return nullptr;
+							}
 
-							if (FAILED(hr)) return nullptr;
+							const auto* rgba = reinterpret_cast<const float*>(converted.GetImage(0, 0, 0)->pixels);
+							const auto blocks = (level_width + 3) / 4;
+							for (auto block_y = 0u; block_y < blocks; block_y++)
+							{
+								for (auto block_x = 0u; block_x < blocks; block_x++)
+								{
+									std::uint16_t texels[16][3]{};
+									for (auto t = 0u; t < 16; t++)
+									{
+										const auto x = std::min(block_x * 4 + (t % 4), level_width - 1);
+										const auto y = std::min(block_y * 4 + (t / 4), level_width - 1);
+										const auto* pixel = rgba + (static_cast<std::size_t>(y) * level_width + x) * 4;
+										for (auto c = 0; c < 3; c++)
+										{
+											texels[t][c] = builder::bc6h_float_to_half(pixel[c]);
+										}
+									}
 
-							auto* persistentPixels = allocator.allocate_array<uint8_t>(hdrTemp.GetPixelsSize());
-							memcpy(persistentPixels, hdrTemp.GetPixels(), hdrTemp.GetPixelsSize());
+									builder::bc6h_encode_block(texels, out);
+									out += 16;
+								}
+							}
 
-							DirectX::Image finalImg{};
-							finalImg.width = srcImg.width;
-							finalImg.height = srcImg.height;
-							finalImg.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-							finalImg.pixels = persistentPixels;
-							DirectX::ComputePitch(finalImg.format, finalImg.width, finalImg.height, finalImg.rowPitch, finalImg.slicePitch);
-
-							images.push_back(finalImg);
-
-							data += srcImg.slicePitch;
-							divider *= 2;
+							source += face_image.slicePitch;
 						}
 					}
 				}
 
-				DirectX::TexMetadata mdata{};
-				mdata.width = width;
-				mdata.height = height;
-				mdata.depth = depth;
-				mdata.arraySize = (draw->reflectionProbeCount - 1) * 6;
-				mdata.mipLevels = mip_levels;
-				mdata.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-				mdata.dimension = DirectX::TEX_DIMENSION_TEXTURE2D;
-				mdata.miscFlags |= DirectX::TEX_MISC_TEXTURECUBE;
+				const auto image = allocator.allocate<zonetool::iw7::GfxImage>();
+				image->name = allocator.duplicate_string("*reflection_probe_array");
+				image->imageFormat = DXGI_FORMAT_BC6H_UF16;
+				image->flags = 0x28301;
+				image->mapType = zonetool::iw7::MAPTYPE_CUBE_ARRAY;
+				image->semantic = zonetool::iw7::TS_FUNCTION;
+				image->category = zonetool::iw7::IMG_CATEGORY_AUTO_GENERATED;
+				image->width = static_cast<unsigned short>(width);
+				image->height = static_cast<unsigned short>(width);
+				image->depth = 1;
+				image->numElements = static_cast<unsigned short>(probe_count);
+				image->levelCount = static_cast<unsigned char>(levels);
+				image->streamed = false;
+				image->dataLen1 = size;
+				image->dataLen2 = size;
+				image->pixelData = pixels;
 
-				DirectX::ScratchImage compressed;
-				auto hr = DirectX::Compress(images.data(), images.size(), mdata, DXGI_FORMAT_BC6H_UF16, DirectX::TEX_COMPRESS_PARALLEL, DirectX::TEX_THRESHOLD_DEFAULT, compressed);
-
-				if (FAILED(hr)) return nullptr;
-
-				std::string spath = filesystem::get_dump_path() + "images\\" + image_name_clean + ".dds";
-				std::wstring wpath(spath.begin(), spath.end());
-				std::filesystem::create_directories(filesystem::get_dump_path() + "images\\");
-
-				hr = DirectX::SaveToDDSFile(compressed.GetImages(), compressed.GetImageCount(), compressed.GetMetadata(), DirectX::DDS_FLAGS_NONE, wpath.data());
-				if (FAILED(hr)) return nullptr;
-
-				auto* image = allocator.allocate<zonetool::iw7::GfxImage>();
-				image->name = allocator.duplicate_string(image_name);
+				ZONETOOL_INFO("reflection probes: *reflection_probe_array %ux%u, %u probes, %u levels, %u bytes",
+					width, width, probe_count, levels, size);
 				return image;
 			}
 
@@ -437,147 +1360,12 @@ namespace zonetool::h1
 				}
 
 				assert(asset->draw.reflectionProbeCount);
-				new_asset->draw.reflectionProbeData.reflectionProbeCount = asset->draw.reflectionProbeCount;
-				new_asset->draw.reflectionProbeData.sharedReflectionProbeCount = 0;
-				new_asset->draw.reflectionProbeData.reflectionProbes = allocator.allocate_array<zonetool::iw7::GfxReflectionProbe>(asset->draw.reflectionProbeCount);
-				new_asset->draw.reflectionProbeData.reflectionProbeArrayImage = generate_reflection_probe_array_image(&asset->draw, allocator);
-
-				new_asset->draw.reflectionProbeData.probeRelightingCount = 0;
-				new_asset->draw.reflectionProbeData.probeRelightingData = nullptr;
-
-				new_asset->draw.reflectionProbeData.reflectionProbeGBufferImageCount = 0;
-				new_asset->draw.reflectionProbeData.reflectionProbeGBufferImages = nullptr;
-				new_asset->draw.reflectionProbeData.reflectionProbeGBufferTextures = nullptr;
-
-				new_asset->draw.reflectionProbeData.reflectionProbeLightgridSampleData = 
-					allocator.allocate_array<zonetool::iw7::GfxReflectionProbeSampleData>(new_asset->draw.reflectionProbeData.reflectionProbeCount);
-				new_asset->draw.reflectionProbeData.reflectionProbeLightgridSampleDataBuffer = nullptr;
-				new_asset->draw.reflectionProbeData.reflectionProbeLightgridSampleDataBufferView = nullptr;
-				new_asset->draw.reflectionProbeData.reflectionProbeLightgridSampleDataBufferRWView = nullptr;
-
-				unsigned int totalInstanceCount = 1; // Start with 1 for the null/fallback probe
-
-				// 1. First Pass: Calculate total instances needed
-				for (unsigned int i = 0; i < asset->draw.reflectionProbeCount; i++)
-				{
-					auto& srcProbe = asset->draw.reflectionProbeOrigins[i];
-					if (!srcProbe.probeVolumes || srcProbe.probeVolumeCount == 0)
-						totalInstanceCount += 1;
-					else
-						totalInstanceCount += srcProbe.probeVolumeCount;
-				}
-
-				// 2. Allocation
-				new_asset->draw.reflectionProbeData.reflectionProbeInstanceCount = totalInstanceCount;
-
-				// Allocate the actual instance data
-				auto* instances = allocator.allocate_array<zonetool::iw7::GfxReflectionProbeInstance>(totalInstanceCount);
-				new_asset->draw.reflectionProbeData.reflectionProbeInstances = instances;
-
-				// Allocate the index buffer (The size must match the total number of instances)
-				auto* globalProbeInstanceIndices = allocator.allocate_array<unsigned int>(totalInstanceCount);
-
-				// ------------------------------------------------------------
-				// 3. Build Pass
-				// ------------------------------------------------------------
-				unsigned int instanceCursor = 0;
-
-				for (unsigned int i = 0; i < new_asset->draw.reflectionProbeData.reflectionProbeCount; i++)
-				{
-					auto& dstProbe = new_asset->draw.reflectionProbeData.reflectionProbes[i];
-					auto& srcProbe = asset->draw.reflectionProbeOrigins[i];
-
-					dstProbe.livePath = nullptr;
-					memcpy(dstProbe.origin, srcProbe.origin, sizeof(vec3_t));
-					memset(dstProbe.angles, 0, sizeof(vec3_t));
-					dstProbe.probeRelightingIndex = static_cast<unsigned int>(-1);
-
-					// POINT TO THE CURRENT POSITION IN THE GLOBAL INDEX BUFFER
-					dstProbe.probeInstances = &globalProbeInstanceIndices[instanceCursor];
-
-					// --- Fallback / Null Probe ---
-					if (!srcProbe.probeVolumes || srcProbe.probeVolumeCount == 0)
-					{
-						dstProbe.probeInstanceCount = 1;
-
-						// Map the index to the current instance index
-						dstProbe.probeInstances[0] = instanceCursor;
-
-						auto& inst = instances[instanceCursor++];
-						memset(&inst, 0, sizeof(inst));
-						memcpy(inst.probePosition, srcProbe.origin, sizeof(vec3_t));
-						inst.probeImageIndex = static_cast<unsigned short>(i);
-						inst.priority = -1.0f;
-
-						inst.probeRotation[0] = 0.0f;
-						inst.probeRotation[1] = 0.0f;
-						inst.probeRotation[2] = 0.0f;
-						inst.probeRotation[3] = 1.0f;
-
-						if (i == 0)
-						{
-							inst.priority = -FLT_MAX;
-
-							memcpy(inst.volumeObb.center,
-								new_asset->draw.reflectionProbeData.reflectionProbes[0].origin,
-								sizeof(vec3_t));
-
-							inst.volumeObb.halfSize[0] = 262144.0f;
-							inst.volumeObb.halfSize[1] = 262144.0f;
-							inst.volumeObb.halfSize[2] = 262144.0f;
-
-							inst.volumeObb.xAxis[0] = 1.0f;
-							inst.volumeObb.xAxis[1] = 0.0f;
-							inst.volumeObb.xAxis[2] = 0.0f;
-
-							inst.volumeObb.yAxis[0] = 0.0f;
-							inst.volumeObb.yAxis[1] = 1.0f;
-							inst.volumeObb.yAxis[2] = 0.0f;
-
-							inst.volumeObb.zAxis[0] = 0.0f;
-							inst.volumeObb.zAxis[1] = 0.0f;
-							inst.volumeObb.zAxis[2] = 1.0f;
-
-							inst.feather[0] = 8.0f; inst.feather[1] = 8.0f; inst.feather[2] = 8.0f;
-						}
-
-						continue;
-					}
-
-					// --- Real Volumes ---
-					dstProbe.probeInstanceCount = srcProbe.probeVolumeCount;
-
-					for (unsigned int v = 0; v < srcProbe.probeVolumeCount; v++)
-					{
-						// Map the local index to the global instance cursor
-						dstProbe.probeInstances[v] = instanceCursor;
-
-						auto& inst = instances[instanceCursor++];
-						memset(&inst, 0, sizeof(inst));
-
-						inst.probeImageIndex = static_cast<unsigned short>(i);
-						memcpy(inst.probePosition, srcProbe.origin, sizeof(vec3_t));
-						inst.priority = -1.0f;
-
-						auto& volume = srcProbe.probeVolumes[v];
-
-						// Plane collection and building
-						std::vector<cplane_s> planes;
-						planes.reserve(volume.probeVolumePlaneCount);
-						for (unsigned int p = 0; p < volume.probeVolumePlaneCount; p++) {
-							planes.push_back(asset->dpvsPlanes.planes[volume.probeVolumePlanes[p]]);
-						}
-
-						build_probe_instance(inst, planes.data(), (unsigned int)planes.size(), srcProbe.origin);
-						memcpy(inst.feather, inst.volumeObb.halfSize, sizeof(vec3_t));
-					}
-				}
+				convert_reflection_probes(asset, new_asset, allocator, generate_reflection_probe_array_image(&asset->draw, allocator));
 
 				// todo...
 				new_asset->draw.lightmapReindexData;
 
-				new_asset->draw.iesLookupTexture = allocator.allocate<zonetool::iw7::GfxImage>();
-				new_asset->draw.iesLookupTexture->name = allocator.duplicate_string("*ieslookup");
+				new_asset->draw.iesLookupTexture = zonetool::iw7::level_builder::generate_ies_lookup(allocator);
 
 				new_asset->draw.decalVolumeCollectionCount = 0;
 				new_asset->draw.decalVolumeCollections = nullptr;
@@ -585,8 +1373,9 @@ namespace zonetool::h1
 				COPY_ASSET(draw.lightmapOverridePrimary);
 				COPY_ASSET(draw.lightmapOverrideSecondary);
 				
-				new_asset->draw.lightMapCount = asset->draw.lightmapCount;
-				new_asset->draw.lightMaps = allocator.allocate_array<zonetool::iw7::GfxLightMap*>(asset->draw.lightmapCount);
+				const int nolm_index = asset->draw.lightmapCount;
+				new_asset->draw.lightMapCount = asset->draw.lightmapCount + 1;
+				new_asset->draw.lightMaps = allocator.allocate_array<zonetool::iw7::GfxLightMap*>(new_asset->draw.lightMapCount);
 				for (int i = 0; i < asset->draw.lightmapCount; i++)
 				{
 					new_asset->draw.lightMaps[i] = allocator.allocate<zonetool::iw7::GfxLightMap>();
@@ -604,6 +1393,17 @@ namespace zonetool::h1
 					//new_asset->draw.lightMaps[i]->textures[2] = nullptr; // secondunorm
 					new_asset->draw.lightMaps[i]->textures[2] = allocator.allocate<zonetool::iw7::GfxImage>();
 					new_asset->draw.lightMaps[i]->textures[2]->name = allocator.duplicate_string(utils::string::va("*lightmap%d_secondunorm", i));
+				}
+				{
+					auto* lm = allocator.allocate<zonetool::iw7::GfxLightMap>();
+					lm->name = allocator.duplicate_string(utils::string::va("*lightmap%d", nolm_index));
+					lm->textures[0] = allocator.allocate<zonetool::iw7::GfxImage>();
+					lm->textures[0]->name = allocator.duplicate_string(utils::string::va("*lightmap%d_primary", nolm_index));
+					lm->textures[1] = allocator.allocate<zonetool::iw7::GfxImage>();
+					lm->textures[1]->name = allocator.duplicate_string(utils::string::va("*lightmap%d_secondary", nolm_index));
+					lm->textures[2] = allocator.allocate<zonetool::iw7::GfxImage>();
+					lm->textures[2]->name = allocator.duplicate_string(utils::string::va("*lightmap%d_secondunorm", nolm_index));
+					new_asset->draw.lightMaps[nolm_index] = lm;
 				}
 				new_asset->draw.lightmapTextures = nullptr; // runtime data, allocated elsewhere
 
@@ -705,60 +1505,12 @@ namespace zonetool::h1
 				new_asset->lightGrid.tree.p_leafTable = asset->lightGrid.tree[0].p_leafTable;
 
 				memset(&new_asset->lightGrid.probeData, 0, sizeof(zonetool::iw7::GfxLightGridProbeData));
-				// fixme somehow...
-				new_asset->lightGrid.probeData.zoneCount = 1;
-				new_asset->lightGrid.probeData.zones = allocator.allocate_array<zonetool::iw7::GfxGpuLightGridZone>(1);
-				new_asset->lightGrid.probeData.zones->numProbes = 0;
-				new_asset->lightGrid.probeData.zones->firstProbe = 0;
-				new_asset->lightGrid.probeData.zones->numTetrahedrons = 0;
-				new_asset->lightGrid.probeData.zones->firstTetrahedron = 0;
-				new_asset->lightGrid.probeData.zones->firstVoxelTetrahedronIndex = 0;
-				new_asset->lightGrid.probeData.zones->numVoxelTetrahedronIndices = 0;
-				memset(new_asset->lightGrid.probeData.zones->fallbackProbeData.coeffs, 0, sizeof(new_asset->lightGrid.probeData.zones->fallbackProbeData.coeffs));
-				memset(new_asset->lightGrid.probeData.zones->fallbackProbeData.pad, 0, sizeof(new_asset->lightGrid.probeData.zones->fallbackProbeData.pad));
+				new_asset->voxelTreeCount = 0;
+				new_asset->voxelTree = nullptr;
 
 				// don't need to fill this data i guess?
 				new_asset->frustumLights = allocator.allocate_array<zonetool::iw7::GfxFrustumLights>(new_asset->primaryLightCount);
 				new_asset->lightViewFrustums = allocator.allocate_array<zonetool::iw7::GfxLightViewFrustum>(new_asset->primaryLightCount);
-
-				new_asset->voxelTreeCount = new_asset->skyCount;
-				new_asset->voxelTree = allocator.allocate_array<zonetool::iw7::GfxVoxelTree>(new_asset->voxelTreeCount);
-				for (auto i = 0; i < new_asset->skyCount; i++)
-				{
-					memcpy(&new_asset->voxelTree[i].zoneBound, &asset->skies[i].bounds, sizeof(Bounds));
-					
-					new_asset->voxelTree[i].voxelTopDownViewNodeCount = 1;
-					new_asset->voxelTree[i].voxelInternalNodeCount = 1;
-					new_asset->voxelTree[i].voxelLeafNodeCount = 1;
-					new_asset->voxelTree[i].lightListArraySize = 1;
-
-					new_asset->voxelTree[i].voxelTreeHeader = allocator.allocate<zonetool::iw7::GfxVoxelTreeHeader>();
-					memset(&new_asset->voxelTree[i].voxelTreeHeader->rootNodeDimension, 0, sizeof(int[4]));
-					memset(&new_asset->voxelTree[i].voxelTreeHeader->nodeCoordBitShift, 0, sizeof(int[4]));
-					memset(&new_asset->voxelTree[i].voxelTreeHeader->boundMin, 0, sizeof(float[4]));
-					memset(&new_asset->voxelTree[i].voxelTreeHeader->boundMax, 0, sizeof(float[4]));
-
-					new_asset->voxelTree[i].voxelTopDownViewNodeArray = allocator.allocate_array<zonetool::iw7::GfxVoxelTopDownViewNode>(new_asset->voxelTree[i].voxelTopDownViewNodeCount);
-					new_asset->voxelTree[i].voxelTopDownViewNodeArray->firstNodeIndex = -1;
-					new_asset->voxelTree[i].voxelTopDownViewNodeArray->zMin = 2147483647;
-					new_asset->voxelTree[i].voxelTopDownViewNodeArray->zMax = -2147483648;
-					
-					new_asset->voxelTree[i].voxelInternalNodeArray = allocator.allocate_array<zonetool::iw7::GfxVoxelInternalNode>(new_asset->voxelTree[i].voxelInternalNodeCount);
-					new_asset->voxelTree[i].voxelInternalNodeArray->firstNodeIndex[0] = 0;
-					new_asset->voxelTree[i].voxelInternalNodeArray->firstNodeIndex[1] = 0;
-					new_asset->voxelTree[i].voxelInternalNodeArray->childNodeMask[0] = 0;
-					new_asset->voxelTree[i].voxelInternalNodeArray->childNodeMask[1] = 0;
-
-					new_asset->voxelTree[i].voxelLeafNodeArray = allocator.allocate_array<zonetool::iw7::GfxVoxelLeafNode>(new_asset->voxelTree[i].voxelLeafNodeCount);
-					new_asset->voxelTree[i].voxelLeafNodeArray->lightListAddress = 0;
-
-					new_asset->voxelTree[i].lightListArray = allocator.allocate_array<unsigned short>(new_asset->voxelTree[i].lightListArraySize);
-					new_asset->voxelTree[i].lightListArray[0] = 0;
-
-					new_asset->voxelTree[i].voxelInternalNodeDynamicLightList = allocator.allocate_array<unsigned int>(2 * new_asset->voxelTree[i].voxelInternalNodeCount);
-					new_asset->voxelTree[i].voxelInternalNodeDynamicLightList[0] = 0;
-					new_asset->voxelTree[i].voxelInternalNodeDynamicLightList[1] = 0;
-				}
 
 				new_asset->heightfieldCount = 0;
 				new_asset->heightfields = nullptr;
@@ -817,9 +1569,16 @@ namespace zonetool::h1
 					new_asset->dpvs.reflectionProbeVisDataCount = (new_asset->draw.reflectionProbeData.reflectionProbeInstanceCount + 0x1F) >> 5;
 					new_asset->dpvs.volumetricVisDataCount = (new_asset->draw.volumetrics.volumetricCount + 0x1F) >> 5;
 					new_asset->dpvs.decalVisDataCount = (new_asset->draw.decalVolumeCollectionCount + 0x1F) >> 5;
-					REINTERPRET_CAST_SAFE(dpvs.lodData);
+					new_asset->dpvs.lodData = allocator.allocate_array<unsigned int>(asset->dpvs.smodelCount + 1);
+					for (unsigned int i = 0; i < asset->dpvs.smodelCount; i++)
+					{
+						new_asset->dpvs.lodData[i + 1] = i;
+					}
 					REINTERPRET_CAST_SAFE(dpvs.sortedSurfIndex);
 					REINTERPRET_CAST_SAFE(dpvs.smodelInsts);
+
+					const auto sun_light_count = std::min<unsigned int>(new_asset->lastSunPrimaryLightIndex, 5);
+					const auto sun_light_mask = static_cast<unsigned char>((1 << sun_light_count) - 1);
 
 					new_asset->dpvs.surfaces = allocator.allocate_array<zonetool::iw7::GfxSurface>(asset->surfaceCount);
 					for (unsigned int i = 0; i < asset->surfaceCount; i++)
@@ -831,8 +1590,12 @@ namespace zonetool::h1
 						COPY_VALUE(dpvs.surfaces[i].tris.triCount);
 						COPY_VALUE(dpvs.surfaces[i].tris.baseIndex);
 						new_asset->dpvs.surfaces[i].material = reinterpret_cast<zonetool::iw7::Material*>(asset->dpvs.surfaces[i].material);
-						new_asset->dpvs.surfaces[i].lightmapIndex = asset->dpvs.surfaces[i].laf.fields.lightmapIndex;
-						new_asset->dpvs.surfaces[i].flags = asset->dpvs.surfaces[i].laf.fields.flags;
+						const auto lm_idx = asset->dpvs.surfaces[i].laf.fields.lightmapIndex;
+						new_asset->dpvs.surfaces[i].lightmapIndex = lm_idx == 0x1F || !uses_lightmap(asset->dpvs.surfaces[i].material)
+							? static_cast<unsigned char>(nolm_index) : lm_idx;
+						new_asset->dpvs.surfaces[i].flags = (asset->dpvs.surfaces[i].laf.fields.flags & 1)
+							? static_cast<unsigned char>(1 | (sun_light_mask << 3))
+							: 0;
 
 						new_asset->dpvs.surfaces[i].unk1 = 0;
 						new_asset->dpvs.surfaces[i].unk2 = 0;
@@ -859,40 +1622,50 @@ namespace zonetool::h1
 						auto& src_draw_inst = asset->dpvs.smodelDrawInsts[i];
 
 						new_asset->dpvs.smodelDrawInsts[i].modelLightmapInfo.lightmapIndex = -1;
-
-						if ((src_draw_inst.flags & STATIC_MODEL_FLAG_VERTEXLIT_LIGHTING) != 0)
-						{
-							new_asset->dpvs.smodelDrawInsts[i].vertexLightingInfo.numLightingValues = asset->dpvs.smodelLightingInsts[i].vertexLightingInfo.numLightingValues;
-							new_asset->dpvs.smodelDrawInsts[i].vertexLightingInfo.lightingValues =
-								reinterpret_cast<zonetool::iw7::GfxStaticModelVertexLighting*>(asset->dpvs.smodelLightingInsts[i].vertexLightingInfo.lightingValues);
-						}
-						else if ((src_draw_inst.flags & STATIC_MODEL_FLAG_LIGHTMAP_LIGHTING) != 0)
-						{
-							new_asset->dpvs.smodelDrawInsts[i].modelLightmapInfo.lightmapIndex = asset->dpvs.smodelLightingInsts[i].modelLightmapInfo.lightmapIndex;
-							memcpy(&new_asset->dpvs.smodelDrawInsts[i].modelLightmapInfo.offset, &asset->dpvs.smodelLightingInsts[i].modelLightmapInfo.offset, sizeof(float[2]));
-							memcpy(&new_asset->dpvs.smodelDrawInsts[i].modelLightmapInfo.scale, &asset->dpvs.smodelLightingInsts[i].modelLightmapInfo.scale, sizeof(float[2]));
-						}
+						new_asset->dpvs.smodelDrawInsts[i].vertexLightingInfo.numLightingValues = 0;
+						new_asset->dpvs.smodelDrawInsts[i].vertexLightingInfo.lightingValues = nullptr;
 
 						new_asset->dpvs.smodelDrawInsts[i].lightingHandle = asset->dpvs.smodelDrawInsts[i].lightingHandle;
-						new_asset->dpvs.smodelDrawInsts[i].cullDist = asset->dpvs.smodelDrawInsts[i].cullDist;
-						new_asset->dpvs.smodelDrawInsts[i].flags = asset->dpvs.smodelDrawInsts[i].flags;
+						auto cull_dist = asset->dpvs.smodelDrawInsts[i].cullDist;
+						if (src_draw_inst.model && src_draw_inst.model->radius >= 60.0f && cull_dist > 0 && cull_dist < 16000)
+						{
+							cull_dist = 0;
+						}
+						new_asset->dpvs.smodelDrawInsts[i].cullDist = cull_dist;
+						auto sm_flags = static_cast<unsigned short>(src_draw_inst.flags & ~(
+							zonetool::iw7::STATIC_MODEL_FLAG_VERTEXLIT_LIGHTING | zonetool::iw7::STATIC_MODEL_FLAG_LIGHTMAP_LIGHTING));
+						sm_flags |= zonetool::iw7::STATIC_MODEL_FLAG_LIGHTGRID_LIGHTING;
+						if (!src_draw_inst.model || !src_draw_inst.model->reactiveMotionTweaks)
+						{
+							sm_flags = static_cast<unsigned short>(sm_flags & ~zonetool::iw7::STATIC_MODEL_FLAG_REACTIVEMOTION);
+						}
+						new_asset->dpvs.smodelDrawInsts[i].flags = sm_flags;
 						new_asset->dpvs.smodelDrawInsts[i].primaryLightEnvIndex = asset->dpvs.smodelDrawInsts[i].primaryLightEnvIndex;
-						new_asset->dpvs.smodelDrawInsts[i].reflectionProbeIndex = asset->dpvs.smodelDrawInsts[i].reflectionProbeIndex;
+						new_asset->dpvs.smodelDrawInsts[i].reflectionProbeIndex = 0;
 						new_asset->dpvs.smodelDrawInsts[i].firstMtlSkinIndex = asset->dpvs.smodelDrawInsts[i].firstMtlSkinIndex;
-						new_asset->dpvs.smodelDrawInsts[i].sunShadowFlags = asset->dpvs.smodelDrawInsts[i].sunShadowFlags;
+						new_asset->dpvs.smodelDrawInsts[i].sunShadowFlags = sun_light_mask;
+						new_asset->dpvs.smodelDrawInsts[i].firstProbe = 0;
+						new_asset->dpvs.smodelDrawInsts[i].unk2 = 0;
+						new_asset->dpvs.smodelDrawInsts[i].probeCount = 2;
 
 						new_asset->dpvs.smodelDrawInsts[i].transientZone = 0;
 					}
 
 					//REINTERPRET_CAST_SAFE(dpvs.surfaceMaterials);
 					REINTERPRET_CAST_SAFE(dpvs.surfaceCastsSunShadow);
-					COPY_VALUE(dpvs.sunShadowOptCount);
-					COPY_VALUE(dpvs.sunSurfVisDataCount);
+					new_asset->dpvs.sunShadowOptCount = sun_light_count;
+					new_asset->dpvs.sunSurfVisDataCount = (new_asset->dpvs.surfaceVisDataCount + 31) & ~31u;
 					REINTERPRET_CAST_SAFE(dpvs.surfaceCastsSunShadowOpt);
-					new_asset->dpvs.sortedSmodelIndices = allocator.allocate_array<unsigned short>(asset->dpvs.smodelCount); // todo...
+					new_asset->dpvs.sortedSmodelIndices = allocator.allocate_array<unsigned short>(asset->dpvs.smodelCount);
+					for (unsigned int i = 0; i < asset->dpvs.smodelCount; i++)
+					{
+						new_asset->dpvs.sortedSmodelIndices[i] = static_cast<unsigned short>(i);
+					}
 					//REINTERPRET_CAST_SAFE(dpvs.constantBuffers);
 					COPY_VALUE(dpvs.usageCount);
 				}
+
+				convert_probe_volume_h1(asset, new_asset, allocator);
 
 				COPY_ARR(dpvsDyn.dynEntClientWordCount);
 				COPY_ARR(dpvsDyn.dynEntClientCount);
@@ -917,12 +1690,7 @@ namespace zonetool::h1
 				COPY_VALUE(heroOnlyLightCount);
 				REINTERPRET_CAST_SAFE(heroOnlyLights);
 
-				// Umbra needs to have valid data...
-				new_asset->numUmbraGates = 0;
-				new_asset->umbraGates = nullptr;
-				COPY_VALUE(umbraTomeSize);
-				REINTERPRET_CAST_SAFE(umbraTomeData);
-				COPY_VALUE_CAST(umbraTomePtr);
+				generate_umbra_tome_h1(asset, new_asset, allocator);
 
 				new_asset->numUmbraGates2 = 0;
 				new_asset->umbraGates2 = nullptr;
@@ -1078,9 +1846,121 @@ namespace zonetool::h1
 				const auto converted_asset = convert(asset, allocator);
 				zonetool::iw7::gfx_world::dump(converted_asset);
 
+				if (converted_asset->draw.reflectionProbeData.reflectionProbeArrayImage)
+				{
+					zonetool::iw7::gfx_image::dump(converted_asset->draw.reflectionProbeData.reflectionProbeArrayImage);
+				}
+				zonetool::iw7::gfx_image::dump(converted_asset->draw.iesLookupTexture);
+
 				for (int i = 0; i < asset->draw.lightmapCount; i++)
 				{
 					zonetool::iw7::gfx_light_map::dump(converted_asset->draw.lightMaps[i]);
+
+					const auto& lightmap = asset->draw.lightmaps[i];
+					if (auto* sec = convert_h1_lightmap_secondary(lightmap.secondary, utils::string::va("*lightmap%d_secondary", i), allocator))
+					{
+						zonetool::iw7::gfx_image::dump(sec);
+					}
+					if (auto* sec_unorm = convert_h1_lightmap_secondunorm(lightmap.secondary, utils::string::va("*lightmap%d_secondunorm", i), allocator))
+					{
+						zonetool::iw7::gfx_image::dump(sec_unorm);
+					}
+					else if (const auto size_source = lightmap.primary ? lightmap.primary : lightmap.secondary)
+					{
+						zonetool::iw7::gfx_image::dump(zonetool::iw7::level_builder::generate_lightmap_second_unorm(
+							utils::string::va("*lightmap%d_secondunorm", i), size_source->width, size_source->height, allocator));
+					}
+				}
+
+				{
+					const int nolm_index = asset->draw.lightmapCount;
+					zonetool::iw7::gfx_light_map::dump(converted_asset->draw.lightMaps[nolm_index]);
+
+					constexpr unsigned short nolm_w = 64;
+					constexpr unsigned short nolm_h = 64;
+
+					// Primary: BC4_UNORM all 1.0 (full sun visibility)
+					{
+						const unsigned int bc4_size = (nolm_w / 4) * (nolm_h / 4) * 8;
+						auto* pixels = allocator.allocate_array<unsigned char>(bc4_size);
+						for (unsigned int b = 0; b < bc4_size; b += 8)
+						{
+							pixels[b + 0] = 0xFF;
+							pixels[b + 1] = 0xFF;
+						}
+						auto* img = allocator.allocate<zonetool::iw7::GfxImage>();
+						img->name = allocator.duplicate_string(utils::string::va("*lightmap%d_primary", nolm_index));
+						img->imageFormat = DXGI_FORMAT_BC4_UNORM;
+						img->flags = 0x3B;
+						img->mapType = zonetool::iw7::MAPTYPE_2D;
+						img->semantic = zonetool::iw7::TS_2D;
+						img->category = zonetool::iw7::IMG_CATEGORY_LIGHTMAP;
+						img->width = nolm_w;
+						img->height = nolm_h;
+						img->depth = 1;
+						img->numElements = 1;
+						img->levelCount = 1;
+						img->streamed = false;
+						img->dataLen1 = bc4_size;
+						img->dataLen2 = bc4_size;
+						img->pixelData = pixels;
+						zonetool::iw7::gfx_image::dump(img);
+					}
+
+					// Secondary: BC6H_UF16 top half ambient (0.55, 0.55, 0.58), bottom half directional (1.8, 1.8, 1.9)
+					{
+						namespace builder = zonetool::iw7::level_builder;
+						constexpr unsigned short sec_h = nolm_h * 2;
+						const unsigned int bx = nolm_w / 4;
+						const unsigned int by = sec_h / 4;
+						const unsigned int bc6_size = bx * by * 16;
+						auto* pixels = allocator.allocate_array<unsigned char>(bc6_size);
+						std::uint16_t top_texels[16][3]{};
+						std::uint16_t bot_texels[16][3]{};
+						const std::uint16_t top_rgb[3] = {builder::bc6h_float_to_half(0.55f), builder::bc6h_float_to_half(0.55f), builder::bc6h_float_to_half(0.58f)};
+						const std::uint16_t bot_rgb[3] = {builder::bc6h_float_to_half(1.80f), builder::bc6h_float_to_half(1.80f), builder::bc6h_float_to_half(1.90f)};
+						for (int t = 0; t < 16; t++)
+						{
+							for (int c = 0; c < 3; c++)
+							{
+								top_texels[t][c] = top_rgb[c];
+								bot_texels[t][c] = bot_rgb[c];
+							}
+						}
+						unsigned char top_blk[16]{};
+						unsigned char bot_blk[16]{};
+						builder::bc6h_encode_block(top_texels, top_blk);
+						builder::bc6h_encode_block(bot_texels, bot_blk);
+						for (unsigned int y = 0; y < by; y++)
+						{
+							const auto* src_blk = (y < by / 2) ? top_blk : bot_blk;
+							for (unsigned int x = 0; x < bx; x++)
+							{
+								std::memcpy(pixels + (y * bx + x) * 16, src_blk, 16);
+							}
+						}
+						auto* img = allocator.allocate<zonetool::iw7::GfxImage>();
+						img->name = allocator.duplicate_string(utils::string::va("*lightmap%d_secondary", nolm_index));
+						img->imageFormat = DXGI_FORMAT_BC6H_UF16;
+						img->flags = 0x3B;
+						img->mapType = zonetool::iw7::MAPTYPE_2D;
+						img->semantic = zonetool::iw7::TS_2D;
+						img->category = zonetool::iw7::IMG_CATEGORY_LIGHTMAP;
+						img->width = nolm_w;
+						img->height = sec_h;
+						img->depth = 1;
+						img->numElements = 1;
+						img->levelCount = 1;
+						img->streamed = false;
+						img->dataLen1 = bc6_size;
+						img->dataLen2 = bc6_size;
+						img->pixelData = pixels;
+						zonetool::iw7::gfx_image::dump(img);
+					}
+
+					// Secondunorm: uniform up normal
+					zonetool::iw7::gfx_image::dump(zonetool::iw7::level_builder::generate_lightmap_second_unorm(
+						utils::string::va("*lightmap%d_secondunorm", nolm_index), nolm_w, nolm_h, allocator));
 				}
 
 				zonetool::iw7::gfx_world_tr::dump(converted_asset->draw.transientZones[0]);

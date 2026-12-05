@@ -11,6 +11,15 @@ namespace zonetool::h1
 	{
 		namespace com_world
 		{
+			namespace
+			{
+				std::vector<light_info> g_last_primary_lights;
+			}
+
+			const std::vector<light_info>& last_primary_lights()
+			{
+				return g_last_primary_lights;
+			}
 #define COPY_VALUE_COMWORLD(name) \
 		lights[i].name = h1_lights[i].name; \
 
@@ -50,6 +59,22 @@ namespace zonetool::h1
 					lights[i].shadowSoftness = 0.0f;
 					lights[i].shadowBias = 0.0f;
 					lights[i].distanceFalloff = 0.0f;
+
+					if (lights[i].type == zonetool::iw7::GFX_LIGHT_TYPE_SPOT || lights[i].type == zonetool::iw7::GFX_LIGHT_TYPE_OMNI)
+					{
+						const auto is_spot = lights[i].type == zonetool::iw7::GFX_LIGHT_TYPE_SPOT;
+						lights[i].entityId = is_spot ? 739795875 : 1731316930;
+						lights[i].canUseShadowMap = is_spot;
+						lights[i].needsDynamicShadows = 1;
+						lights[i].shadowSoftness = 0.55f;
+						lights[i].shadowBias = 0.4f;
+						lights[i].shadowArea = 0.00179f;
+						lights[i].distanceFalloff = 0.2f;
+						if (!lights[i].defName || !*lights[i].defName)
+						{
+							lights[i].defName = "light_point_linear";
+						}
+					}
 				}
 
 				return lights;
@@ -69,6 +94,19 @@ namespace zonetool::h1
 				new_asset->bakeQuality = 3;
 
 				COPY_VALUE(primaryLightCount);
+				g_last_primary_lights.clear();
+				g_last_primary_lights.reserve(asset->primaryLightCount);
+				for (unsigned int i = 0; i < asset->primaryLightCount; i++)
+				{
+					light_info info{};
+					info.type = static_cast<zonetool::iw7::GfxLightType>(asset->primaryLights[i].type);
+					std::memcpy(info.origin, asset->primaryLights[i].origin, sizeof(info.origin));
+					std::memcpy(info.dir, asset->primaryLights[i].dir, sizeof(info.dir));
+					info.radius = asset->primaryLights[i].radius;
+					info.cos_half_fov_outer = asset->primaryLights[i].cosHalfFovOuter;
+					info.can_use_shadow_map = asset->primaryLights[i].canUseShadowMap != 0;
+					g_last_primary_lights.push_back(info);
+				}
 				new_asset->primaryLights = convert_primary_lights(asset->primaryLights, asset->primaryLightCount, allocator);
 				COPY_VALUE(primaryLightEnvCount);
 

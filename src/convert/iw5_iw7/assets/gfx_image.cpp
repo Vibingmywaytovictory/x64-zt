@@ -1120,151 +1120,6 @@ namespace zonetool::iw5::converter::iw7
 				return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
 			}
 
-			std::uint16_t float_to_half(float value)
-			{
-				if (!(value > 6.104e-5f))
-				{
-					return 0;
-				}
-
-				value = std::min(value, 65504.0f);
-
-				std::uint32_t bits = 0;
-				std::memcpy(&bits, &value, sizeof(bits));
-
-				const auto exponent = ((bits >> 23) & 0xFF) - 127 + 15;
-				const auto mantissa = (bits >> 13) & 0x3FF;
-				return static_cast<std::uint16_t>((exponent << 10) | mantissa);
-			}
-
-			int bc6h_half_to_interpolated(const std::uint16_t half)
-			{
-				return (static_cast<int>(half) << 6) / 31;
-			}
-
-			int bc6h_interpolated_to_half(const int value)
-			{
-				return (std::clamp(value, 0, 0xFFFF) * 31) >> 6;
-			}
-
-			int bc6h_unquantize10(const int code)
-			{
-				if (code <= 0)
-				{
-					return 0;
-				}
-
-				return code >= 1023 ? 0xFFFF : (code << 6) + 32;
-			}
-
-			int bc6h_quantize10(const int value)
-			{
-				if (value <= 0)
-				{
-					return 0;
-				}
-
-				return value >= 0xFFFF ? 1023 : std::clamp(value >> 6, 0, 1023);
-			}
-
-			void put_bits(std::uint8_t* out, int& position, const unsigned int value, const int count)
-			{
-				for (auto i = 0; i < count; i++, position++)
-				{
-					if ((value >> i) & 1)
-					{
-						out[position >> 3] |= static_cast<std::uint8_t>(1 << (position & 7));
-					}
-				}
-			}
-
-			// BC6H mode 10: one region, 10-bit endpoints, 4-bit indices
-			void bc6h_encode_block(const std::uint16_t texels[16][3], std::uint8_t* out)
-			{
-				static const int weights[16] = {0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64};
-
-				int endpoint_a[3]{};
-				int endpoint_b[3]{};
-				int low[3]{};
-				int high[3]{};
-				for (auto c = 0; c < 3; c++)
-				{
-					auto lowest = 0xFFFF;
-					auto highest = 0;
-					for (auto t = 0; t < 16; t++)
-					{
-						const auto value = bc6h_half_to_interpolated(texels[t][c]);
-						lowest = std::min(lowest, value);
-						highest = std::max(highest, value);
-					}
-
-					endpoint_a[c] = bc6h_quantize10(lowest);
-					endpoint_b[c] = bc6h_quantize10(highest);
-					low[c] = bc6h_unquantize10(endpoint_a[c]);
-					high[c] = bc6h_unquantize10(endpoint_b[c]);
-				}
-
-				int indices[16]{};
-				for (auto t = 0; t < 16; t++)
-				{
-					auto best_error = std::numeric_limits<long long>::max();
-					for (auto i = 0; i < 16; i++)
-					{
-						long long error = 0;
-						for (auto c = 0; c < 3; c++)
-						{
-							const auto interpolated = (low[c] * (64 - weights[i]) + high[c] * weights[i] + 32) >> 6;
-							const long long delta = bc6h_interpolated_to_half(interpolated) - static_cast<int>(texels[t][c]);
-							error += delta * delta;
-						}
-
-						if (error < best_error)
-						{
-							best_error = error;
-							indices[t] = i;
-						}
-					}
-				}
-
-				if (indices[0] >= 8) // first index has 3 bits
-				{
-					for (auto c = 0; c < 3; c++)
-					{
-						std::swap(endpoint_a[c], endpoint_b[c]);
-					}
-
-					for (auto& index : indices)
-					{
-						index = 15 - index;
-					}
-				}
-
-				std::memset(out, 0, 16);
-				auto position = 0;
-				put_bits(out, position, 3, 5);
-				for (const auto value : endpoint_a)
-				{
-					put_bits(out, position, value, 10);
-				}
-
-				for (const auto value : endpoint_b)
-				{
-					put_bits(out, position, value, 10);
-				}
-
-				put_bits(out, position, indices[0], 3);
-				for (auto t = 1; t < 16; t++)
-				{
-					put_bits(out, position, indices[t], 4);
-				}
-			}
-
-			unsigned int bc6h_surface_bytes(const unsigned int width)
-			{
-				const auto blocks = (width + 3) / 4;
-				return blocks * blocks * 16;
-			}
-
 			void bc6h_encode_surface(const std::uint8_t* rgba, const unsigned int width, std::uint8_t* out)
 			{
 				const auto blocks = (width + 3) / 4;
@@ -1280,7 +1135,7 @@ namespace zonetool::iw5::converter::iw7
 							const auto* pixel = rgba + (static_cast<std::size_t>(y) * width + x) * 4;
 							for (auto c = 0; c < 3; c++)
 							{
-								texels[t][c] = float_to_half(srgb_to_linear(pixel[c]));
+								texels[t][c] = bc6h_float_to_half(srgb_to_linear(pixel[c]));
 							}
 						}
 
@@ -1322,57 +1177,6 @@ namespace zonetool::iw5::converter::iw7
 					}
 				}
 			}
-		}
-
-		target::GfxImage* generate_lightmap_second_unorm(const char* name, const unsigned short width, const unsigned short height,
-			utils::memory::allocator& allocator)
-		{
-			const auto image = allocator.allocate<target::GfxImage>();
-			image->name = allocator.duplicate_string(name);
-			image->imageFormat = DXGI_FORMAT_R8G8_UNORM;
-			image->flags = 0x3B;
-			image->mapType = target::MAPTYPE_2D;
-			image->semantic = target::TS_FUNCTION;
-			image->category = target::IMG_CATEGORY_LIGHTMAP;
-			image->width = width;
-			image->height = height;
-			image->depth = 1;
-			image->numElements = 1;
-			image->levelCount = 1;
-			image->streamed = false;
-			image->dataLen1 = static_cast<unsigned int>(width) * height * 2;
-			image->dataLen2 = image->dataLen1;
-
-			const auto pixels = allocator.allocate_array<std::uint8_t>(image->dataLen1);
-			std::memset(pixels, 0x80, image->dataLen1);
-			image->pixelData = pixels;
-
-			return image;
-		}
-
-		target::GfxImage* generate_ies_lookup(utils::memory::allocator& allocator)
-		{
-			const auto image = allocator.allocate<target::GfxImage>();
-			image->name = allocator.duplicate_string("*ieslookup");
-			image->imageFormat = DXGI_FORMAT_R8_UNORM;
-			image->flags = 0x18003;
-			image->mapType = target::MAPTYPE_1D;
-			image->semantic = target::TS_FUNCTION;
-			image->category = target::IMG_CATEGORY_AUTO_GENERATED;
-			image->width = 1;
-			image->height = 1;
-			image->depth = 1;
-			image->numElements = 1;
-			image->levelCount = 1;
-			image->streamed = false;
-			image->dataLen1 = 4;
-			image->dataLen2 = 4;
-
-			const auto pixels = allocator.allocate_array<std::uint8_t>(4);
-			pixels[0] = 255;
-			image->pixelData = pixels;
-
-			return image;
 		}
 
 		target::GfxImage* generate_reflection_probe_array(const std::vector<target::GfxImage*>& probes, utils::memory::allocator& allocator)

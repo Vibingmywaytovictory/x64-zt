@@ -87,13 +87,217 @@ namespace zonetool::h1
 				return zonetool::iw7::TS_2D;
 			}
 
+			void decode_bc5_snorm_channel(const std::uint8_t* src, float* out)
+			{
+				const auto e0 = static_cast<int>(static_cast<std::int8_t>(src[0]));
+				const auto e1 = static_cast<int>(static_cast<std::int8_t>(src[1]));
+				float palette[8]{};
+				palette[0] = std::max(-1.0f, static_cast<float>(e0) / 127.0f);
+				palette[1] = std::max(-1.0f, static_cast<float>(e1) / 127.0f);
+				if (e0 > e1)
+				{
+					for (int i = 1; i <= 6; i++)
+					{
+						palette[1 + i] = ((7 - i) * palette[0] + i * palette[1]) / 7.0f;
+					}
+				}
+				else
+				{
+					for (int i = 1; i <= 4; i++)
+					{
+						palette[1 + i] = ((5 - i) * palette[0] + i * palette[1]) / 5.0f;
+					}
+					palette[6] = -1.0f;
+					palette[7] = 1.0f;
+				}
+
+				std::uint64_t bits = 0;
+				for (int i = 0; i < 6; i++)
+				{
+					bits |= static_cast<std::uint64_t>(src[2 + i]) << (8 * i);
+				}
+				for (int t = 0; t < 16; t++)
+				{
+					out[t] = palette[(bits >> (3 * t)) & 7];
+				}
+			}
+
+			void encode_bc3_alpha_u8(const std::uint8_t vals[16], std::uint8_t* dst)
+			{
+				std::uint8_t a0 = 0;
+				std::uint8_t a1 = 255;
+				for (int t = 0; t < 16; t++)
+				{
+					a0 = std::max(a0, vals[t]);
+					a1 = std::min(a1, vals[t]);
+				}
+				dst[0] = a0;
+				dst[1] = a1;
+				if (a0 == a1)
+				{
+					std::memset(dst + 2, 0, 6);
+					return;
+				}
+
+				int palette[8]{};
+				palette[0] = a0;
+				palette[1] = a1;
+				for (int i = 1; i <= 6; i++)
+				{
+					palette[1 + i] = ((7 - i) * a0 + i * a1 + 3) / 7;
+				}
+
+				std::uint64_t bits = 0;
+				for (int t = 0; t < 16; t++)
+				{
+					int best_idx = 0;
+					int best_err = 0x7FFFFFFF;
+					for (int k = 0; k < 8; k++)
+					{
+						const int err = std::abs(static_cast<int>(vals[t]) - palette[k]);
+						if (err < best_err)
+						{
+							best_err = err;
+							best_idx = k;
+						}
+					}
+					bits |= static_cast<std::uint64_t>(best_idx) << (3 * t);
+				}
+				for (int i = 0; i < 6; i++)
+				{
+					dst[2 + i] = static_cast<std::uint8_t>((bits >> (8 * i)) & 0xFF);
+				}
+			}
+
+			void encode_bc3_green_u8(const std::uint8_t vals[16], std::uint8_t* dst)
+			{
+				std::uint8_t max_g = 0;
+				std::uint8_t min_g = 255;
+				for (int t = 0; t < 16; t++)
+				{
+					max_g = std::max(max_g, vals[t]);
+					min_g = std::min(min_g, vals[t]);
+				}
+				const std::uint16_t g0 = max_g >> 2;
+				const std::uint16_t g1 = min_g >> 2;
+				const std::uint16_t c0 = static_cast<std::uint16_t>(g0 << 5);
+				const std::uint16_t c1 = static_cast<std::uint16_t>(g1 << 5);
+				dst[0] = static_cast<std::uint8_t>(c0 & 0xFF);
+				dst[1] = static_cast<std::uint8_t>((c0 >> 8) & 0xFF);
+				dst[2] = static_cast<std::uint8_t>(c1 & 0xFF);
+				dst[3] = static_cast<std::uint8_t>((c1 >> 8) & 0xFF);
+
+				if (c0 == c1)
+				{
+					std::memset(dst + 4, 0, 4);
+					return;
+				}
+
+				const int v0 = (g0 << 2) | (g0 >> 4);
+				const int v1 = (g1 << 2) | (g1 >> 4);
+				const int palette[4] = { v0, v1, (2 * v0 + v1 + 1) / 3, (v0 + 2 * v1 + 1) / 3 };
+
+				std::uint32_t idx_bits = 0;
+				for (int t = 0; t < 16; t++)
+				{
+					int best_idx = 0;
+					int best_err = 0x7FFFFFFF;
+					for (int k = 0; k < 4; k++)
+					{
+						const int err = std::abs(static_cast<int>(vals[t]) - palette[k]);
+						if (err < best_err)
+						{
+							best_err = err;
+							best_idx = k;
+						}
+					}
+					idx_bits |= static_cast<std::uint32_t>(best_idx) << (2 * t);
+				}
+				std::memcpy(dst + 4, &idx_bits, 4);
+			}
+
+			void transcode_bc5_snorm_to_iw7_bc3_normal(std::uint8_t* data, const std::size_t byte_size)
+			{
+				const auto blocks = byte_size / 16;
+				for (std::size_t b = 0; b < blocks; b++)
+				{
+					auto* blk = data + b * 16;
+					float xs[16]{};
+					float ys[16]{};
+					decode_bc5_snorm_channel(blk, xs);
+					decode_bc5_snorm_channel(blk + 8, ys);
+
+					std::uint8_t g_u8[16]{};
+					std::uint8_t a_u8[16]{};
+					for (int t = 0; t < 16; t++)
+					{
+						const float nx = xs[t];
+						const float ny = ys[t];
+						const float nz = std::sqrt(std::max(0.0f, 1.0f - nx * nx - ny * ny));
+						const float inv_l1 = 1.0f / std::max(std::fabs(nx) + std::fabs(ny) + nz, 1e-6f);
+						g_u8[t] = static_cast<std::uint8_t>(std::clamp(((nx + ny) * inv_l1 * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f));
+						a_u8[t] = static_cast<std::uint8_t>(std::clamp(((nx - ny) * inv_l1 * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f));
+					}
+
+					encode_bc3_alpha_u8(a_u8, blk);
+					encode_bc3_green_u8(g_u8, blk + 8);
+				}
+			}
+
+			void transcode_h1_bc3_spec_to_iw7_bc3_spec(std::uint8_t* data, const std::size_t byte_size)
+			{
+				const auto blocks = byte_size / 16;
+				for (std::size_t b = 0; b < blocks; b++)
+				{
+					auto* blk = data + b * 16;
+					const int a0 = blk[0];
+					const int a1 = blk[1];
+					int palette[8]{};
+					palette[0] = a0;
+					palette[1] = a1;
+					if (a0 > a1)
+					{
+						for (int k = 1; k <= 6; k++)
+						{
+							palette[1 + k] = ((7 - k) * a0 + k * a1) / 7;
+						}
+					}
+					else
+					{
+						for (int k = 1; k <= 4; k++)
+						{
+							palette[1 + k] = ((5 - k) * a0 + k * a1) / 5;
+						}
+						palette[6] = 0;
+						palette[7] = 255;
+					}
+
+					std::uint64_t bits = 0;
+					for (int i = 0; i < 6; i++)
+					{
+						bits |= static_cast<std::uint64_t>(blk[2 + i]) << (8 * i);
+					}
+
+					std::uint8_t out_a[16]{};
+					for (int t = 0; t < 16; t++)
+					{
+						const float g = static_cast<float>(palette[(bits >> (3 * t)) & 7]) / 255.0f;
+						const float inv = 1.0f - g;
+						const float a_iw7 = 1.0f - inv * inv;
+						out_a[t] = static_cast<std::uint8_t>(std::clamp(a_iw7 * 255.0f + 0.5f, 0.0f, 255.0f));
+					}
+
+					encode_bc3_alpha_u8(out_a, blk);
+				}
+			}
+
 			zonetool::iw7::GfxImage* convert(GfxImage* asset, utils::memory::allocator& allocator)
 			{
 				auto* new_asset = allocator.allocate<zonetool::iw7::GfxImage>();
 				REINTERPRET_CAST_SAFE(name);
 
 				COPY_VALUE(imageFormat);
-				new_asset->flags = 0; // convert? i think the flags are not really used tho
+				new_asset->flags = 0;
 				COPY_VALUE_CAST(mapType); // this should be the same up till the new value
 				new_asset->semantic = convert((IMG_TS)asset->semantic);
 				new_asset->category = zonetool::iw7::GfxImageCategory(asset->category > 4 ? asset->category + 1 : asset->category);
@@ -110,6 +314,53 @@ namespace zonetool::h1
 				new_asset->unknown1 = 0;
 				REINTERPRET_CAST_SAFE(pixelData);
 				COPY_ARR(streams);
+
+				if (!asset->streamed && asset->levelCount <= 1)
+				{
+					new_asset->flags |= zonetool::iw7::IMG_DISK_FLAG_NOMIPMAPS;
+				}
+				switch (new_asset->mapType)
+				{
+				case zonetool::iw7::MAPTYPE_1D:
+					new_asset->flags |= zonetool::iw7::IMG_DISK_FLAG_MAPTYPE_1D;
+					break;
+				case zonetool::iw7::MAPTYPE_3D:
+					new_asset->flags |= zonetool::iw7::IMG_DISK_FLAG_MAPTYPE_3D;
+					break;
+				case zonetool::iw7::MAPTYPE_CUBE:
+					new_asset->flags |= zonetool::iw7::IMG_DISK_FLAG_MAPTYPE_CUBE;
+					break;
+				case zonetool::iw7::MAPTYPE_ARRAY:
+					new_asset->flags |= zonetool::iw7::IMG_DISK_FLAG_MAPTYPE_ARRAY;
+					break;
+				case zonetool::iw7::MAPTYPE_CUBE_ARRAY:
+					new_asset->flags |= zonetool::iw7::IMG_DISK_FLAG_MAPTYPE_CUBE_ARRAY;
+					break;
+				default:
+					break;
+				}
+
+				if (asset->imageFormat == DXGI_FORMAT_BC5_SNORM && new_asset->semantic == zonetool::iw7::TS_NORMAL_MAP)
+				{
+					new_asset->imageFormat = DXGI_FORMAT_BC3_UNORM;
+					if (!asset->streamed && asset->pixelData && asset->dataLen1 > 0)
+					{
+						auto* copy = allocator.allocate_array<std::uint8_t>(asset->dataLen1);
+						std::memcpy(copy, asset->pixelData, asset->dataLen1);
+						transcode_bc5_snorm_to_iw7_bc3_normal(copy, asset->dataLen1);
+						new_asset->pixelData = copy;
+					}
+				}
+				else if (asset->imageFormat == DXGI_FORMAT_BC3_UNORM && new_asset->semantic == zonetool::iw7::TS_SPECULAR_MAP)
+				{
+					if (!asset->streamed && asset->pixelData && asset->dataLen1 > 0)
+					{
+						auto* copy = allocator.allocate_array<std::uint8_t>(asset->dataLen1);
+						std::memcpy(copy, asset->pixelData, asset->dataLen1);
+						transcode_h1_bc3_spec_to_iw7_bc3_spec(copy, asset->dataLen1);
+						new_asset->pixelData = copy;
+					}
+				}
 
 				return new_asset;
 			}
@@ -161,6 +412,15 @@ namespace zonetool::h1
 						imagefile.read(buffer.data(), size);
 
 						auto pixel_data = compression::lz4::decompress_lz4_block(buffer);
+						const auto converted_semantic = convert((IMG_TS)image->semantic);
+						if (image->imageFormat == DXGI_FORMAT_BC5_SNORM && converted_semantic == zonetool::iw7::TS_NORMAL_MAP)
+						{
+							transcode_bc5_snorm_to_iw7_bc3_normal(reinterpret_cast<std::uint8_t*>(pixel_data.data()), pixel_data.size());
+						}
+						else if (image->imageFormat == DXGI_FORMAT_BC3_UNORM && converted_semantic == zonetool::iw7::TS_SPECULAR_MAP)
+						{
+							transcode_h1_bc3_spec_to_iw7_bc3_spec(reinterpret_cast<std::uint8_t*>(pixel_data.data()), pixel_data.size());
+						}
 						utils::io::write_file(raw_path, pixel_data, false);
 
 					}
