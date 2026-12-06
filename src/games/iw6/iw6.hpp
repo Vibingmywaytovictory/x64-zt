@@ -3,6 +3,7 @@
 #include <zonetool.hpp>
 
 #include "structs.hpp"
+#include "renames.hpp"
 
 #define IW6_ASSETS(x) \
 	x(ASSET_TYPE_PHYSPRESET, phys_preset, PhysPreset) \

@@ -108,6 +108,14 @@ namespace zonetool::iw6
 		{
 			zone->add_asset_of_type(XAssetType::ASSET_TYPE_MATERIAL, asset->alternateMaskMaterial->name);
 		}
+		for (auto* col : { asset->colorization, asset->colorizationAlternate, asset->colorizationLow,
+			asset->colorizationMid, asset->colorizationHigh })
+		{
+			if (col)
+			{
+				zone->add_asset_of_type(XAssetType::ASSET_TYPE_COLORIZATION, col->name);
+			}
+		}
 	}
 
 	std::string colorization_set::name()

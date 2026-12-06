@@ -283,8 +283,26 @@ namespace zonetool::iw6
 			}
 			else
 			{
-				asset->soundFile->u.streamSnd.filename.info.raw.dir = mem->duplicate_string(snddata["soundfile"]["raw"]["dir"].get<std::string>().data());
-				asset->soundFile->u.streamSnd.filename.info.raw.name = mem->duplicate_string(snddata["soundfile"]["raw"]["name"].get<std::string>().data());
+				std::string dir, name;
+				if (snddata["soundfile"]["raw"].is_object())
+				{
+					dir = snddata["soundfile"]["raw"]["dir"].get<std::string>();
+					name = snddata["soundfile"]["raw"]["name"].get<std::string>();
+				}
+				else if (snddata["soundfile"].contains("rawName"))
+				{
+					dir = "mw3"; // legacy inline raw name
+					name = snddata["soundfile"]["rawName"].get<std::string>();
+				}
+
+				if (dir.empty() || name.empty() || dir.size() + 1 + name.size() > 63)
+				{
+					ZONETOOL_FATAL("sound %s: raw streamed file \"%s\\%s\" needs a dir and a name, 63 characters at most",
+						asset->aliasName, dir.data(), name.data());
+				}
+
+				asset->soundFile->u.streamSnd.filename.info.raw.dir = mem->duplicate_string(dir.data());
+				asset->soundFile->u.streamSnd.filename.info.raw.name = mem->duplicate_string(name.data());
 			}
 		}
 		else if (asset->soundFile->type == SAT_PRIMED)
@@ -303,7 +321,12 @@ namespace zonetool::iw6
 			flags.packed.randomLooping = snddata["flags"]["randomLooping"].get<int>();
 			flags.packed.spatialize = snddata["flags"]["spatialize"].get<int>();
 			flags.packed.type = snddata["flags"]["type"].get<int>();
-			flags.packed.channel = static_cast<SoundChannel>(get_channel_index_from_name(snddata["flags"]["channel"].get<std::string>().data()));
+			const auto channel = get_channel_index_from_name(snddata["flags"]["channel"].get<std::string>().data());
+			if (channel < 0)
+			{
+				ZONETOOL_FATAL("sound %s: unknown channel \"%s\"", asset->aliasName, snddata["flags"]["channel"].get<std::string>().data());
+			}
+			flags.packed.channel = static_cast<SoundChannel>(channel);
 			asset->flags = flags.intValue;
 		}
 		else if (snddata["flags"].is_number_integer())
@@ -571,12 +594,12 @@ namespace zonetool::iw6
 
 		if (data->secondaryAliasName)
 		{
-			dest->secondaryAliasName = buf->write_str(data->secondaryAliasName);
+			dest->secondaryAliasName = buf->write_str(renames::apply(ASSET_TYPE_SOUND, data->secondaryAliasName));
 		}
 
 		if (data->chainAliasName)
 		{
-			dest->chainAliasName = buf->write_str(data->chainAliasName);
+			dest->chainAliasName = buf->write_str(renames::apply(ASSET_TYPE_SOUND, data->chainAliasName));
 		}
 
 		if (data->mixerGroup)

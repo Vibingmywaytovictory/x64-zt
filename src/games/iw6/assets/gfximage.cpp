@@ -16,6 +16,9 @@
 
 namespace zonetool::iw6
 {
+	constexpr auto dds_load_flags = DirectX::DDS_FLAGS_FORCE_RGB | DirectX::DDS_FLAGS_EXPAND_LUMINANCE |
+		DirectX::DDS_FLAGS_NO_16BPP;
+
 	namespace
 	{
 		bool is_map_image(const std::string& name)
@@ -140,7 +143,7 @@ namespace zonetool::iw6
 			HRESULT hr = E_FAIL;
 			if (c_name.ends_with(".dds"))
 			{
-				hr = LoadFromDDSFile(wname.data(), DirectX::DDS_FLAGS_NONE, nullptr, *image);
+				hr = LoadFromDDSFile(wname.data(), dds_load_flags, nullptr, *image);
 			}
 			else if (c_name.ends_with(".tga"))
 			{
@@ -199,6 +202,115 @@ namespace zonetool::iw6
 		}
 	}
 
+	bool gfx_image::make_streamed()
+	{
+		auto* image = this->asset_;
+		if (image == nullptr || this->referenced() || image->streamed || image->pixelData == nullptr)
+		{
+			return false;
+		}
+
+		if (image->mapType != MAPTYPE_2D || image->depth > 1 || image->numElements > 1)
+		{
+			return false;
+		}
+
+		// 0 = 2D (menus, HUD, compass), 11 = water: both read pixelData directly
+		if (image->semantic == 0 || image->semantic == 11)
+		{
+			return false;
+		}
+
+		const auto& name = this->name_;
+		if (name.empty() || name[0] == '$' || name[0] == '*' || is_map_image(name))
+		{
+			return false;
+		}
+
+		const int levels = image->levelCount;
+		if (levels < 1 || image->width == 0 || image->height == 0)
+		{
+			return false;
+		}
+
+		const auto format = static_cast<DXGI_FORMAT>(image->imageFormat);
+		std::vector<std::size_t> offsets(levels), sizes(levels);
+		std::vector<unsigned int> widths(levels), heights(levels);
+		std::size_t total = 0;
+		for (auto k = 0; k < levels; k++)
+		{
+			widths[k] = std::max(1u, static_cast<unsigned int>(image->width) >> k);
+			heights[k] = std::max(1u, static_cast<unsigned int>(image->height) >> k);
+
+			std::size_t row_pitch{};
+			std::size_t slice_pitch{};
+			if (FAILED(DirectX::ComputePitch(format, widths[k], heights[k], row_pitch, slice_pitch)))
+			{
+				return false;
+			}
+
+			offsets[k] = total;
+			sizes[k] = slice_pitch;
+			total += slice_pitch;
+		}
+
+		if (total != image->dataLen1)
+		{
+			ZONETOOL_WARNING("Image \"%s\": %zu bytes of mips for %u bytes of pixel data, kept in the fastfile",
+				name.data(), total, image->dataLen1);
+			return false;
+		}
+
+		// the cumulative byte count is a signed 26-bit field
+		if (total >= (1u << 25))
+		{
+			ZONETOOL_WARNING("Image \"%s\": %zu bytes is too large for a stream, kept in the fastfile", name.data(), total);
+			return false;
+		}
+
+		auto large = 0;
+		while (large < levels && std::min(widths[large], heights[large]) > 64)
+		{
+			large++;
+		}
+		const auto own_streams = std::min({large, 3, levels - 1});
+
+		std::memset(image->streams, 0, sizeof(image->streams));
+
+		std::size_t cumulative_bytes = 0;
+		unsigned int cumulative_levels = 0;
+		for (auto s = 0; s <= own_streams; s++)
+		{
+			// stream 0: mips own_streams .. levels-1; stream s > 0: mip own_streams - s alone
+			const auto first = s == 0 ? own_streams : own_streams - s;
+			const auto last = s == 0 ? levels - 1 : first;
+			const auto begin = offsets[first];
+			const auto end = offsets[last] + sizes[last];
+
+			this->image_stream_blocks[s].emplace(reinterpret_cast<const char*>(image->pixelData) + begin, end - begin);
+
+			cumulative_bytes += end - begin;
+			cumulative_levels += static_cast<unsigned int>(last - first + 1);
+
+			image->streams[s].width = static_cast<unsigned short>(widths[first]);
+			image->streams[s].height = static_cast<unsigned short>(heights[first]);
+
+			const auto packed = static_cast<std::uint32_t>((cumulative_levels << 26) | cumulative_bytes);
+			std::memcpy(&image->streams[s].levelCountAndSize, &packed, sizeof(packed));
+		}
+
+		image->width = 1;
+		image->height = 1;
+		image->levelCount = 1;
+		image->dataLen1 = 0;
+		image->dataLen2 = static_cast<unsigned int>(total);
+		image->pixelData = nullptr;
+		image->streamed = 1;
+
+		this->custom_streamed_image = true;
+		return true;
+	}
+
 	GfxImage* gfx_image::parse_custom(const std::string& name, zone_memory* mem)
 	{
 		GfxImage* image = nullptr;
@@ -236,7 +348,7 @@ namespace zonetool::iw6
 
 		const auto full_path = filesystem::get_file_path(image_path) + image_path;
 		const auto full_path_w = utils::string::convert(full_path);
-		const auto result = DirectX::LoadFromDDSFile(full_path_w.data(), DirectX::DDS_FLAGS_NONE, nullptr, image);
+		const auto result = DirectX::LoadFromDDSFile(full_path_w.data(), dds_load_flags, nullptr, image);
 		return SUCCEEDED(result);
 	}
 
@@ -249,7 +361,7 @@ namespace zonetool::iw6
 
 		const auto full_path = filesystem::get_file_path(image_path) + image_path;
 		const auto full_path_w = utils::string::convert(full_path);
-		const auto result = DirectX::LoadFromDDSFile(full_path_w.data(), DirectX::DDS_FLAGS_NONE, nullptr, image);
+		const auto result = DirectX::LoadFromDDSFile(full_path_w.data(), dds_load_flags, nullptr, image);
 		if (!SUCCEEDED(result))
 		{
 			return {};
@@ -375,6 +487,7 @@ namespace zonetool::iw6
 		this->asset_ = this->parse(name, mem);
 		if (this->asset_)
 		{
+			this->loaded_from_disk = true;
 			return;
 		}
 
@@ -385,6 +498,7 @@ namespace zonetool::iw6
 		}
 
 		this->asset_ = parse_custom(name.data(), mem);
+		this->loaded_from_disk = this->asset_ != nullptr;
 		if (!this->asset_)
 		{
 			ZONETOOL_WARNING("Image \"%s\" not found, it will probably look messed up ingame!", name.data());
@@ -420,6 +534,7 @@ namespace zonetool::iw6
 		if (parsed)
 		{
 			this->asset_ = parsed;
+			this->loaded_from_disk = true;
 		}
 	}
 

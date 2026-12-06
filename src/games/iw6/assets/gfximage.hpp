@@ -10,12 +10,18 @@ namespace zonetool::iw6
 		GfxImage* asset_ = nullptr;
 
 	public:
-		std::array<XStreamFile*, 4> image_stream_files;
+		std::array<XStreamFile*, 4> image_stream_files{};
 		std::array<std::optional<std::string>, 4> image_stream_blocks_paths;
 		std::array<std::optional<std::string>, 4> image_stream_blocks;
-		bool custom_streamed_image = false;	
+		bool custom_streamed_image = false;
 
 		bool is_iwi = false;
+
+		bool loaded_from_disk = false;
+
+		static inline bool stream_images = false;
+
+		bool make_streamed();
 
 		GfxImage* parse_custom(const std::string& name, zone_memory* mem);
 

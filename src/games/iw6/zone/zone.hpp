@@ -10,6 +10,14 @@ namespace zonetool::iw6
 		std::vector<std::shared_ptr<asset_interface>> m_assets;
 		std::shared_ptr<zone_memory> m_zonemem;
 
+		std::size_t m_writing = SIZE_MAX;
+		std::vector<std::string> m_adding;
+
+		void begin_adding(std::int32_t type, const std::string& name);
+		void not_while_writing(std::int32_t type, const std::string& name);
+
+		void convert_normal_maps();
+
 	public:
 		zone_interface(std::string name);
 		~zone_interface();
@@ -26,4 +34,11 @@ namespace zonetool::iw6
 
 		void build(zone_buffer* buf) override;
 	};
+
+	namespace default_assets
+	{
+		void add(std::int32_t type, const std::string& name);
+		void clear();
+		void report();
+	}
 }

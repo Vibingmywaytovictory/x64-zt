@@ -97,6 +97,14 @@ namespace zonetool::iw6
 			def->effectOnDeath.handle = read.read_asset<FxEffectDef>();
 			def->effectEmitted.handle = read.read_asset<FxEffectDef>();
 
+			const auto needs_extended = def->elemType == FX_ELEM_TYPE_TRAIL || def->elemType == FX_ELEM_TYPE_FLARE ||
+				def->elemType == FX_ELEM_TYPE_SPARK_FOUNTAIN || def->elemType == FX_ELEM_TYPE_SPOT_LIGHT;
+			if (needs_extended != (def->extended.trailDef != nullptr))
+			{
+				ZONETOOL_FATAL("fx \"%s\" element %d: type %d %s extended data (trail, flare, spark fountain and spot light need one, no other type has one)",
+					name.data(), i, static_cast<int>(def->elemType), def->extended.trailDef ? "carries" : "has no");
+			}
+
 			if (def->extended.trailDef)
 			{
 				if (def->elemType == FX_ELEM_TYPE_TRAIL)
@@ -294,10 +302,10 @@ namespace zonetool::iw6
 			dest->model = reinterpret_cast<XModel*>(zone->get_asset_pointer(ASSET_TYPE_XMODEL, data->model->name));
 			break;
 		case FX_ELEM_TYPE_RUNNER:
-			dest->effectDef.name = buf->write_str(data->effectDef.handle->name);
+			dest->effectDef.name = buf->write_str(renames::apply(ASSET_TYPE_FX, data->effectDef.handle->name));
 			break;
 		case FX_ELEM_TYPE_SOUND:
-			dest->soundName = buf->write_str(data->soundName);
+			dest->soundName = buf->write_str(renames::apply(ASSET_TYPE_SOUND, data->soundName));
 			break;
 		case FX_ELEM_TYPE_VECTORFIELD:
 			dest->vectorFieldName = buf->write_str(data->vectorFieldName);
@@ -389,17 +397,17 @@ namespace zonetool::iw6
 
 		if (data->effectOnImpact.handle)
 		{
-			dest->effectOnImpact.name = buf->write_str(data->effectOnImpact.handle->name);
+			dest->effectOnImpact.name = buf->write_str(renames::apply(ASSET_TYPE_FX, data->effectOnImpact.handle->name));
 		}
 
 		if (data->effectOnDeath.handle)
 		{
-			dest->effectOnDeath.name = buf->write_str(data->effectOnDeath.handle->name);
+			dest->effectOnDeath.name = buf->write_str(renames::apply(ASSET_TYPE_FX, data->effectOnDeath.handle->name));
 		}
 
 		if (data->effectEmitted.handle)
 		{
-			dest->effectEmitted.name = buf->write_str(data->effectEmitted.handle->name);
+			dest->effectEmitted.name = buf->write_str(renames::apply(ASSET_TYPE_FX, data->effectEmitted.handle->name));
 		}
 
 		if (data->extended.trailDef)

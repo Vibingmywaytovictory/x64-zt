@@ -140,6 +140,7 @@ namespace zonetool::iw6
 	}
 
 	std::unordered_map<GfxImage*, std::string> material::fixed_nml_images_map;
+	std::vector<material::image_binding> material::image_bindings;
 
 	MaterialTextureDef* material::parse_texture_table(json& matdata, zone_memory* mem)
 	{
@@ -336,6 +337,7 @@ namespace zonetool::iw6
 		this->asset_ = this->parse(name, mem);
 		if (!this->asset_)
 		{
+			this->from_db_ = true;
 			this->asset_ = db_find_x_asset_header_safe(XAssetType(this->type()), this->name_.data()).material;
 			if (!this->asset_)
 			{
@@ -373,6 +375,7 @@ namespace zonetool::iw6
 	{
 		this->asset_ = reinterpret_cast<Material*>(asset);
 		this->name_ = this->asset_->name;
+		this->from_db_ = true;
 
 		auto material = this->asset_;
 		for (auto i = 0; i < material->stateBitsCount; i++)
@@ -431,39 +434,7 @@ namespace zonetool::iw6
 					auto* image = reinterpret_cast<GfxImage*>(img->pointer());
 					image->semantic = data->textureTable[i].semantic;
 
-					if (image->semantic == 5 && img->is_iwi && !material::fixed_nml_images_map.contains(image))
-					{
-						iwi::parse::GfxImage img_{};
-						img_.name = image->name;
-						img_.imageFormat = image->imageFormat;
-						img_.mapType = static_cast<iwi::parse::MapType>(image->mapType);
-						img_.dataLen = image->dataLen1;
-						img_.width = image->width;
-						img_.height = image->height;
-						img_.depth = image->depth;
-						img_.numElements = image->numElements;
-						img_.levelCount = image->levelCount;
-						img_.pixelData = image->pixelData;
-
-						if (iwi::fixup_normal_map(&img_))
-						{
-							material::fixed_nml_images_map[image] = image->name;
-
-							image->name = img_.name;
-							image->imageFormat = img_.imageFormat;
-							image->mapType = static_cast<MapType>(img_.mapType);
-							image->dataLen1 = img_.dataLen;
-							image->dataLen2 = img_.dataLen;
-							image->width = img_.width;
-							image->height = img_.height;
-							image->depth = img_.depth;
-							image->numElements = img_.numElements;
-							image->levelCount = img_.levelCount;
-							image->pixelData = img_.pixelData;
-
-							image->flags |= img_.levelCount > 1 ? 0 : 2;
-						}
-					}
+					material::image_bindings.push_back({img, &data->textureTable[i], data->textureTable[i].semantic, !this->from_db_});
 				}
 			}
 		}
@@ -574,6 +545,11 @@ namespace zonetool::iw6
 					{
 						destmaps[i].u.image = reinterpret_cast<GfxImage*>(zone->get_asset_pointer(
 							ASSET_TYPE_IMAGE, data->textureTable[i].u.image->name));
+					}
+
+					if (!destmaps[i].u.image)
+					{
+						ZONETOOL_FATAL("material %s: texture slot 0x%08X has no image", data->name, data->textureTable[i].nameHash);
 					}
 				}
 			}

@@ -266,6 +266,10 @@ namespace zonetool::iw6
 				{
 					filesystem::add_paths_from_directory(std::string(argument), field(row, 2) == "true");
 				}
+				else if (command == "streamimages")
+				{
+					gfx_image::stream_images = true;
+				}
 				else
 				{
 					add_asset(context, row);
@@ -276,8 +280,12 @@ namespace zonetool::iw6
 		void clear_build_state()
 		{
 			ignore_assets.clear();
+			gfx_image::stream_images = false;
 			material::fixed_nml_images_map.clear();
+			material::image_bindings.clear();
 			techset::vertexdecl_pointers.clear();
+			default_assets::clear();
+			renames::clear();
 			map_ents::clear_entity_strings();
 			db_clear();
 		}
@@ -292,6 +300,7 @@ namespace zonetool::iw6
 		filesystem::set_fastfile(name);
 
 		ZONETOOL_INFO("Building fastfile \"%s\"", name.data());
+		renames::load(name);
 
 		auto zone = std::make_unique<zone_interface>(name);
 		build_context context{.zone_folder = zone_folder, .fastfile = name, .zone = zone.get()};

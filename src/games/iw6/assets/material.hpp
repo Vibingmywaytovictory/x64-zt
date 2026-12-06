@@ -14,8 +14,19 @@ namespace zonetool::iw6
 
 		MaterialTextureDef* parse_texture_table(json& matdata, zone_memory* mem);
 
+		bool from_db_ = false;
+
 	public:
 		static std::unordered_map<GfxImage*, std::string> fixed_nml_images_map;
+
+		struct image_binding
+		{
+			class gfx_image* image;
+			MaterialTextureDef* texture;
+			unsigned char semantic;
+			bool rebindable;
+		};
+		static std::vector<image_binding> image_bindings;
 
 		Material* parse(std::string name, zone_memory* mem);
 

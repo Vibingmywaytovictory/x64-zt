@@ -247,21 +247,21 @@ namespace zonetool::iw6
 				{
 					buf->write(&buf->data_following);
 					buf->align(7);
-					buf->write_str_raw(data->glassSys.defs[i].damagedSound->name);
+					buf->write_str_raw(renames::apply(ASSET_TYPE_SOUND, data->glassSys.defs[i].damagedSound->name));
 					buf->clear_pointer(&glass_def[i].damagedSound);
 				}
 				if (data->glassSys.defs[i].destroyedSound)
 				{
 					buf->write(&buf->data_following);
 					buf->align(7);
-					buf->write_str_raw(data->glassSys.defs[i].destroyedSound->name);
+					buf->write_str_raw(renames::apply(ASSET_TYPE_SOUND, data->glassSys.defs[i].destroyedSound->name));
 					buf->clear_pointer(&glass_def[i].destroyedSound);
 				}
 				if (data->glassSys.defs[i].destroyedQuietSound)
 				{
 					buf->write(&buf->data_following);
 					buf->align(7);
-					buf->write_str_raw(data->glassSys.defs[i].destroyedQuietSound->name);
+					buf->write_str_raw(renames::apply(ASSET_TYPE_SOUND, data->glassSys.defs[i].destroyedQuietSound->name));
 					buf->clear_pointer(&glass_def[i].destroyedQuietSound);
 				}
 			}
