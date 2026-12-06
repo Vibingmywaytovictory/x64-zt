@@ -3,8 +3,14 @@
 #include "../include.hpp"
 #include "animpackage.hpp"
 #include "material.hpp"
+#include "rumble.hpp"
+#include "sound.hpp"
+#include "vfx.hpp"
 #include "weapon.hpp"
 #include "xmodel.hpp"
+
+#include <iw9/assets/sound.hpp>
+#include <iw9/assets/weapon.hpp>
 
 namespace zonetool::iw8::converter::iw9::weapon
 {
@@ -12,6 +18,11 @@ namespace zonetool::iw8::converter::iw9::weapon
 
 	namespace
 	{
+		const char* non_null_string(const char* value)
+		{
+			return value ? value : "";
+		}
+
 		target::XHash image_name(const char* name)
 		{
 			return std::string_view(name).find('*') != std::string_view::npos ? target::xhash(name) : target::xhash_named(name);
@@ -84,6 +95,25 @@ namespace zonetool::iw8::converter::iw9::weapon
 		target::WeaponVFXPackage* vfx_package_reference(const WeaponVFXPackage* package, utils::memory::allocator& allocator)
 		{
 			return package ? named_reference<target::WeaponVFXPackage>(package->name, allocator) : nullptr;
+		}
+
+		target::RumbleGraph* rumble_graph_reference(const RumbleGraph* graph, utils::memory::allocator& allocator)
+		{
+			if (!graph || !graph->name)
+			{
+				return nullptr;
+			}
+
+			static std::unordered_set<std::string> dumped;
+			if (dumped.emplace(graph->name).second)
+			{
+				if (const auto loaded = static_cast<RumbleGraph*>(db_find_asset(ASSET_TYPE_RUMBLE_GRAPH, graph->name)))
+				{
+					rumble::dump(loaded);
+				}
+			}
+
+			return named_reference<target::RumbleGraph>(graph->name, allocator);
 		}
 
 		target::SceneZoomSettings convert_scene_zoom(const SceneZoomSettings& asset)
@@ -367,13 +397,20 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->useTurret3pIK = asset->useTurret3pIK;
 			result->turret3pAnimType = static_cast<target::turret3pAnimType_t>(asset->turret3pAnimType);
 			result->turretFireAnimMinTime = asset->turretFireAnimMinTime;
+			std::ranges::copy(asset->vStandOfs, result->vStandOfs);
 			std::ranges::copy(asset->vStandOfsRot, result->vStandOfsRot);
 			std::ranges::copy(asset->vStandOfsRotPivot, result->vStandOfsRotPivot);
+			std::ranges::copy(asset->vStandMove, result->vStandMove);
 			std::ranges::copy(asset->vStandRot, result->vStandRot);
 			std::ranges::copy(asset->strafeMove, result->strafeMove);
 			std::ranges::copy(asset->strafeRot, result->strafeRot);
 			result->hipOffsetLerpType = static_cast<target::AdsOffsetInterpolationType>(asset->hipOffsetLerpType);
+			std::ranges::copy(asset->vDuckedOfs, result->vDuckedOfs);
+			std::ranges::copy(asset->vDuckedOfsRot, result->vDuckedOfsRot);
+			std::ranges::copy(asset->vDuckedOfsRotPivot, result->vDuckedOfsRotPivot);
+			std::ranges::copy(asset->vDuckedMove, result->vDuckedMove);
 			std::ranges::copy(asset->vDuckedRot, result->vDuckedRot);
+			std::ranges::copy(asset->vProneOfs, result->vProneOfs);
 			std::ranges::copy(asset->vProneMove, result->vProneMove);
 			std::ranges::copy(asset->vProneRot, result->vProneRot);
 			result->adsForwardOffset = asset->adsForwardOffset;
@@ -385,6 +422,7 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->fProneMoveMinSpeed = asset->fProneMoveMinSpeed;
 			result->fPosRotRate = asset->fPosRotRate;
 			result->fPosProneRotRate = asset->fPosProneRotRate;
+			result->fDuckedOfsRotRate = asset->fDuckedOfsRotRate;
 			result->fStandRotMinSpeed = asset->fStandRotMinSpeed;
 			result->fDuckedRotMinSpeed = asset->fDuckedRotMinSpeed;
 			result->fProneRotMinSpeed = asset->fProneRotMinSpeed;
@@ -396,6 +434,11 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->iStartAmmo = asset->iStartAmmo;
 			result->iMaxAmmo = asset->iMaxAmmo;
 			result->shotCount = asset->shotCount;
+			result->iSharedAmmoCapIndex = -1;
+			result->iSharedAmmoCap = asset->iSharedAmmoCap;
+			result->iAmmoUsedPerShot = asset->iAmmoUsedPerShot;
+			result->iMeleeDamage = asset->iMeleeDamage;
+			result->iMeleeCountToFinisher = asset->iMeleeCountToFinisher;
 			result->hasMeleeFinisher = asset->hasMeleeFinisher;
 			result->autoAimRange = asset->autoAimRange;
 			result->aimAssistRange = asset->aimAssistRange;
@@ -577,6 +620,25 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->hasAnyTransientModels = asset->hasAnyTransientModels;
 			result->blendFireAnimations = asset->blendFireAnimations;
 			result->sharedAmmo = asset->sharedAmmo;
+			result->inheritsPerks = asset->inheritsPerks;
+			result->unknown26C4 = asset->aimDownSight;
+			result->unknown26C5 = asset->aimDownSight;
+			result->unknown26C6 = asset->aimDownSight;
+			result->unknown26CE = asset->aimDownSight;
+			result->unknown26CF = true;
+			result->crosshairColorChange = asset->crosshairColorChange;
+			result->bRifleBullet = asset->bRifleBullet;
+			result->armorPiercing = asset->armorPiercing;
+			result->bBoltAction = asset->bBoltAction;
+			result->aimDownSight = asset->aimDownSight;
+			result->canHoldBreath = asset->canHoldBreath;
+			result->meleeOnly = asset->meleeOnly;
+			result->bRechamberWhileAds = asset->bRechamberWhileAds;
+			result->reloadWhileAds = asset->reloadWhileAds;
+			result->noAmmoPickup = asset->noAmmoPickup;
+			result->cancelAutoHolsterWhenEmpty = asset->cancelAutoHolsterWhenEmpty;
+			result->flipKillIcon = asset->flipKillIcon;
+			result->bNoPartialReload = asset->bNoPartialReload;
 			result->blurSceneAdsInFraction = asset->blurSceneAdsInFraction;
 			result->blurSceneAdsOutFraction = asset->blurSceneAdsOutFraction;
 			result->altModeSameWeapon = asset->altModeSameWeapon;
@@ -588,6 +650,11 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->offhandHoldIsCancelable = asset->offhandHoldIsCancelable;
 			result->doNotAllowAttachmentsToOverrideSpread = asset->doNotAllowAttachmentsToOverrideSpread;
 			result->useScopeDrift = asset->useScopeDrift;
+			result->jumpSpread = asset->jumpSpread;
+			result->useDualFOV = asset->useDualFOV;
+			result->showViewModelInDualFOV = asset->showViewModelInDualFOV;
+			result->syncedFOVInDualFOV = asset->syncedFOVInDualFOV;
+			result->hasAnimPackageTable = asset->szXAnims != nullptr;
 			result->chargeFireAtMaxDamageMultiplier = asset->chargeFireAtMaxDamageMultiplier;
 			result->chargeMeterEffectBoneCount = asset->chargeMeterEffectBoneCount;
 			result->chargeHudReveal = asset->chargeHudReveal;
@@ -672,6 +739,79 @@ namespace zonetool::iw8::converter::iw9::weapon
 			return result;
 		}
 
+		target::AttSight* convert_sight(const AttSight* asset, utils::memory::allocator& allocator)
+		{
+			if (!asset)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::AttSight>();
+			static_assert(offsetof(target::AttSight, unknown88) == sizeof(AttSight));
+			std::memcpy(result, asset, sizeof(AttSight));
+
+			static constexpr float dual_fov_defaults[13] = {
+				0.03f, 0.03f, 0.02f, 8.0f, 0.65f, 3.0f, 1.0f, 0.92f, 0.001f, 0.8f, 0.006f, 0.0f, 0.0f
+			};
+			static constexpr float default_values[13] = {
+				0.5f, 1.0f, 0.3f, 3.0f, 1.0f, 3.0f, 1.0f, 0.5f, 0.01f, 3.0f, 0.02f, 0.0f, 0.0f
+			};
+			std::ranges::copy(asset->useDualFOV ? dual_fov_defaults : default_values, result->unknown88);
+			return result;
+		}
+
+		target::AttADSOverlay* convert_att_ads_overlay(const AttADSOverlay* asset, const char* name, utils::memory::allocator& allocator)
+		{
+			if (!asset)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::AttADSOverlay>();
+			convert_overlay(asset->overlay, result->overlay, allocator);
+			if (asset->hybridScopeAttachment)
+			{
+				ZONETOOL_WARNING("attachment \"%s\": hybridScopeAttachment is not converted", name);
+			}
+			result->hybridScope1To2FovTransBegin = asset->hybridScope1To2FovTransBegin;
+			result->hybridScope1To2FovTransEnd = asset->hybridScope1To2FovTransEnd;
+			result->hybridScope2To1FovTransBegin = asset->hybridScope2To1FovTransBegin;
+			result->hybridScope2To1FovTransEnd = asset->hybridScope2To1FovTransEnd;
+			result->hybridScope1To2ScopeFadeTransBegin = asset->hybridScope1To2ScopeFadeTransBegin;
+			result->hybridScope1To2ScopeFadeTransEnd = asset->hybridScope1To2ScopeFadeTransEnd;
+			result->hybridScope2To1ScopeFadeTransBegin = asset->hybridScope2To1ScopeFadeTransBegin;
+			result->hybridScope2To1ScopeFadeTransEnd = asset->hybridScope2To1ScopeFadeTransEnd;
+			result->hybridScope1ShowHipGlassWhenInactive = asset->hybridScope1ShowHipGlassWhenInactive;
+			result->hybridScope2ShowHipGlassWhenInactive = asset->hybridScope2ShowHipGlassWhenInactive;
+			result->hybridToggle = asset->hybridToggle;
+			result->thermalScope = asset->thermalScope;
+			result->thermalToggle = asset->thermalToggle;
+			return result;
+		}
+
+		target::AttGeneral* convert_att_general(const AttGeneral* asset, utils::memory::allocator& allocator)
+		{
+			if (!asset)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::AttGeneral>();
+			result->boltAction = asset->boltAction;
+			result->inheritsPerks = asset->inheritsPerks;
+			result->reticleSpin45 = asset->reticleSpin45;
+			result->adsShouldShowCrosshair = asset->adsShouldShowCrosshair;
+			result->enemyCrosshairRange = asset->enemyCrosshairRange;
+			result->reticleType = static_cast<target::ReticleType>(asset->reticleType);
+			result->reticleCenter = material::reference(asset->reticleCenter, allocator);
+			result->reticleSide = material::reference(asset->reticleSide, allocator);
+			result->reticleOnePiece = material::reference(asset->reticleOnePiece, allocator);
+			result->reticleCenterSize = asset->reticleCenterSize;
+			result->reticleSideSize = asset->reticleSideSize;
+			result->szLUICrosshairWidget = non_null_string(asset->szLUICrosshairWidget);
+			return result;
+		}
+
 		target::WeaponAttachment* convert_attachment(const WeaponAttachment* asset, utils::memory::allocator& allocator)
 		{
 			const auto name = allocator.duplicate_string("iw8_"s + asset->szInternalName);
@@ -698,6 +838,9 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->showTags = copy_array(asset->showTags, asset->numShowTags, allocator);
 			result->dynamicAttachmentType = static_cast<target::DynamicAttachmentType>(asset->dynamicAttachmentType);
 			result->dynamicAttachmentAnimateSeq = asset->dynamicAttachmentAnimateSeq;
+			result->sight = convert_sight(asset->sight, allocator);
+			result->general = convert_att_general(asset->general, allocator);
+			result->adsOverlay = convert_att_ads_overlay(asset->adsOverlay, asset->szInternalName, allocator);
 			result->unknown4D8 = 65.0f;
 			result->unknown510 = 8.0f;
 			result->unknown514 = -2.5f;
@@ -714,9 +857,9 @@ namespace zonetool::iw8::converter::iw9::weapon
 				ZONETOOL_WARNING("attachment \"%s\": model variations 1 to %u are not converted", asset->szInternalName, asset->numModelVariations - 1);
 			}
 
-			if (asset->numReticles || asset->sight || asset->adsOverlay || asset->general)
+			if (asset->numReticles)
 			{
-				ZONETOOL_WARNING("attachment \"%s\": reticles, sight, ADS overlay and general data are not converted", asset->szInternalName);
+				ZONETOOL_WARNING("attachment \"%s\": reticles are not converted", asset->szInternalName);
 			}
 			return result;
 		}
@@ -745,6 +888,12 @@ namespace zonetool::iw8::converter::iw9::weapon
 		{
 			const auto result = allocator.allocate<target::WeaponDef>();
 			result->szInternalName = complete->szInternalName;
+			result->unknown2A0 = non_null_string(asset->szModeName);
+			result->unknown2A8 = "";
+			result->szSharedAmmoCapName = non_null_string(asset->szSharedAmmoCapName);
+			result->unknown2338 = non_null_string(asset->szUseHintString);
+			result->unknown2340 = non_null_string(asset->dropHintString);
+			result->unknown2378 = non_null_string(asset->szScript);
 			convert_models(asset, result, allocator);
 			result->szXAnims = animpackage::reference(asset->szXAnims, allocator);
 			if (asset->szXAnimsRightHanded || asset->szXAnimsLeftHanded)
@@ -755,6 +904,15 @@ namespace zonetool::iw8::converter::iw9::weapon
 			convert_damage_data(asset->damageInfo, result);
 			convert_overlay(asset->overlay, result->overlay, allocator);
 			convert_scalars(asset, result);
+			static_assert(sizeof(SwaySettings) == sizeof(target::WeaponDefRumbleBlock));
+			static_assert(offsetof(target::WeaponDefRumbleBlock, graphs) + offsetof(target::WeaponDefRumbleGraphs, unknown0) == 0x50);
+			std::memcpy(&result->unknown8F8, &asset->swaySettings, sizeof(SwaySettings));
+			result->unknown8F8.graphs.unknown18 = rumble_graph_reference(asset->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph, allocator);
+			result->unknown8F8.graphs.unknown50 = rumble_graph_reference(asset->swaySettings.adv.gunGoalViewSpeedToOffset_graph, allocator);
+			if (!result->unknown8F8.graphs.unknown18 || !result->unknown8F8.graphs.unknown50)
+			{
+				result->unknown8F8.graphs.unknown0[0] = 0;
+			}
 			result->weapType = convert_weapon_type(asset, complete->szInternalName);
 			result->weapClass = convert_weapon_class(asset, complete->szInternalName);
 			result->playerAnimType = convert_player_anim_type(asset, complete->szInternalName);
@@ -773,6 +931,90 @@ namespace zonetool::iw8::converter::iw9::weapon
 
 			return result;
 		}
+		void convert_and_dump_vfx_package(const WeaponVFXPackage* package)
+		{
+			if (!package || !package->name)
+			{
+				return;
+			}
+
+			const auto loaded = static_cast<const WeaponVFXPackage*>(db_find_asset(ASSET_TYPE_VFX_PACKAGE, package->name));
+			if (!loaded || !loaded->vfx)
+			{
+				ZONETOOL_WARNING("vfxpkg \"%s\": source asset is not loaded", package->name);
+				return;
+			}
+
+			utils::memory::allocator allocator;
+			const auto result = allocator.allocate<target::WeaponVFXPackage>();
+			result->name = target::xhash_named(loaded->name);
+			result->vfx = allocator.allocate<target::WeaponVFXPackageDefs>();
+
+			static_assert(offsetof(WeaponVFXPackageDefs, worldEjectionPortSmokeEffect) + sizeof(FxCombinedDef) == 20 * sizeof(FxCombinedDef));
+			const auto* src_effects = &loaded->vfx->viewFlashEffect;
+			for (auto i = 0; i < 20; i++)
+			{
+				result->vfx->unknown0[i].particleSystemDef = vfx::reference(src_effects[i].particleSystemDef, allocator);
+			}
+
+			target::vfx_package::dump(result);
+			add_csv_row("vfxpkg", loaded->name);
+		}
+
+		void convert_and_dump_sfx_package(const WeaponSFXPackage* package, const WeaponCompleteDef* weapon)
+		{
+			if (!package || !package->name)
+			{
+				return;
+			}
+
+			const auto loaded = static_cast<const WeaponSFXPackage*>(db_find_asset(ASSET_TYPE_SFX_PACKAGE, package->name));
+			if (!loaded)
+			{
+				ZONETOOL_WARNING("sfxpkg \"%s\": source asset is not loaded", package->name);
+				return;
+			}
+
+			utils::memory::allocator allocator;
+			const auto result = allocator.allocate<target::WeaponSFXPackage>();
+			result->name = target::xhash_named(loaded->name);
+			result->unknown50 = non_null_string(loaded->szAdsrBaseSetting);
+			result->unknown58 = non_null_string(loaded->szWeapSndReflectionClass);
+			result->unknown60 = non_null_string(loaded->szWeapSndReflFrontOverride);
+			result->unknownA8 = non_null_string(loaded->szWeapSndReflDistantOverride);
+			result->unknownB0 = "";
+
+			if (loaded->sounds)
+			{
+				result->sounds = allocator.allocate<target::WeaponSFXPackageSounds>();
+				static constexpr std::pair<unsigned int, unsigned int> sound_slots[] = {
+					{0, 0}, {1, 1}, {2, 2},
+					{11, 13}, {12, 14}, {15, 17}, {16, 18},
+					{37, 50}, {38, 51},
+					{61, 76}, {65, 80}, {68, 83}, {70, 85}, {72, 87},
+				};
+				for (const auto& [src_idx, dst_idx] : sound_slots)
+				{
+					const auto alias = loaded->sounds->sounds[src_idx].name;
+					if (alias && *alias)
+					{
+						result->sounds->sounds[dst_idx] = sound::alias_hash(alias);
+						sound::require_alias(alias);
+					}
+				}
+			}
+
+			for (auto i = 0u; weapon->notetrackSoundMapValues && i < weapon->numNotetrackSoundMappings; i++)
+			{
+				if (const auto alias = SL_ConvertToString(weapon->notetrackSoundMapValues[i]); alias && *alias)
+				{
+					sound::require_alias(alias);
+				}
+			}
+
+			target::sfx_package::dump(result);
+			add_csv_row("sfxpkg", loaded->name);
+		}
 	}
 
 	target::WeaponCompleteDef* convert(const WeaponCompleteDef* asset, utils::memory::allocator& allocator)
@@ -781,7 +1023,8 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->name = target::xhash_named(asset->szInternalName);
 		result->szInternalName = asset->szInternalName;
 		result->weapDef = convert_def(asset, asset->weapDef, allocator);
-		result->szDisplayName = asset->szDisplayName;
+		result->szDisplayName = non_null_string(asset->szDisplayName);
+		result->unknown48 = "";
 		result->unknown50 = allocator.allocate_array<unsigned int>(0x20);
 		convert_attachment_slots(asset, result, allocator);
 
@@ -803,8 +1046,13 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->iAdsTransOutTime = asset->iAdsTransOutTime;
 		result->iAdsTransInToOutTime = asset->iAdsTransInToOutTime;
 		result->iAdsTransOutToInTime = asset->iAdsTransOutToInTime;
+		result->iAdsTransInTimeAlt = 300;
+		result->iAdsTransOutTimeAlt = 600;
+		result->iAdsTransInToOutTimeAlt = 150;
+		result->iAdsTransOutToInTimeAlt = 200;
 		result->iClipSize = asset->iClipSize;
 		result->vfxImpactType = static_cast<target::ImpactType>(asset->vfxImpactType);
+		result->impactType = asset->weapDef->weapType == WEAPTYPE_BULLET ? 2 : 0;
 		result->penetrateMultiplier = asset->penetrateMultiplier;
 		result->ammoDropStockMax = asset->ammoDropStockMax;
 		result->useSceneDof = asset->useSceneDof;
@@ -813,6 +1061,11 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->adsDofPhysicalFocalTag = asset->adsDofPhysicalFocalTag;
 		result->adsDofPhysicalReloadFstop = asset->adsDofPhysicalReloadFstop;
 		result->adsDofPhysicalReloadFocusDistance = asset->adsDofPhysicalReloadFocusDistance;
+		result->unknown488 = non_null_string(asset->szAltModeInactiveName);
+		result->unknown490 = non_null_string(asset->dynamicIconAnimationName);
+		result->unknown4A0 = non_null_string(asset->szLUIWeaponInfoWidgetName);
+		result->unknown4A8 = non_null_string(asset->szLUIWeaponInfoWidgetTag);
+		result->szLUICrosshairWidget = non_null_string(asset->szLUICrosshairWidget);
 		return result;
 	}
 
@@ -833,6 +1086,9 @@ namespace zonetool::iw8::converter::iw9::weapon
 		{
 			animpackage::dump(package);
 		}
+
+		convert_and_dump_vfx_package(asset->weapDef->vfxPackage);
+		convert_and_dump_sfx_package(asset->weapDef->sfxPackage, asset);
 
 		for (const auto& slot : converted->attachments)
 		{

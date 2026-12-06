@@ -26,6 +26,13 @@ namespace zonetool::iw8::converter::iw9::gfxworld
 		std::vector<unsigned int> first_clusters;
 	};
 
+	struct terrain_surfaces
+	{
+		unsigned int first;
+		unsigned int count;
+	};
+
+	std::optional<float> find_sea_level(const GfxWorld* asset);
 	zonetool::iw9::GfxWorld* convert(const GfxWorld* asset, utils::memory::allocator& allocator);
 	void dump(GfxWorld* asset);
 }

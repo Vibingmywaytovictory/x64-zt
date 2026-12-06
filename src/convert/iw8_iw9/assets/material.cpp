@@ -39,6 +39,8 @@ namespace zonetool::iw8::converter::iw9::material
 
 		const std::uint64_t identity_normal_image = 0x5C2D1C3E952CB190;
 		constexpr std::uint64_t effect_donor_techset = 0x0E918D0B921DDBDD;
+		constexpr std::uint64_t flare_techset = 0x62F3C14E916AD3E0;
+		constexpr std::uint64_t masked_flare_techset = 0x649DA555B5E9BAB2;
 
 		std::unordered_set<std::uint64_t> donor_techsets;
 		bool needs_smodel_effect_techset = false;
@@ -117,18 +119,6 @@ namespace zonetool::iw8::converter::iw9::material
 			}
 
 			return hashes;
-		}
-
-		std::unique_ptr<target::loaded_zone> load_iw9_zone(const char* zone_name)
-		{
-			const auto path = game_files::find_zone(zone_name);
-			if (!path)
-			{
-				ZONETOOL_WARNING("IW9 zone \"%s\" is missing", zone_name);
-				return {};
-			}
-
-			return target::load_zone(*path);
 		}
 
 		stock_material make_stock_material(const target::Material* material, const std::unordered_set<std::uint64_t>& map_images)
@@ -296,6 +286,9 @@ namespace zonetool::iw8::converter::iw9::material
 
 			switch (index)
 			{
+			case 142: return 77;
+			case 143: return 78;
+			case MATERIAL_TEXTURE_UNKNOWN145: return target::MATERIAL_TEXTURE_LAYER_MASK;
 			case MATERIAL_TEXTURE_SKY: return target::MATERIAL_TEXTURE_SKY;
 			case MATERIAL_TEXTURE_SKY_THERMAL: return target::MATERIAL_TEXTURE_SKY_THERMAL;
 			case MATERIAL_TEXTURE_PROXY_UNKNOWN159: return target::MATERIAL_TEXTURE_PROXY_UNKNOWN79;
@@ -757,6 +750,31 @@ namespace zonetool::iw8::converter::iw9::material
 
 			const auto result = allocator.allocate<target::GfxImage>();
 			result->name = name(image->name);
+			return result;
+		}
+
+		bool is_scope_ui_stencil_material(const Material* asset)
+		{
+			return has_techset_substring(asset, "scope_ui_stencil") && asset->textureCount == 0;
+		}
+
+		target::Material* convert_scope_ui_stencil(const Material* asset, utils::memory::allocator& allocator)
+		{
+			const auto result = allocator.allocate<target::Material>();
+			result->name = name(asset->name);
+			result->contents = 0x2C73B6C0;
+			result->surfaceFlags = 0x01380000;
+			result->unknown10 = static_cast<target::MaterialUnknown10>(0x80000);
+			result->cameraRegion = 0;
+			result->sortKey = 6;
+			result->textureAtlasRowCount = 1;
+			result->textureAtlasColumnCount = 1;
+			result->unknown58 = 0x18;
+
+			constexpr std::uint64_t techset_scope_ui_stencil = 0x5DE6A58CCCBD61BE;
+			result->techniqueSet = allocator.allocate<target::MaterialTechniqueSet>();
+			result->techniqueSet->name.value = techset_scope_ui_stencil;
+			add_csv_row(target::type_to_string(target::ASSET_TYPE_TECHNIQUE_SET), ","s + target::xhash_name(result->techniqueSet->name));
 			return result;
 		}
 
@@ -1964,6 +1982,11 @@ float4 ps_main(ps_input input) : SV_Target0
 			return convert_2d(asset->name, asset->textureTable[0].image, allocator);
 		}
 
+		if (is_scope_ui_stencil_material(asset))
+		{
+			return convert_scope_ui_stencil(asset, allocator);
+		}
+
 		if (!asset->techniqueSet)
 		{
 			ZONETOOL_WARNING("material \"%s\": the source material is not loaded, it uses a stock template without textures", asset->name);
@@ -1976,6 +1999,16 @@ float4 ps_main(ps_input input) : SV_Target0
 			ZONETOOL_WARNING("material \"%s\": no stock IW9 techset for \"%s\"", asset->name,
 				asset->techniqueSet && asset->techniqueSet->name ? asset->techniqueSet->name : "");
 			return nullptr;
+		}
+
+		stock_material masked_flare{};
+		if (stock->techset == flare_techset && textures.contains(target::MATERIAL_TEXTURE_LAYER_MASK))
+		{
+			masked_flare = *stock;
+			masked_flare.techset = masked_flare_techset;
+			masked_flare.techset_common = common_techsets.contains(masked_flare_techset);
+			masked_flare.textures.push_back({target::MATERIAL_TEXTURE_LAYER_MASK, 0, false});
+			stock = &masked_flare;
 		}
 
 		if (is_smodel_unlit_add_effect(asset) && stock->techset == effect_donor_techset)

@@ -68,10 +68,27 @@ namespace zonetool::iw8::converter::iw9::gfximage
 			return std::stoull(utils::flags::get_flag("max_image_size").value_or("0"));
 		}
 
+		bool is_terrain_combined_map(const GfxImage* asset)
+		{
+			auto found = false;
+			db_enum_assets(ASSET_TYPE_ST_TERRAIN, [&](void* header)
+			{
+				const auto* terrain = static_cast<const StTerrain*>(header);
+				for (auto i = 0u; terrain && terrain->surfaces && i < terrain->surfaceCount; i++)
+				{
+					const auto& surface = terrain->surfaces[i];
+					found |= (surface.combinedAlbedoMap && !std::strcmp(surface.combinedAlbedoMap->name, asset->name))
+						|| (surface.combinedNogMap && !std::strcmp(surface.combinedNogMap->name, asset->name));
+				}
+			});
+
+			return found;
+		}
+
 		std::uint32_t get_first_level(const GfxImage* asset)
 		{
 			const auto max_size = get_max_image_size();
-			if (!max_size)
+			if (!max_size || is_terrain_combined_map(asset))
 			{
 				return 0;
 			}

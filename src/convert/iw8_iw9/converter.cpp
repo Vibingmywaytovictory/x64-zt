@@ -2,6 +2,14 @@
 #include "converter.hpp"
 
 #include <game.hpp>
+#include <io/game_files.hpp>
+
+#include <iw9/zone/loader.hpp>
+
+namespace zonetool::iw9
+{
+	const game& definition();
+}
 
 namespace zonetool::iw8::converter::iw9
 {
@@ -19,6 +27,44 @@ namespace zonetool::iw8::converter::iw9
 	void set_iw9_folder(const std::filesystem::path& folder)
 	{
 		target_folder = folder;
+	}
+
+	std::unique_ptr<zonetool::iw9::loaded_zone> load_iw9_zone(const char* zone_name)
+	{
+		const auto path = game_files::find_zone(zone_name);
+		if (!path)
+		{
+			ZONETOOL_WARNING("IW9 zone \"%s\" is missing", zone_name);
+			return {};
+		}
+
+		return zonetool::iw9::load_zone(*path);
+	}
+
+	void* find_zone_asset(const zonetool::iw9::loaded_zone& zone, const zonetool::iw9::XAssetType type)
+	{
+		for (const auto& asset : zone.assets)
+		{
+			if (asset.type == type && !asset.referenced)
+			{
+				return asset.header;
+			}
+		}
+
+		return nullptr;
+	}
+
+	void with_stock_ocean(const std::function<void(const zonetool::iw9::loaded_zone&)>& callback)
+	{
+		auto previous_files = game_files::exchange(zonetool::iw9::definition().open_files(iw9_folder()));
+		const auto _ = gsl::finally([&previous_files] { game_files::set(std::move(previous_files)); });
+
+		const auto database = db_create();
+		db_scope scope(*database);
+		if (const auto zone = load_iw9_zone("mp_m_floatbay")) // TODO: stock ocean donor, port a native WaterSystem
+		{
+			callback(*zone);
+		}
 	}
 
 	void add_csv_row(const std::string_view type, const std::string_view name)

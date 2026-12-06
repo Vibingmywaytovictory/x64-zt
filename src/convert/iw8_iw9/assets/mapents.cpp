@@ -5,6 +5,7 @@
 #include "scriptable.hpp"
 #include "scriptfile.hpp"
 #include "sound.hpp"
+#include "gfxworld.hpp"
 #include "havok.hpp"
 #include "xmodel.hpp"
 
@@ -846,6 +847,89 @@ namespace zonetool::iw8::converter::iw9::mapents
 			}
 		}
 
+		template <typename T>
+		T* copied_array(const T* source, const std::size_t count, utils::memory::allocator& allocator)
+		{
+			if (!source || !count)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate_array<T>(count);
+			std::memcpy(result, source, sizeof(T) * count);
+			return result;
+		}
+
+		template <typename T>
+		void move_water_heights(char* records, const unsigned int count, const float offset)
+		{
+			auto* typed = reinterpret_cast<T*>(records);
+			for (auto i = 0u; i < count; i++)
+			{
+				typed[i].height += offset;
+			}
+		}
+
+		void copy_stock_water(const target::MapEnts& stock, const float offset, target::MapEnts& result, utils::memory::allocator& allocator)
+		{
+			const auto bodies = stock.unknown898;
+			result.unknown898 = bodies;
+			result.unknown8A8 = allocator.allocate_array<unsigned int>(bodies);
+			std::memset(result.unknown8A8, 0xFF, sizeof(unsigned int) * bodies); // no water vis (0x2E4ACBB)
+			result.unknown8E0 = copied_array(stock.unknown8E0, 0x3A0 * bodies, allocator);
+			result.unknown8E8 = copied_array(stock.unknown8E8, 8 * bodies, allocator);
+			result.unknownB40 = copied_array(stock.unknownB40, 0x1C * bodies, allocator);
+
+			result.unknown8BC = stock.unknown8BC;
+			result.unknown8F0 = copied_array(stock.unknown8F0, 0x24 * stock.unknown8BC, allocator);
+			result.unknown8F8 = copied_array(stock.unknown8F8, 0x10 * stock.unknown8BC, allocator);
+
+			result.unknown8C0 = stock.unknown8C0;
+			result.unknown8C4 = stock.unknown8C4;
+			result.unknown8C8 = stock.unknown8C8;
+			result.unknown900 = copied_array(stock.unknown900, stock.unknown8C0 + stock.unknown8C4, allocator);
+			result.unknown908 = copied_array(stock.unknown908, stock.unknown8C8, allocator);
+
+			result.unknown8B0 = stock.unknown8B0;
+			result.unknown910 = copied_array(stock.unknown910, 0x18 * stock.unknown8B0, allocator);
+
+			result.unknown8D0 = stock.unknown8D0;
+			result.unknown8D4 = stock.unknown8D4;
+			result.unknown8D8 = stock.unknown8D8;
+			result.unknownB38 = copied_array(stock.unknownB38, 0x24 * stock.unknown8D0, allocator);
+			result.unknownB48 = copied_array(stock.unknownB48, 0x10 * stock.unknown8D4, allocator);
+			result.unknownB50 = copied_array(stock.unknownB50, stock.unknown8D8, allocator);
+
+			move_water_heights<target::MapEntsWaterBody>(result.unknownB40, bodies, offset);
+			move_water_heights<target::MapEntsWaterRegion>(result.unknownB38, result.unknown8D0, offset);
+			move_water_heights<target::MapEntsWaterPoint>(result.unknownB48, result.unknown8D4, offset);
+		}
+
+		void convert_water(const MapEnts* asset, target::MapEnts& result, utils::memory::allocator& allocator)
+		{
+			const auto* world = static_cast<const GfxWorld*>(db_find_asset(ASSET_TYPE_GFXWORLD, asset->name));
+			const auto sea_level = world ? gfxworld::find_sea_level(world) : std::nullopt;
+			if (!sea_level)
+			{
+				return;
+			}
+
+			with_stock_ocean([&](const target::loaded_zone& zone)
+			{
+				const auto* stock = static_cast<const target::MapEnts*>(find_zone_asset(zone, target::ASSET_TYPE_MAP_ENTS));
+				const auto* stock_world = static_cast<const target::GfxWorld*>(find_zone_asset(zone, target::ASSET_TYPE_GFXWORLD));
+				const auto* water = stock_world ? stock_world->unknown24C8.unknown18 : nullptr;
+				if (!stock || !water)
+				{
+					ZONETOOL_WARNING("mapents \"%s\": the donor zone has no water data", asset->name);
+					return;
+				}
+
+				copy_stock_water(*stock, *sea_level - water->world.mins[2], result, allocator);
+				ZONETOOL_INFO("mapents \"%s\": stock water data, %u bodies, %u cells", asset->name, result.unknown898, result.unknown8BC);
+			});
+		}
+
 		void warn_dropped(const MapEnts* asset)
 		{
 			const auto& effects = asset->clientSideEffects;
@@ -887,6 +971,7 @@ namespace zonetool::iw8::converter::iw9::mapents
 		convert_scriptables(asset, converted->unknown3C0, allocator);
 		converted->effectCount = converted->effects.oneshotEffectCount; // client effects gate (0x298ec82)
 		std::memset(converted->unknown388, 0xFF, 4);
+		convert_water(asset, *converted, allocator);
 		collect_map_sounds(asset);
 		warn_dropped(asset);
 		return converted;

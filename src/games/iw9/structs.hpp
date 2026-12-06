@@ -9186,17 +9186,20 @@ namespace zonetool::iw9
 		char unknown3E2[0x2];
 		turret3pAnimType_t turret3pAnimType;
 		float turretFireAnimMinTime;
-		char unknown3EC[0xC];
+		vec3_t vStandOfs;
 		vec3_t vStandOfsRot;
 		vec3_t vStandOfsRotPivot;
-		char unknown410[0xC];
+		vec3_t vStandMove;
 		vec3_t vStandRot;
 		vec3_t strafeMove;
 		vec3_t strafeRot;
 		AdsOffsetInterpolationType hipOffsetLerpType;
-		char unknown444[0x30];
+		vec3_t vDuckedOfs;
+		vec3_t vDuckedOfsRot;
+		vec3_t vDuckedOfsRotPivot;
+		vec3_t vDuckedMove;
 		vec3_t vDuckedRot;
-		char unknown480[0xC];
+		vec3_t vProneOfs;
 		vec3_t vProneMove;
 		vec3_t vProneRot;
 		float adsForwardOffset;
@@ -9208,7 +9211,7 @@ namespace zonetool::iw9
 		float fProneMoveMinSpeed;
 		float fPosRotRate;
 		float fPosProneRotRate;
-		char unknown4C8[0x4];
+		float fDuckedOfsRotRate;
 		float fStandRotMinSpeed;
 		float fDuckedRotMinSpeed;
 		float fProneRotMinSpeed;
@@ -9231,8 +9234,13 @@ namespace zonetool::iw9
 		int iMaxAmmo;
 		int shotCount;
 		char unknown554[0x4];
-		const char* unknown558;
-		char unknown560[0x28];
+		const char* szSharedAmmoCapName;
+		int iSharedAmmoCapIndex;
+		int iSharedAmmoCap;
+		int iAmmoUsedPerShot;
+		char unknown56C[0x14];
+		int iMeleeDamage;
+		int iMeleeCountToFinisher;
 		bool hasMeleeFinisher;
 		char unknown589[0x3];
 		float autoAimRange;
@@ -9517,7 +9525,36 @@ namespace zonetool::iw9
 		bool hasAnyTransientModels;
 		bool blendFireAnimations;
 		bool sharedAmmo;
-		char unknown26B9[0x87];
+		char unknown26B9[0x8];
+		bool inheritsPerks;
+		char unknown26C2[0x2];
+		bool unknown26C4;
+		bool unknown26C5;
+		bool unknown26C6;
+		char unknown26C7[0x7];
+		bool unknown26CE;
+		bool unknown26CF;
+		char unknown26D0;
+		bool crosshairColorChange;
+		bool bRifleBullet;
+		char unknown26D3[0x2];
+		bool armorPiercing;
+		char unknown26D6;
+		bool bBoltAction;
+		bool aimDownSight;
+		bool canHoldBreath;
+		bool meleeOnly;
+		char unknown26DB[0x3];
+		bool bRechamberWhileAds;
+		bool reloadWhileAds;
+		char unknown26E0[0x7];
+		bool noAmmoPickup;
+		char unknown26E8;
+		bool cancelAutoHolsterWhenEmpty;
+		char unknown26EA[0x22];
+		bool flipKillIcon;
+		bool bNoPartialReload;
+		char unknown270E[0x32];
 		XModel* unknown2740;
 		char unknown2748[0xBC];
 		float blurSceneAdsInFraction;
@@ -9531,7 +9568,13 @@ namespace zonetool::iw9
 		bool offhandHoldIsCancelable;
 		bool doNotAllowAttachmentsToOverrideSpread;
 		bool useScopeDrift;
-		char unknown2815[0x13];
+		char unknown2815;
+		bool jumpSpread;
+		char unknown2817[0x5];
+		bool useDualFOV;
+		bool showViewModelInDualFOV;
+		bool syncedFOVInDualFOV;
+		char unknown281F[0x9];
 		Gesture* unknown2828;
 		Gesture* unknown2830;
 		char unknown2838[0x8];
@@ -9543,7 +9586,9 @@ namespace zonetool::iw9
 		char unknown2870[0x8];
 		Gesture* unknown2878;
 		Gesture* unknown2880;
-		char unknown2888[0x8];
+		char unknown2888[0x5];
+		bool hasAnimPackageTable;
+		char unknown288E[0x2];
 		ParticleSystemDef* unknown2890;
 		char unknown2898[0x24];
 		float chargeFireAtMaxDamageMultiplier;
@@ -9650,6 +9695,20 @@ namespace zonetool::iw9
 		WeaponDefSmallData* unknown3560[2];
 		char unknown3570[0x118];
 	}; assert_sizeof(WeaponDef, 0x3688);
+	assert_offsetof(WeaponDef, vStandOfs, 0x3EC);
+	assert_offsetof(WeaponDef, vStandMove, 0x410);
+	assert_offsetof(WeaponDef, vDuckedOfs, 0x444);
+	assert_offsetof(WeaponDef, vProneOfs, 0x480);
+	assert_offsetof(WeaponDef, fDuckedOfsRotRate, 0x4C8);
+	assert_offsetof(WeaponDef, inheritsPerks, 0x26C1);
+	assert_offsetof(WeaponDef, bBoltAction, 0x26D7);
+	assert_offsetof(WeaponDef, aimDownSight, 0x26D8);
+	assert_offsetof(WeaponDef, bRechamberWhileAds, 0x26DE);
+	assert_offsetof(WeaponDef, reloadWhileAds, 0x26DF);
+	assert_offsetof(WeaponDef, flipKillIcon, 0x270C);
+	assert_offsetof(WeaponDef, jumpSpread, 0x2816);
+	assert_offsetof(WeaponDef, useDualFOV, 0x281C);
+	assert_offsetof(WeaponDef, hasAnimPackageTable, 0x288D);
 
 	struct WeaponAttachmentSlot
 	{
@@ -9753,10 +9812,14 @@ namespace zonetool::iw9
 		int iAdsTransOutTime;
 		int iAdsTransInToOutTime;
 		int iAdsTransOutToInTime;
-		char unknown410[0x10];
+		int iAdsTransInTimeAlt;
+		int iAdsTransOutTimeAlt;
+		int iAdsTransInToOutTimeAlt;
+		int iAdsTransOutToInTimeAlt;
 		int iClipSize;
 		ImpactType vfxImpactType;
-		char unknown428[0x8];
+		char unknown428[0x4];
+		int impactType;
 		float penetrateMultiplier;
 		char unknown434[0x4];
 		Material* killIconMat;
@@ -9780,9 +9843,11 @@ namespace zonetool::iw9
 		char unknown498[0x8];
 		const char* unknown4A0;
 		const char* unknown4A8;
-		const char* unknown4B0;
+		const char* szLUICrosshairWidget;
 		WeaponImageList* unknown4B8;
 	}; assert_sizeof(WeaponCompleteDef, 0x4C0);
+	assert_offsetof(WeaponCompleteDef, iAdsTransInTimeAlt, 0x410);
+	assert_offsetof(WeaponCompleteDef, impactType, 0x42C);
 
 	struct NoteTrackToSoundEntry
 	{
@@ -12116,7 +12181,8 @@ namespace zonetool::iw9
 
 	struct GfxWorldUnknown24C8
 	{
-		char unknown0[0x8];
+		unsigned int unknown0;
+		char unknown4[0x4];
 		Material* unknown8;
 		GfxImage* unknown10;
 		WaterSystem* unknown18;
@@ -13742,6 +13808,27 @@ namespace zonetool::iw9
 		unsigned int unknown18;
 		char* unknown20;
 	}; assert_sizeof(MapEntsUnknown860Record, 0x28);
+
+	struct MapEntsWaterRegion
+	{
+		char unknown0[0x14];
+		float height;
+		char unknown18[0xC];
+	}; assert_sizeof(MapEntsWaterRegion, 0x24);
+
+	struct MapEntsWaterBody
+	{
+		char unknown0[0xC];
+		float height;
+		char unknown10[0xC];
+	}; assert_sizeof(MapEntsWaterBody, 0x1C);
+
+	struct MapEntsWaterPoint
+	{
+		char unknown0[0x8];
+		float height;
+		char unknownC[0x4];
+	}; assert_sizeof(MapEntsWaterPoint, 0x10);
 
 	struct MapEntsUnknownB70
 	{
@@ -15533,7 +15620,11 @@ namespace zonetool::iw9
 		float scopeEyeRelief_idleSway_movement;
 		float scopeEyeRelief_fullSpeedSway_freq;
 		float scopeEyeRelief_fullSpeedSway_movement;
-	}; assert_sizeof(AttSight, 0x88);
+		float unknown88[13];
+	}; assert_sizeof(AttSight, 0xBC);
+	assert_offsetof(AttSight, aimDownSight, 0x1C);
+	assert_offsetof(AttSight, rechamberWhileAds, 0x1E);
+	assert_offsetof(AttSight, useDualFOV, 0x23);
 
 	struct AttHoldBreath
 	{
@@ -16308,7 +16399,7 @@ namespace zonetool::iw9
 		WeaponAttachment* unknown2B0;
 		AttAmmoTracer* tracer;
 		AttPenetration* penetration;
-		AttBlob<0xBC>* unknown2C8;
+		AttSight* sight;
 		AttHoldBreath* holdBreath;
 		AttBlob<0x4>* unknown2D8;
 		AttBlob<0x8>* unknown2E0;
@@ -16411,6 +16502,7 @@ namespace zonetool::iw9
 	assert_offsetof(WeaponAttachment, reticles, 0x248);
 	assert_offsetof(WeaponAttachment, dynamicAttachmentType, 0x288);
 	assert_offsetof(WeaponAttachment, tracer, 0x2B8);
+	assert_offsetof(WeaponAttachment, sight, 0x2C8);
 	assert_offsetof(WeaponAttachment, general, 0x308);
 	assert_offsetof(WeaponAttachment, adsOverlay, 0x3D8);
 	assert_offsetof(WeaponAttachment, unknown4C8, 0x4C8);
@@ -17719,7 +17811,10 @@ namespace zonetool::iw9
 
 	struct WaterWorldTile
 	{
-		char unknown0[0x1C];
+		short x;
+		short y;
+		vec3_t center;
+		vec3_t halfSize;
 		unsigned int unknown28Count;
 		unsigned int imageCount;
 		char unknown24[4];
@@ -17728,9 +17823,31 @@ namespace zonetool::iw9
 		GfxImage** images;
 	}; assert_sizeof(WaterWorldTile, 0x40);
 
+	struct WaterWorldCell
+	{
+		char unknown0[0x4];
+		float height;
+		char unknown8[0x28];
+	}; assert_sizeof(WaterWorldCell, 0x30);
+
+	struct WaterWorldCellInfo
+	{
+		char unknown0[0xC];
+		float height;
+		float unknown10;
+		char unknown14[0x4];
+		float unknown18;
+		float halfSize;
+		char unknown20[0x74];
+	}; assert_sizeof(WaterWorldCellInfo, 0x94);
+
 	struct WaterWorld
 	{
-		char unknown0[0x2C];
+		vec3_t mins;
+		vec3_t maxs;
+		float tileSize;
+		float cellSize;
+		char unknown20[0xC];
 		unsigned int tileCount;
 		unsigned int cellCount;
 		unsigned int unknown58Count;

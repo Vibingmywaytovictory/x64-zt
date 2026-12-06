@@ -174,7 +174,7 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_IMAGE, def->unknown508);
 			walk.asset(ASSET_TYPE_MATERIAL, def->unknown510);
 			walk.asset(ASSET_TYPE_MATERIAL, def->unknown518);
-			walk.string(def->unknown558);
+			walk.string(def->szSharedAmmoCapName);
 
 			walk_overlay(walk, def->overlay);
 
@@ -372,7 +372,7 @@ namespace zonetool::iw9
 			walk.string(asset.unknown490);
 			walk.string(asset.unknown4A0);
 			walk.string(asset.unknown4A8);
-			walk.string(asset.unknown4B0);
+			walk.string(asset.szLUICrosshairWidget);
 			if (const auto list = walk.array(asset.unknown4B8, 1, 7))
 			{
 				walk_asset_array(walk, ASSET_TYPE_IMAGE, list->images, list->numImages);
@@ -430,7 +430,7 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_TRACER, tracer->tracerType);
 		}
 		walk.array(asset.penetration, 1, 3);
-		walk.array(asset.unknown2C8, 1, 3);
+		walk.array(asset.sight, 1, 3);
 		walk.array(asset.holdBreath, 1, 0);
 		walk.array(asset.unknown2D8, 1, 0);
 		walk.array(asset.unknown2E0, 1, 7);
