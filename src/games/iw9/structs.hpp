@@ -9762,8 +9762,13 @@ namespace zonetool::iw9
 		WeaponDefIntArrayBlock unknown3520;
 		char unknown3550[0x10];
 		WeaponDefSmallData* unknown3560[2];
-		char unknown3570[0x118];
+		char unknown3570[0x1A];
+		bool enableWeaponInspectEmpty;
+		bool enableWeaponInspect;
+		char unknown358C[0xFC];
 	}; assert_sizeof(WeaponDef, 0x3688);
+	assert_offsetof(WeaponDef, enableWeaponInspectEmpty, 0x358A);
+	assert_offsetof(WeaponDef, enableWeaponInspect, 0x358B);
 	assert_offsetof(WeaponDef, vStandOfs, 0x3EC);
 	assert_offsetof(WeaponDef, vStandMove, 0x410);
 	assert_offsetof(WeaponDef, vDuckedOfs, 0x444);
@@ -15685,6 +15690,7 @@ namespace zonetool::iw9
 		bool showViewModelInDualFOV;
 		bool syncedFOVInDualFOV;
 		bool blockNVGADS;
+		int unknown28;
 		float scopeLensInnerDisk;
 		float scopeLensInnerDiskMag;
 		float scopeLensOuterRing;
@@ -15696,6 +15702,7 @@ namespace zonetool::iw9
 		float scopeLensBrightness;
 		float scopeLensFadeStart;
 		float scopeLensFadeEnd;
+		float unknown58[8];
 		float scopeEyeRelief_focusDistance;
 		float scopeEyeRelief_focuseUVScale;
 		float scopeEyeRelief_outOfFocusDistance;
@@ -15705,15 +15712,21 @@ namespace zonetool::iw9
 		float scopeEyeRelief_maxMovement;
 		float scopeEyeRelief_hipMovementScale;
 		float scopeEyeRelief_hipMaxMovement;
+		float unknown9C[2];
 		float scopeEyeRelief_idleSway_freq;
 		float scopeEyeRelief_idleSway_movement;
 		float scopeEyeRelief_fullSpeedSway_freq;
 		float scopeEyeRelief_fullSpeedSway_movement;
-		float unknown88[13];
+		float unknownB4[2];
 	}; assert_sizeof(AttSight, 0xBC);
 	assert_offsetof(AttSight, aimDownSight, 0x1C);
 	assert_offsetof(AttSight, rechamberWhileAds, 0x1E);
 	assert_offsetof(AttSight, useDualFOV, 0x23);
+	assert_offsetof(AttSight, scopeLensInnerDisk, 0x2C);
+	assert_offsetof(AttSight, scopeLensFadeEnd, 0x54);
+	assert_offsetof(AttSight, scopeEyeRelief_focusDistance, 0x78);
+	assert_offsetof(AttSight, scopeEyeRelief_idleSway_freq, 0xA4);
+	assert_offsetof(AttSight, unknownB4, 0xB4);
 
 	struct AttHoldBreath
 	{
@@ -15858,10 +15871,13 @@ namespace zonetool::iw9
 		bool alwaysFireAtMaxRangeInAds;
 		bool adsAlignEnabled;
 		bool disableTagAlignX;
-		vec3_t adsAlignOffset;
 		AdsOffsetInterpolationType adsAlignOffsetLerpType;
 		AdsOffsetInterpolationType adsAlignLerpType;
-	}; assert_sizeof(AttADSSettings, 0xD8);
+	}; assert_sizeof(AttADSSettings, 0xCC);
+	assert_offsetof(AttADSSettings, zoomSettings, 0x34);
+	assert_offsetof(AttADSSettings, adsAlignEnabled, 0xC1);
+	assert_offsetof(AttADSSettings, disableTagAlignX, 0xC2);
+	assert_offsetof(AttADSSettings, adsAlignOffsetLerpType, 0xC4);
 
 	struct AttADSGunBobSettings
 	{
@@ -16504,8 +16520,8 @@ namespace zonetool::iw9
 		AttBlob<0x28>* unknown330;
 		AttMelee* melee;
 		AttBlob<0xA8>* unknown340;
-		AttBlob<0xCC>* unknown348;
-		AttBlob<0xCC>* unknown350;
+		AttADSSettings* adsSettings;
+		AttADSSettings* adsSettingsMain;
 		AttBlob<0x40>* unknown358;
 		AttBlob<0x40>* unknown360;
 		AttBlob<0xD0>* unknown368;
@@ -16573,7 +16589,10 @@ namespace zonetool::iw9
 		float unknown5C8;
 		char unknown5CC[0x14];
 		unsigned int unknown5E0;
-		char unknown5E4[0x3C];
+		char unknown5E4[0x2F];
+		bool disableWeaponInspect;
+		bool disableWeaponInspectEmpty;
+		char unknown615[0xB];
 		const char* szAltModeName;
 		const char* szAltModeInactiveName;
 		const char* szLUIWeaponInfoWidgetName;
@@ -16593,9 +16612,13 @@ namespace zonetool::iw9
 	assert_offsetof(WeaponAttachment, tracer, 0x2B8);
 	assert_offsetof(WeaponAttachment, sight, 0x2C8);
 	assert_offsetof(WeaponAttachment, general, 0x308);
+	assert_offsetof(WeaponAttachment, adsSettings, 0x348);
+	assert_offsetof(WeaponAttachment, adsSettingsMain, 0x350);
 	assert_offsetof(WeaponAttachment, adsOverlay, 0x3D8);
 	assert_offsetof(WeaponAttachment, unknown4C8, 0x4C8);
 	assert_offsetof(WeaponAttachment, unknown5E0, 0x5E0);
+	assert_offsetof(WeaponAttachment, disableWeaponInspect, 0x613);
+	assert_offsetof(WeaponAttachment, disableWeaponInspectEmpty, 0x614);
 	assert_offsetof(WeaponAttachment, szAltModeName, 0x620);
 	assert_offsetof(WeaponAttachment, unknown660, 0x660);
 

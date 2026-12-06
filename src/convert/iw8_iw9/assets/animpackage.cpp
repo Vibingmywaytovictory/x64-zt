@@ -14,31 +14,31 @@ namespace zonetool::iw8::converter::iw9::animpackage
 			{ 29, 29, 49 }, { 31, 31, 59 }, { 46, 49, 98 }, { 50, 61, 106 }, { 63, 66, 131 }, { 68, 122, 140 },
 			{ 164, 164, 278 }, { 169, 170, 285 }, { 236, 237, 531 }, { 238, 244, 539 }, { 262, 303, 564 },
 			{ 304, 321, 618 }, { 322, 336, 648 }, { 337, 369, 671 }, { 371, 371, 706 }, { 375, 375, 722 },
-			{ 400, 405, 1303 }, { 407, 407, 1311 }, { 412, 412, 1317 }, { 432, 432, 1378 }, { 468, 472, 1458 },
-			{ 488, 495, 1522 }, { 508, 512, 1586 }, { 548, 555, 1714 }, { 568, 575, 1778 }, { 609, 613, 1907 },
+			{ 400, 405, 1303 }, { 407, 407, 1311 }, { 412, 412, 1317 }, { 432, 434, 1378 }, { 468, 477, 1458 },
+			{ 488, 495, 1522 }, { 508, 517, 1586 }, { 548, 555, 1714 }, { 568, 575, 1778 }, { 609, 613, 1907 },
 		};
 
 		constexpr index_range timer_ranges[] =
 		{
 			{ 0, 4, 0 }, { 5, 34, 6 }, { 35, 35, 40 }, { 36, 36, 42 }, { 38, 38, 39 }, { 39, 39, 41 }, { 40, 40, 43 },
-			{ 41, 41, 47 }, { 46, 47, 37 }, { 48, 55, 81 }, { 66, 66, 89 }, { 67, 67, 90 }, { 68, 73, 93 },
+			{ 41, 41, 47 }, { 46, 47, 37 }, { 48, 55, 81 }, { 66, 66, 89 }, { 67, 67, 90 }, { 68, 75, 93 },
 			{ 76, 84, 101 }, { 85, 87, 115 }, { 91, 125, 126 }, { 126, 128, 173 }, { 129, 129, 183 }, { 130, 130, 182 },
 			{ 131, 133, 195 }, { 134, 136, 199 }, { 137, 139, 203 }, { 144, 144, 185 }, { 145, 145, 184 },
-			{ 146, 159, 207 }, { 160, 160, 279 }, { 171, 175, 221 }, { 178, 184, 290 },
+			{ 146, 158, 207 }, { 159, 169, 278 }, { 171, 175, 221 }, { 180, 180, 309 },
 		};
 
 		constexpr timer_value timer_defaults[] = // stock mode
 		{
 			{ 5, 1500 }, { 36, 100 }, { 41, 65535 }, { 44, 65535 }, { 46, 65535 }, { 49, 2000 }, { 50, 2000 },
 			{ 51, 65535 }, { 54, 65535 }, { 59, 65535 }, { 62, 65535 }, { 71, 65535 }, { 90, 65535 }, { 91, 500 },
-			{ 92, 500 }, { 99, 65535 }, { 100, 65535 }, { 113, 391 }, { 114, 400 }, { 118, 500 }, { 119, 4000 },
+			{ 92, 500 }, { 99, 600 }, { 100, 200 }, { 113, 391 }, { 114, 400 }, { 118, 500 }, { 119, 4000 },
 			{ 120, 433 }, { 121, 600 }, { 122, 200 }, { 123, 750 }, { 124, 750 }, { 125, 4800 }, { 161, 800 },
 			{ 162, 2700 }, { 163, 2200 }, { 164, 2230 }, { 165, 2000 }, { 166, 800 }, { 167, 800 }, { 168, 800 },
-			{ 169, 800 }, { 170, 800 }, { 171, 800 }, { 172, 800 }, { 176, 65535 }, { 177, 65535 }, { 178, 65535 },
-			{ 179, 65535 }, { 180, 65535 }, { 181, 65535 }, { 182, 65535 }, { 183, 65535 }, { 184, 65535 },
-			{ 185, 65535 }, { 188, 65535 }, { 191, 65535 }, { 194, 65535 }, { 279, 65535 }, { 281, 65535 },
-			{ 283, 65535 }, { 285, 65535 }, { 297, 210 }, { 298, 310 }, { 299, 160 }, { 300, 260 }, { 301, 65535 },
-			{ 302, 65535 }, { 303, 350 }, { 304, 10 }, { 305, 65535 }, { 306, 10 }, { 307, 10 }, { 308, 100 },
+			{ 169, 800 }, { 170, 800 }, { 171, 800 }, { 172, 800 }, { 174, 200 }, { 175, 200 }, { 176, 733 },
+			{ 177, 1200 }, { 178, 400 }, { 179, 1000 }, { 180, 4600 }, { 181, 400 }, { 182, 65535 }, { 183, 65535 },
+			{ 184, 65535 }, { 185, 65535 }, { 188, 65535 }, { 191, 65535 }, { 194, 65535 }, { 279, 65535 }, { 281, 1200 },
+			{ 283, 200 }, { 285, 200 }, { 290, 200 }, { 291, 200 }, { 297, 210 }, { 298, 310 }, { 299, 160 }, { 300, 260 },
+			{ 301, 160 }, { 302, 160 }, { 303, 350 }, { 304, 10 }, { 305, 1000 }, { 306, 10 }, { 307, 10 }, { 308, 100 },
 			{ 309, 65535 }, { 310, 65535 }, { 311, 65535 }, { 312, 65535 },
 		};
 
@@ -90,6 +90,11 @@ namespace zonetool::iw8::converter::iw9::animpackage
 				result[index] = anim_reference(anim, allocator);
 			}
 
+			if (result[1379] && !result[1380])
+			{
+				result[1380] = result[1379];
+			}
+
 			if (dropped)
 			{
 				ZONETOOL_WARNING("animpkg \"%s\": dropped %u anims", asset->name, dropped);
@@ -98,7 +103,7 @@ namespace zonetool::iw8::converter::iw9::animpackage
 			return result;
 		}
 
-		target::WeaponAnimPackageTimers* convert_timers(const WeaponAnimPackageStateTimers* timers, utils::memory::allocator& allocator)
+		target::WeaponAnimPackageTimers* convert_timers(const WeaponAnimPackage* asset, utils::memory::allocator& allocator)
 		{
 			const auto result = allocator.allocate<target::WeaponAnimPackageTimers>();
 			auto* const values = result->values;
@@ -107,24 +112,53 @@ namespace zonetool::iw8::converter::iw9::animpackage
 				values[entry.index] = entry.value;
 			}
 
-			if (!timers)
+			const auto timers = asset->timers;
+			if (timers)
 			{
-				return result;
-			}
-
-			const auto source = reinterpret_cast<const unsigned short*>(timers);
-			for (auto i = 0u; i < sizeof(WeaponAnimPackageStateTimers) / sizeof(unsigned short); i++)
-			{
-				const auto index = target_index(timer_ranges, std::size(timer_ranges), i);
-				if (index >= 0)
+				const auto source = reinterpret_cast<const unsigned short*>(timers);
+				for (auto i = 0u; i < sizeof(WeaponAnimPackageStateTimers) / sizeof(unsigned short); i++)
 				{
-					values[index] = source[i];
+					const auto index = target_index(timer_ranges, std::size(timer_ranges), i);
+					if (index >= 0)
+					{
+						if (source[i] != 0xFFFF || values[index] == 0xFFFF || values[index] == 0)
+						{
+							values[index] = source[i];
+						}
+					}
+				}
+
+				if (timers->iRechamberTime)
+				{
+					values[5] = timers->iRechamberTime;
 				}
 			}
 
-			if (timers->iRechamberTime)
+			if (asset->anims && asset->anims[433])
 			{
-				values[5] = timers->iRechamberTime;
+				unsigned short inspect_ms = (timers && timers->inspectTime && timers->inspectTime != 0xFFFF) ? timers->inspectTime : 0;
+				if (inspect_ms == 0)
+				{
+					const auto* anim = asset->anims[433];
+					if (anim->numframes == 0 || anim->framerate <= 0.0f)
+					{
+						if (const auto* loaded = static_cast<const XAnimParts*>(db_find_asset(ASSET_TYPE_XANIMPARTS, anim->name)))
+						{
+							anim = loaded;
+						}
+					}
+					if (anim->numframes > 0 && anim->framerate > 0.0f)
+					{
+						inspect_ms = static_cast<unsigned short>(std::lround(anim->numframes * 1000.0f / anim->framerate));
+					}
+				}
+				if (inspect_ms > 0)
+				{
+					values[309] = inspect_ms;
+					values[310] = inspect_ms > 800 ? static_cast<unsigned short>(inspect_ms - 800) : inspect_ms;
+					values[311] = values[309];
+					values[312] = values[310];
+				}
 			}
 
 			return result;
@@ -239,7 +273,7 @@ namespace zonetool::iw8::converter::iw9::animpackage
 		const auto result = allocator.allocate<target::WeaponAnimPackage>();
 		result->name = target::xhash_named(asset->name);
 		result->anims = convert_anims(asset, allocator);
-		result->timers = convert_timers(asset->timers, allocator);
+		result->timers = convert_timers(asset, allocator);
 		result->meleeAnimPrimaryType = asset->meleeAnimPrimaryType;
 		result->meleeAnimPrimaryCount = asset->meleeAnimPrimaryCount;
 		result->meleeAnimPrimarySet = asset->meleeAnimPrimarySet;

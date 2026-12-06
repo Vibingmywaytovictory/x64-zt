@@ -703,6 +703,8 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->showViewModelInDualFOV = asset->showViewModelInDualFOV;
 			result->syncedFOVInDualFOV = asset->syncedFOVInDualFOV;
 			result->hasAnimPackageTable = asset->szXAnims != nullptr;
+			result->enableWeaponInspect = asset->enableWeaponInspect || (asset->szXAnims != nullptr && asset->weapClass != WEAPCLASS_ITEM && asset->weapClass != WEAPCLASS_GRENADE && asset->weapClass != WEAPCLASS_NONE);
+			result->enableWeaponInspectEmpty = result->enableWeaponInspect;
 			result->chargeFireAtMaxDamageMultiplier = asset->chargeFireAtMaxDamageMultiplier;
 			result->chargeMeterEffectBoneCount = asset->chargeMeterEffectBoneCount;
 			result->chargeHudReveal = asset->chargeHudReveal;
@@ -778,12 +780,20 @@ namespace zonetool::iw8::converter::iw9::weapon
 			return result;
 		}
 
-		target::WeaponAttachmentTunables* convert_tunables(utils::memory::allocator& allocator)
+		target::WeaponAttachmentTunables* convert_tunables(const WeaponAttachment* asset, utils::memory::allocator& allocator)
 		{
 			const auto result = allocator.allocate<target::WeaponAttachmentTunables>();
 			result->unknown0 = allocator.allocate<target::AttBlob<0x20>>();
 			result->unknown8 = allocator.allocate<target::AttScaleTunable>();
 			std::ranges::fill(result->unknown8->scales, 1.0f);
+			if (asset->adsSettings)
+			{
+				result->unknown10 = allocator.allocate<target::AttBlob<0x10>>();
+			}
+			if (asset->adsSettingsMain)
+			{
+				result->unknown20 = allocator.allocate<target::AttBlob<0x10>>();
+			}
 			return result;
 		}
 
@@ -795,16 +805,100 @@ namespace zonetool::iw8::converter::iw9::weapon
 			}
 
 			const auto result = allocator.allocate<target::AttSight>();
-			static_assert(offsetof(target::AttSight, unknown88) == sizeof(AttSight));
-			std::memcpy(result, asset, sizeof(AttSight));
+			result->blurSceneAdsInFraction = asset->blurSceneAdsInFraction;
+			result->blurSceneAdsOutFraction = asset->blurSceneAdsOutFraction;
+			result->adsSmoothFade = asset->adsSmoothFade;
+			result->adsSmoothFadeInBegin = asset->adsSmoothFadeInBegin;
+			result->adsSmoothFadeInEnd = asset->adsSmoothFadeInEnd;
+			result->adsSmoothFadeOutBegin = asset->adsSmoothFadeOutBegin;
+			result->adsSmoothFadeOutEnd = asset->adsSmoothFadeOutEnd;
+			result->aimDownSight = asset->aimDownSight;
+			result->adsFire = asset->adsFire;
+			result->rechamberWhileAds = asset->rechamberWhileAds;
+			result->noAdsWhenMagEmpty = asset->noAdsWhenMagEmpty;
+			result->hideRailWithThisScope = asset->hideRailWithThisScope;
+			result->forceIronSightDown = asset->forceIronSightDown;
+			result->useScopeDrift = asset->useScopeDrift;
+			result->useDualFOV = asset->useDualFOV;
+			result->showViewModelInDualFOV = asset->showViewModelInDualFOV;
+			result->syncedFOVInDualFOV = asset->syncedFOVInDualFOV;
+			result->blockNVGADS = asset->blockNVGADS;
+			result->unknown28 = 0;
 
-			static constexpr float dual_fov_defaults[13] = {
-				0.03f, 0.03f, 0.02f, 8.0f, 0.65f, 3.0f, 1.0f, 0.92f, 0.001f, 0.8f, 0.006f, 0.0f, 0.0f
-			};
-			static constexpr float default_values[13] = {
-				0.5f, 1.0f, 0.3f, 3.0f, 1.0f, 3.0f, 1.0f, 0.5f, 0.01f, 3.0f, 0.02f, 0.0f, 0.0f
-			};
-			std::ranges::copy(asset->useDualFOV ? dual_fov_defaults : default_values, result->unknown88);
+			result->scopeLensInnerDisk = asset->scopeLensInnerDisk;
+			result->scopeLensInnerDiskMag = asset->scopeLensInnerDiskMag;
+			result->scopeLensOuterRing = asset->scopeLensOuterRing;
+			result->scopeLensOuterRingMag = asset->scopeLensOuterRingMag;
+			result->scopeLensRadius = asset->scopeLensRadius;
+			result->scopeLensColorRed = asset->scopeLensColorRed;
+			result->scopeLensColorGreen = asset->scopeLensColorGreen;
+			result->scopeLensColorBlue = asset->scopeLensColorBlue;
+			result->scopeLensBrightness = asset->scopeLensBrightness;
+			result->scopeLensFadeStart = asset->scopeLensFadeStart;
+			result->scopeLensFadeEnd = asset->scopeLensFadeEnd;
+
+			if (asset->useDualFOV)
+			{
+				static constexpr float dual_fov_lens[8] = {
+					4.0f, 0.6f, 0.4f, 0.0f, 0.0f, 0.81f, 0.008f, 0.85f
+				};
+				std::ranges::copy(dual_fov_lens, result->unknown58);
+			}
+
+			result->scopeEyeRelief_focusDistance = asset->scopeEyeRelief_focusDistance;
+			result->scopeEyeRelief_focuseUVScale = asset->scopeEyeRelief_focuseUVScale;
+			result->scopeEyeRelief_outOfFocusDistance = asset->scopeEyeRelief_outOfFocusDistance;
+			result->scopeEyeRelief_outOfFocuseUVScale = asset->scopeEyeRelief_outOfFocuseUVScale;
+			result->scopeEyeRelief_idleMovementScale = asset->scopeEyeRelief_idleMovementScale;
+			result->scopeEyeRelief_fullSpeedMovementScale = asset->scopeEyeRelief_fullSpeedMovementScale;
+			result->scopeEyeRelief_maxMovement = asset->scopeEyeRelief_maxMovement;
+			result->scopeEyeRelief_hipMovementScale = asset->scopeEyeRelief_hipMovementScale;
+			result->scopeEyeRelief_hipMaxMovement = asset->scopeEyeRelief_hipMaxMovement;
+
+			result->unknown9C[0] = 3.0f;
+			result->unknown9C[1] = 1.0f;
+
+			result->scopeEyeRelief_idleSway_freq = asset->scopeEyeRelief_idleSway_freq;
+			result->scopeEyeRelief_idleSway_movement = asset->scopeEyeRelief_idleSway_movement;
+			result->scopeEyeRelief_fullSpeedSway_freq = asset->scopeEyeRelief_fullSpeedSway_freq;
+			result->scopeEyeRelief_fullSpeedSway_movement = asset->scopeEyeRelief_fullSpeedSway_movement;
+			return result;
+		}
+
+		target::AttADSSettings* convert_ads_settings(const AttADSSettings* asset, utils::memory::allocator& allocator)
+		{
+			if (!asset)
+			{
+				return nullptr;
+			}
+
+			const auto result = allocator.allocate<target::AttADSSettings>();
+			result->adsSpread = asset->adsSpread;
+			result->adsSpreadStartFrac = asset->adsSpreadStartFrac;
+			result->adsSpreadEndFrac = asset->adsSpreadEndFrac;
+			result->adsAimPitch = asset->adsAimPitch;
+			result->adsTransInTime = asset->adsTransInTime;
+			result->adsTransOutTime = asset->adsTransOutTime;
+			result->adsTransInToOutTime = asset->adsTransInToOutTime;
+			result->adsTransOutToInTime = asset->adsTransOutToInTime;
+			result->adsReloadTransTime = asset->adsReloadTransTime;
+			result->adsInCrosshairAlphaStart = asset->adsInCrosshairAlphaStart;
+			result->adsInCrosshairAlphaEnd = asset->adsInCrosshairAlphaEnd;
+			result->adsOutCrosshairAlphaStart = asset->adsOutCrosshairAlphaStart;
+			result->adsOutCrosshairAlphaEnd = asset->adsOutCrosshairAlphaEnd;
+			result->zoomSettings = convert_zoom_settings(asset->zoomSettings);
+			result->adsFovLerpTime = asset->adsFovLerpTime;
+			result->adsBobFactor = asset->adsBobFactor;
+			result->adsViewBobMult = asset->adsViewBobMult;
+			result->adsFireRateScale = asset->adsFireRateScale;
+			result->adsDamageRangeScale = asset->adsDamageRangeScale;
+			result->adsFireAnimFrac = asset->adsFireAnimFrac;
+			result->fireTimerLerpToAdsScale = asset->fireTimerLerpToAdsScale;
+			result->alwaysFireAtMaxRangeInAds = asset->alwaysFireAtMaxRangeInAds;
+			result->adsAlignEnabled = asset->adsAlignEnabled;
+			result->disableTagAlignX = asset->disableTagAlignX || (asset->adsAlignOffset[0] != 0.0f);
+			result->adsAlignOffsetLerpType = static_cast<target::AdsOffsetInterpolationType>(asset->adsAlignOffsetLerpType);
+			result->adsAlignLerpType = static_cast<target::AdsOffsetInterpolationType>(asset->adsAlignLerpType);
 			return result;
 		}
 
@@ -859,6 +953,9 @@ namespace zonetool::iw8::converter::iw9::weapon
 			if (use_dual_fov && (!result->overlay.visionSetName || !*result->overlay.visionSetName))
 			{
 				result->overlay.visionSetName = "vision/scope_default.vision";
+				result->overlay.visionSetADSFraction = 0.2f;
+				result->overlay.visionSetBlendInTimeMs = 200;
+				result->overlay.visionSetBlendOutTimeMs = 200;
 			}
 			if (asset->hybridScopeAttachment)
 			{
@@ -912,7 +1009,7 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->szDisplayName = asset->szDisplayName;
 			result->internalName = static_cast<scr_string_t>(SL_GetString(name));
 			result->overrideCategoryName = asset->overrideCategoryName;
-			result->tunables = convert_tunables(allocator);
+			result->tunables = convert_tunables(asset, allocator);
 			result->type = static_cast<target::AttachmentType>(asset->type);
 			result->unknownFC = -1000;
 			result->fallbackWorldModel = xmodel::reference(asset->fallbackWorldModel, allocator);
@@ -949,7 +1046,11 @@ namespace zonetool::iw8::converter::iw9::weapon
 			}
 			result->sight = convert_sight(asset->sight, allocator);
 			result->general = convert_att_general(asset->general, allocator);
+			result->adsSettings = convert_ads_settings(asset->adsSettings, allocator);
+			result->adsSettingsMain = convert_ads_settings(asset->adsSettingsMain, allocator);
 			result->adsOverlay = convert_att_ads_overlay(asset->adsOverlay, asset->sight && asset->sight->useDualFOV, asset->szInternalName, allocator);
+			result->disableWeaponInspect = asset->disableWeaponInspect;
+			result->disableWeaponInspectEmpty = asset->disableWeaponInspect;
 			result->unknown4D8 = 65.0f;
 			result->unknown510 = 8.0f;
 			result->unknown514 = -2.5f;

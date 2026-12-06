@@ -462,8 +462,8 @@ namespace zonetool::iw9
 		walk.array(asset.unknown330, 1, 3);
 		walk.array(asset.melee, 1, 3);
 		walk.array(asset.unknown340, 1, 3);
-		walk.array(asset.unknown348, 1, 3);
-		walk.array(asset.unknown350, 1, 3);
+		walk.array(asset.adsSettings, 1, 3);
+		walk.array(asset.adsSettingsMain, 1, 3);
 		walk.array(asset.unknown358, 1, 3);
 		walk.array(asset.unknown360, 1, 3);
 		walk.array(asset.unknown368, 1, 3);

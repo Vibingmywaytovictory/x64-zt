@@ -9,12 +9,38 @@ namespace zonetool::iw8
 		reader.read_string(asset->name);
 		if (is_loading_164())
 		{
-			reader.read_asset_array(ASSET_TYPE_XANIMPARTS, asset->anims, 652);
+			auto* raw_anims = asset->anims;
+			reader.read_asset_array(ASSET_TYPE_XANIMPARTS, raw_anims, 652);
+			if (raw_anims)
+			{
+				if (auto* cached = static_cast<XAnimParts**>(find_converted_164(raw_anims)))
+				{
+					asset->anims = cached;
+				}
+				else
+				{
+					auto* conv_anims = reader.allocate<XAnimParts*>(614);
+					std::copy_n(raw_anims + 0, 304, conv_anims + 0);
+					std::copy_n(raw_anims + 307, 18, conv_anims + 304);
+					std::copy_n(raw_anims + 328, 30, conv_anims + 322);
+					std::copy_n(raw_anims + 443, 209, conv_anims + 405);
+					register_converted_164(raw_anims, conv_anims);
+					asset->anims = conv_anims;
+				}
+			}
+
 			auto* raw_timers = reinterpret_cast<WeaponAnimPackageStateTimers_164*>(asset->timers);
 			if (reader.read_single(raw_timers, 1))
 			{
+				const auto* src = reinterpret_cast<const unsigned short*>(raw_timers);
 				auto* conv = reader.allocate<WeaponAnimPackageStateTimers>();
-				std::memcpy(conv, raw_timers, sizeof(WeaponAnimPackageStateTimers));
+				auto* dst = reinterpret_cast<unsigned short*>(conv);
+				std::fill_n(dst, sizeof(WeaponAnimPackageStateTimers) / sizeof(unsigned short), static_cast<unsigned short>(0));
+				std::copy_n(src + 0, 50, dst + 0);
+				std::copy_n(src + 56, 87, dst + 50);
+				std::copy_n(src + 191, 2, dst + 144);
+				std::copy_n(src + 197, 2, dst + 149);
+				std::copy_n(src + 235, 26, dst + 159);
 				register_converted_164(raw_timers, conv);
 				asset->timers = conv;
 			}
