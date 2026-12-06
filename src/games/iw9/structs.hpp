@@ -3602,7 +3602,7 @@ namespace zonetool::iw9
 
 	struct WeaponAnimPackageTimers
 	{
-		char unknown0[0x276];
+		unsigned short values[315];
 	}; assert_sizeof(WeaponAnimPackageTimers, 0x276);
 
 	struct AnimTime
@@ -3999,11 +3999,12 @@ namespace zonetool::iw9
 		SndAliasModifiers* modifiers;
 		char unknown10[0x10];
 		std::uint64_t aliasHash;
-		std::uint64_t unknown28;
+		std::uint64_t secondaryAliasHash;
 		SndAsset* asset;
 		std::uint64_t unknown38;
 	}; assert_sizeof(SndAlias, 0x40);
 	assert_offsetof(SndAlias, aliasHash, 0x20);
+	assert_offsetof(SndAlias, secondaryAliasHash, 0x28);
 
 	struct SndAliasList
 	{
@@ -8949,21 +8950,24 @@ namespace zonetool::iw9
 		bool enabled;
 	}; assert_sizeof(HyperBurstInfo, 0xC);
 
-	struct WeaponDefRumbleGraphs
+	struct WeaponAdvHipSwaySettings
 	{
-		char unknown0[0x18];
-		RumbleGraph* unknown18;
+		bool enabled;
+		char unknown1[0x17];
+		RumbleGraph* torsoGoalViewSpeedToMaxDeadzone_graph;
 		char unknown20[0x30];
-		RumbleGraph* unknown50;
+		RumbleGraph* gunGoalViewSpeedToOffset_graph;
 		char unknown58[0x50];
-	}; assert_sizeof(WeaponDefRumbleGraphs, 0xA8);
+	}; assert_sizeof(WeaponAdvHipSwaySettings, 0xA8);
+	assert_offsetof(WeaponAdvHipSwaySettings, torsoGoalViewSpeedToMaxDeadzone_graph, 0x18);
+	assert_offsetof(WeaponAdvHipSwaySettings, gunGoalViewSpeedToOffset_graph, 0x50);
 
-	struct WeaponDefRumbleBlock
+	struct WeaponSwaySettings
 	{
-		char unknown0[0x50];
-		WeaponDefRumbleGraphs graphs;
+		char hipAndAds[0x50];
+		WeaponAdvHipSwaySettings adv;
 		char unknownF8[0x8];
-	}; assert_sizeof(WeaponDefRumbleBlock, 0x100);
+	}; assert_sizeof(WeaponSwaySettings, 0x100);
 
 	struct WeaponDefAnimBlock
 	{
@@ -9107,6 +9111,82 @@ namespace zonetool::iw9
 		vec2_t* knots;
 	}; assert_sizeof(WeaponAccuracyDef, 0x18);
 
+	struct WeaponViewKickBlock
+	{
+		bool useNewViewKick;
+		bool useAngularViewKick;
+		char unknown2[0x2];
+		float unknown4;
+		float unknown8;
+		float hipAngularViewKickDir[6];
+		float hipAngularViewKickDev[6];
+		float hipAngularViewKickStrengthMin[6];
+		float hipAngularViewKickStrengthMax[6];
+		float hipAngularViewKickPitchScale[6];
+		float adsAngularViewKickDir[6];
+		float adsAngularViewKickDev[6];
+		float adsAngularViewKickStrengthMin[6];
+		float adsAngularViewKickStrengthMax[6];
+		float adsAngularViewKickPitchScale[6];
+		int adsAngularViewKickBullet[6];
+		bool adsAngularViewKickUseSet[6];
+		char unknown11A[0x2];
+		float hipViewKickReturnAccelScale;
+		float adsViewKickReturnAccelScale;
+		float hipViewKickReturnSpeedCurveScale;
+		float adsViewKickReturnSpeedCurveScale;
+		float unknown12C;
+		float unknown130;
+		float kickAlignedInputScalar;
+		float kickOpposedInputScalar;
+		float viewKickMaintainFraction;
+	}; assert_sizeof(WeaponViewKickBlock, 0x140);
+	assert_offsetof(WeaponViewKickBlock, hipAngularViewKickDir, 0x0C);
+	assert_offsetof(WeaponViewKickBlock, adsAngularViewKickDir, 0x84);
+	assert_offsetof(WeaponViewKickBlock, adsAngularViewKickUseSet, 0x114);
+	assert_offsetof(WeaponViewKickBlock, hipViewKickReturnAccelScale, 0x11C);
+	assert_offsetof(WeaponViewKickBlock, kickAlignedInputScalar, 0x134);
+
+	struct WeaponGunKickBlock
+	{
+		bool useNewGunKick;
+		bool useAngularGunKick;
+		char unknown2[0x2];
+		float unknown4;
+		float unknown8;
+		float hipAngularGunKickDir[6];
+		float hipAngularGunKickDev[6];
+		float hipAngularGunKickStrengthMin[6];
+		float hipAngularGunKickStrengthMax[6];
+		float hipAngularGunKickPitchScale[6];
+		float adsAngularGunKickDir[6];
+		float adsAngularGunKickDev[6];
+		float adsAngularGunKickStrengthMin[6];
+		float adsAngularGunKickStrengthMax[6];
+		float adsAngularGunKickPitchScale[6];
+		int adsAngularGunKickBullet[6];
+		bool adsAngularGunKickUseSet[6];
+		char unknown11A[0x2];
+		float hipGunKickReturnAccelScale;
+		float adsGunKickReturnAccelScale;
+		float hipGunKickReturnSpeedCurveScale;
+		float adsGunKickReturnSpeedCurveScale;
+		float fAdsGunKickAccel;
+		float fAdsGunKickSpeedMax;
+		float fAdsGunKickSpeedDecay;
+		float fAdsGunKickStaticDecay;
+		float fHipGunKickAccel;
+		float fHipGunKickSpeedMax;
+		float fHipGunKickSpeedDecay;
+		float fHipGunKickStaticDecay;
+	}; assert_sizeof(WeaponGunKickBlock, 0x14C);
+	assert_offsetof(WeaponGunKickBlock, hipAngularGunKickDir, 0x0C);
+	assert_offsetof(WeaponGunKickBlock, adsAngularGunKickDir, 0x84);
+	assert_offsetof(WeaponGunKickBlock, adsAngularGunKickUseSet, 0x114);
+	assert_offsetof(WeaponGunKickBlock, hipGunKickReturnAccelScale, 0x11C);
+	assert_offsetof(WeaponGunKickBlock, fAdsGunKickAccel, 0x12C);
+	assert_offsetof(WeaponGunKickBlock, fHipGunKickAccel, 0x13C);
+
 	struct WeaponDef
 	{
 		const char* szInternalName;
@@ -9134,7 +9214,7 @@ namespace zonetool::iw9
 		char unknown278[0x4];
 		int iFireTimeAkimbo;
 		char unknown280[0x20];
-		const char* unknown2A0;
+		const char* szModeName;
 		const char* unknown2A8;
 		scr_string_t* notetrackRumbleMapKeys;
 		scr_string_t* notetrackRumbleMapValues;
@@ -9321,7 +9401,7 @@ namespace zonetool::iw9
 		float slideSpreadDecayRate;
 		float slideSpreadFireAdd;
 		float slideSpreadTurnAdd;
-		WeaponDefRumbleBlock unknown8F8;
+		WeaponSwaySettings swaySettings;
 		char unknown9F8[0xA8];
 		WeaponDefAnimBlock unknownAA0;
 		WeaponDefRumblePair unknownAC8[2];
@@ -9418,21 +9498,10 @@ namespace zonetool::iw9
 		float hipGunTiltYawFactor;
 		float hipGunTiltRollFactor;
 		float hipGunTiltOffset;
-		char unknown19A0[0xFC];
-		float hipAngularViewKickDir[6];
-		float hipAngularViewKickDev[6];
-		float hipAngularViewKickStrengthMin[6];
-		float hipAngularViewKickStrengthMax[6];
-		float hipAngularViewKickPitchScale[6];
-		char unknown1B14[0x60];
-		float adsAngularViewKickPitchScale[6];
-		int adsAngularViewKickBullet[6];
-		char unknown1BA4[0x288];
-		float hipGunKickReturnAccelScale;
-		float adsGunKickReturnAccelScale;
-		char unknown1E34[0x4];
-		float adsGunKickReturnSpeedCurveScale;
-		char unknown1E3C[0x28];
+		char unknown19A0[0xF0];
+		WeaponViewKickBlock viewKick[2];
+		WeaponGunKickBlock gunKick;
+		char unknown1E5C[0x8];
 		float hipSpreadStandMoveMax;
 		float hipSpreadDuckedMoveMax;
 		float hipSpreadProneMoveMax;
@@ -9449,10 +9518,10 @@ namespace zonetool::iw9
 		char unknown22B8[0x10];
 		WeaponAccuracyDef* accuracyGraphs[2];
 		char unknown22D8[0x60];
-		const char* unknown2338;
-		const char* unknown2340;
+		const char* szUseHintString;
+		const char* dropHintString;
 		char unknown2348[0x30];
-		const char* unknown2378;
+		const char* szScript;
 		char unknown2380[0x120];
 		RumbleInfo* unknown24A0;
 		RumbleInfo* unknown24A8;
@@ -9709,6 +9778,10 @@ namespace zonetool::iw9
 	assert_offsetof(WeaponDef, jumpSpread, 0x2816);
 	assert_offsetof(WeaponDef, useDualFOV, 0x281C);
 	assert_offsetof(WeaponDef, hasAnimPackageTable, 0x288D);
+	assert_offsetof(WeaponDef, swaySettings, 0x8F8);
+	assert_offsetof(WeaponDef, viewKick, 0x1A90);
+	assert_offsetof(WeaponDef, gunKick, 0x1D10);
+	assert_offsetof(WeaponDef, hipSpreadStandMoveMax, 0x1E64);
 
 	struct WeaponAttachmentSlot
 	{
@@ -9788,7 +9861,7 @@ namespace zonetool::iw9
 		char unknown30[0x10];
 		const char* szDisplayName;
 		const char* unknown48;
-		unsigned int* unknown50;
+		unsigned int* hideTags;
 		WeaponAttachmentSlot attachments[15];
 		WeaponCurveSetList curveSets[15];
 		char unknown238[0x8];
@@ -9838,11 +9911,11 @@ namespace zonetool::iw9
 		float adsDofPhysicalReloadFstop;
 		float adsDofPhysicalReloadFocusDistance;
 		char unknown484[0x4];
-		const char* unknown488;
-		const char* unknown490;
+		const char* szAltModeInactiveName;
+		const char* dynamicIconAnimationName;
 		char unknown498[0x8];
-		const char* unknown4A0;
-		const char* unknown4A8;
+		const char* szLUIWeaponInfoWidgetName;
+		const char* szLUIWeaponInfoWidgetTag;
 		const char* szLUICrosshairWidget;
 		WeaponImageList* unknown4B8;
 	}; assert_sizeof(WeaponCompleteDef, 0x4C0);
@@ -14337,12 +14410,28 @@ namespace zonetool::iw9
 	{
 		XHash name;
 		const char* widgetName;
-		const char* unknown10;
-		char unknown18[0x20];
+		const char* secondaryWidgetName;
+		float offsetFromTag;
+		float secondaryOffsetFromTag;
+		float primaryDefaultScale;
+		float secondaryDefaultScale;
+		float naturalDistance;
+		float minReticleScale;
+		float maxReticleScale;
+		int naturalFOV;
 		ReticleImageList* images;
-		char unknown40[0x8];
-		const char* unknown48;
+		bool lockReticleToTag;
+		bool secondaryLockReticleToTag;
+		bool scaleWithFOV;
+		bool primaryAffectedByEMP;
+		bool secondaryAffectedByEMP;
+		char unknown45[0x3];
+		const char* previewImage;
 	}; assert_sizeof(ReticleDef, 0x50);
+	assert_offsetof(ReticleDef, offsetFromTag, 0x18);
+	assert_offsetof(ReticleDef, images, 0x38);
+	assert_offsetof(ReticleDef, lockReticleToTag, 0x40);
+	assert_offsetof(ReticleDef, previewImage, 0x48);
 
 	struct hkcdSimdTreeNode
 	{

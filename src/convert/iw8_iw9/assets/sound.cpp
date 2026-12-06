@@ -1060,6 +1060,7 @@ namespace zonetool::iw8::converter::iw9::sound
 				target::SndAlias out_alias{};
 				out_alias.modifiers = mod;
 				out_alias.aliasHash = h;
+				out_alias.secondaryAliasHash = (sa.secondaryAliasName && *sa.secondaryAliasName) ? alias_hash(sa.secondaryAliasName) : 0;
 				out_alias.asset = asset_ref;
 				out_alias.unknown38 = 0x1FFFFFFFull;
 

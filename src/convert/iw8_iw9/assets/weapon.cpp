@@ -9,6 +9,7 @@
 #include "weapon.hpp"
 #include "xmodel.hpp"
 
+#include <iw9/assets/reticle.hpp>
 #include <iw9/assets/sound.hpp>
 #include <iw9/assets/weapon.hpp>
 
@@ -563,16 +564,63 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->hipGunTiltYawFactor = asset->hipGunTiltYawFactor;
 			result->hipGunTiltRollFactor = asset->hipGunTiltRollFactor;
 			result->hipGunTiltOffset = asset->hipGunTiltOffset;
-			std::ranges::copy(asset->hipAngularViewKickDir, result->hipAngularViewKickDir);
-			std::ranges::copy(asset->hipAngularViewKickDev, result->hipAngularViewKickDev);
-			std::ranges::copy(asset->hipAngularViewKickStrengthMin, result->hipAngularViewKickStrengthMin);
-			std::ranges::copy(asset->hipAngularViewKickStrengthMax, result->hipAngularViewKickStrengthMax);
-			std::ranges::copy(asset->hipAngularViewKickPitchScale, result->hipAngularViewKickPitchScale);
-			std::ranges::copy(asset->adsAngularViewKickPitchScale, result->adsAngularViewKickPitchScale);
-			std::ranges::copy(asset->adsAngularViewKickBullet, result->adsAngularViewKickBullet);
-			result->hipGunKickReturnAccelScale = asset->hipGunKickReturnAccelScale;
-			result->adsGunKickReturnAccelScale = asset->adsGunKickReturnAccelScale;
-			result->adsGunKickReturnSpeedCurveScale = asset->adsGunKickReturnSpeedCurveScale;
+
+			auto& vk = result->viewKick[0];
+			vk.useNewViewKick = asset->useNewViewKick;
+			vk.useAngularViewKick = asset->useAngularViewKick;
+			vk.unknown4 = 1.0f;
+			vk.unknown8 = 1.0f;
+			std::ranges::copy(asset->hipAngularViewKickDir, vk.hipAngularViewKickDir);
+			std::ranges::copy(asset->hipAngularViewKickDev, vk.hipAngularViewKickDev);
+			std::ranges::copy(asset->hipAngularViewKickStrengthMin, vk.hipAngularViewKickStrengthMin);
+			std::ranges::copy(asset->hipAngularViewKickStrengthMax, vk.hipAngularViewKickStrengthMax);
+			std::ranges::copy(asset->hipAngularViewKickPitchScale, vk.hipAngularViewKickPitchScale);
+			std::ranges::copy(asset->adsAngularViewKickDir, vk.adsAngularViewKickDir);
+			std::ranges::copy(asset->adsAngularViewKickDev, vk.adsAngularViewKickDev);
+			std::ranges::copy(asset->adsAngularViewKickStrengthMin, vk.adsAngularViewKickStrengthMin);
+			std::ranges::copy(asset->adsAngularViewKickStrengthMax, vk.adsAngularViewKickStrengthMax);
+			std::ranges::copy(asset->adsAngularViewKickPitchScale, vk.adsAngularViewKickPitchScale);
+			std::ranges::copy(asset->adsAngularViewKickBullet, vk.adsAngularViewKickBullet);
+			std::ranges::copy(asset->adsAngularViewKickUseSet, vk.adsAngularViewKickUseSet);
+			vk.hipViewKickReturnAccelScale = asset->hipViewKickReturnAccelScale;
+			vk.adsViewKickReturnAccelScale = asset->adsViewKickReturnAccelScale;
+			vk.hipViewKickReturnSpeedCurveScale = asset->hipViewKickReturnSpeedCurveScale;
+			vk.adsViewKickReturnSpeedCurveScale = asset->adsViewKickReturnSpeedCurveScale;
+			vk.unknown12C = 1000.0f;
+			vk.unknown130 = 1900.0f;
+			vk.kickAlignedInputScalar = asset->kickAlignedInputScalar;
+			vk.kickOpposedInputScalar = asset->kickOpposedInputScalar;
+			vk.viewKickMaintainFraction = asset->viewKickMaintainFraction;
+
+			auto& gk = result->gunKick;
+			gk.useNewGunKick = asset->useNewGunKick;
+			gk.useAngularGunKick = asset->useAngularGunKick;
+			gk.unknown4 = 1.0f;
+			gk.unknown8 = 1.0f;
+			std::ranges::copy(asset->hipAngularGunKickDir, gk.hipAngularGunKickDir);
+			std::ranges::copy(asset->hipAngularGunKickDev, gk.hipAngularGunKickDev);
+			std::ranges::copy(asset->hipAngularGunKickStrengthMin, gk.hipAngularGunKickStrengthMin);
+			std::ranges::copy(asset->hipAngularGunKickStrengthMax, gk.hipAngularGunKickStrengthMax);
+			std::ranges::copy(asset->hipAngularGunKickPitchScale, gk.hipAngularGunKickPitchScale);
+			std::ranges::copy(asset->adsAngularGunKickDir, gk.adsAngularGunKickDir);
+			std::ranges::copy(asset->adsAngularGunKickDev, gk.adsAngularGunKickDev);
+			std::ranges::copy(asset->adsAngularGunKickStrengthMin, gk.adsAngularGunKickStrengthMin);
+			std::ranges::copy(asset->adsAngularGunKickStrengthMax, gk.adsAngularGunKickStrengthMax);
+			std::ranges::copy(asset->adsAngularGunKickPitchScale, gk.adsAngularGunKickPitchScale);
+			std::ranges::copy(asset->adsAngularGunKickBullet, gk.adsAngularGunKickBullet);
+			std::ranges::copy(asset->adsAngularGunKickUseSet, gk.adsAngularGunKickUseSet);
+			gk.hipGunKickReturnAccelScale = asset->hipGunKickReturnAccelScale;
+			gk.adsGunKickReturnAccelScale = asset->adsGunKickReturnAccelScale;
+			gk.hipGunKickReturnSpeedCurveScale = asset->hipGunKickReturnSpeedCurveScale;
+			gk.adsGunKickReturnSpeedCurveScale = asset->adsGunKickReturnSpeedCurveScale;
+			gk.fAdsGunKickAccel = asset->fAdsGunKickAccel;
+			gk.fAdsGunKickSpeedMax = asset->fAdsGunKickSpeedMax;
+			gk.fAdsGunKickSpeedDecay = asset->fAdsGunKickSpeedDecay;
+			gk.fAdsGunKickStaticDecay = asset->fAdsGunKickStaticDecay;
+			gk.fHipGunKickAccel = asset->fHipGunKickAccel;
+			gk.fHipGunKickSpeedMax = asset->fHipGunKickSpeedMax;
+			gk.fHipGunKickSpeedDecay = asset->fHipGunKickSpeedDecay;
+			gk.fHipGunKickStaticDecay = asset->fHipGunKickStaticDecay;
 			result->hipSpreadStandMoveMax = asset->hipSpreadStandMoveMax;
 			result->hipSpreadDuckedMoveMax = asset->hipSpreadDuckedMoveMax;
 			result->hipSpreadProneMoveMax = asset->hipSpreadProneMoveMax;
@@ -760,7 +808,46 @@ namespace zonetool::iw8::converter::iw9::weapon
 			return result;
 		}
 
-		target::AttADSOverlay* convert_att_ads_overlay(const AttADSOverlay* asset, const char* name, utils::memory::allocator& allocator)
+		target::ReticleDef* reticle_reference(const ReticleDef* reticle, utils::memory::allocator& allocator)
+		{
+			if (!reticle || !reticle->name)
+			{
+				return nullptr;
+			}
+
+			static std::unordered_set<std::string> dumped;
+			if (dumped.emplace(reticle->name).second)
+			{
+				if (const auto loaded = static_cast<const ReticleDef*>(db_find_asset(ASSET_TYPE_RETICLE, reticle->name)))
+				{
+					utils::memory::allocator local_alloc;
+					const auto out = local_alloc.allocate<target::ReticleDef>();
+					out->name = target::xhash_named(loaded->name);
+					out->widgetName = non_null_string(loaded->widgetName);
+					out->secondaryWidgetName = non_null_string(loaded->secondaryWidgetName);
+					out->offsetFromTag = loaded->offsetFromTag;
+					out->secondaryOffsetFromTag = loaded->secondaryOffsetFromTag;
+					out->primaryDefaultScale = loaded->primaryDefaultScale;
+					out->secondaryDefaultScale = loaded->secondaryDefaultScale;
+					out->naturalDistance = loaded->naturalDistance;
+					out->minReticleScale = loaded->minReticleScale;
+					out->maxReticleScale = loaded->maxReticleScale;
+					out->naturalFOV = loaded->naturalFOV;
+					out->lockReticleToTag = loaded->lockReticleToTag;
+					out->secondaryLockReticleToTag = loaded->secondaryLockReticleToTag;
+					out->scaleWithFOV = loaded->scaleWithFOV;
+					out->primaryAffectedByEMP = loaded->primaryAffectedByEMP;
+					out->secondaryAffectedByEMP = loaded->secondaryAffectedByEMP;
+					out->previewImage = "";
+					target::reticle_def::dump(out);
+					add_csv_row("reticle", loaded->name);
+				}
+			}
+
+			return named_reference<target::ReticleDef>(reticle->name, allocator);
+		}
+
+		target::AttADSOverlay* convert_att_ads_overlay(const AttADSOverlay* asset, const bool use_dual_fov, const char* name, utils::memory::allocator& allocator)
 		{
 			if (!asset)
 			{
@@ -769,6 +856,10 @@ namespace zonetool::iw8::converter::iw9::weapon
 
 			const auto result = allocator.allocate<target::AttADSOverlay>();
 			convert_overlay(asset->overlay, result->overlay, allocator);
+			if (use_dual_fov && (!result->overlay.visionSetName || !*result->overlay.visionSetName))
+			{
+				result->overlay.visionSetName = "vision/scope_default.vision";
+			}
 			if (asset->hybridScopeAttachment)
 			{
 				ZONETOOL_WARNING("attachment \"%s\": hybridScopeAttachment is not converted", name);
@@ -838,9 +929,27 @@ namespace zonetool::iw8::converter::iw9::weapon
 			result->showTags = copy_array(asset->showTags, asset->numShowTags, allocator);
 			result->dynamicAttachmentType = static_cast<target::DynamicAttachmentType>(asset->dynamicAttachmentType);
 			result->dynamicAttachmentAnimateSeq = asset->dynamicAttachmentAnimateSeq;
+			if (asset->reticles && asset->numReticles)
+			{
+				result->numReticles = asset->numReticles;
+				result->reticles = allocator.allocate_array<target::ReticleDef*>(asset->numReticles);
+				for (auto i = 0u; i < asset->numReticles; i++)
+				{
+					result->reticles[i] = reticle_reference(asset->reticles[i], allocator);
+				}
+			}
+			if (asset->altReticles && asset->numAltReticles)
+			{
+				result->numAltReticles = asset->numAltReticles;
+				result->altReticles = allocator.allocate_array<target::ReticleDef*>(asset->numAltReticles);
+				for (auto i = 0u; i < asset->numAltReticles; i++)
+				{
+					result->altReticles[i] = reticle_reference(asset->altReticles[i], allocator);
+				}
+			}
 			result->sight = convert_sight(asset->sight, allocator);
 			result->general = convert_att_general(asset->general, allocator);
-			result->adsOverlay = convert_att_ads_overlay(asset->adsOverlay, asset->szInternalName, allocator);
+			result->adsOverlay = convert_att_ads_overlay(asset->adsOverlay, asset->sight && asset->sight->useDualFOV, asset->szInternalName, allocator);
 			result->unknown4D8 = 65.0f;
 			result->unknown510 = 8.0f;
 			result->unknown514 = -2.5f;
@@ -855,11 +964,6 @@ namespace zonetool::iw8::converter::iw9::weapon
 			if (asset->numModelVariations > 1)
 			{
 				ZONETOOL_WARNING("attachment \"%s\": model variations 1 to %u are not converted", asset->szInternalName, asset->numModelVariations - 1);
-			}
-
-			if (asset->numReticles)
-			{
-				ZONETOOL_WARNING("attachment \"%s\": reticles are not converted", asset->szInternalName);
 			}
 			return result;
 		}
@@ -888,12 +992,12 @@ namespace zonetool::iw8::converter::iw9::weapon
 		{
 			const auto result = allocator.allocate<target::WeaponDef>();
 			result->szInternalName = complete->szInternalName;
-			result->unknown2A0 = non_null_string(asset->szModeName);
+			result->szModeName = non_null_string(asset->szModeName);
 			result->unknown2A8 = "";
 			result->szSharedAmmoCapName = non_null_string(asset->szSharedAmmoCapName);
-			result->unknown2338 = non_null_string(asset->szUseHintString);
-			result->unknown2340 = non_null_string(asset->dropHintString);
-			result->unknown2378 = non_null_string(asset->szScript);
+			result->szUseHintString = non_null_string(asset->szUseHintString);
+			result->dropHintString = non_null_string(asset->dropHintString);
+			result->szScript = non_null_string(asset->szScript);
 			convert_models(asset, result, allocator);
 			result->szXAnims = animpackage::reference(asset->szXAnims, allocator);
 			if (asset->szXAnimsRightHanded || asset->szXAnimsLeftHanded)
@@ -904,14 +1008,13 @@ namespace zonetool::iw8::converter::iw9::weapon
 			convert_damage_data(asset->damageInfo, result);
 			convert_overlay(asset->overlay, result->overlay, allocator);
 			convert_scalars(asset, result);
-			static_assert(sizeof(SwaySettings) == sizeof(target::WeaponDefRumbleBlock));
-			static_assert(offsetof(target::WeaponDefRumbleBlock, graphs) + offsetof(target::WeaponDefRumbleGraphs, unknown0) == 0x50);
-			std::memcpy(&result->unknown8F8, &asset->swaySettings, sizeof(SwaySettings));
-			result->unknown8F8.graphs.unknown18 = rumble_graph_reference(asset->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph, allocator);
-			result->unknown8F8.graphs.unknown50 = rumble_graph_reference(asset->swaySettings.adv.gunGoalViewSpeedToOffset_graph, allocator);
-			if (!result->unknown8F8.graphs.unknown18 || !result->unknown8F8.graphs.unknown50)
+			static_assert(sizeof(SwaySettings) == sizeof(target::WeaponSwaySettings));
+			std::memcpy(&result->swaySettings, &asset->swaySettings, sizeof(SwaySettings));
+			result->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph = rumble_graph_reference(asset->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph, allocator);
+			result->swaySettings.adv.gunGoalViewSpeedToOffset_graph = rumble_graph_reference(asset->swaySettings.adv.gunGoalViewSpeedToOffset_graph, allocator);
+			if (!result->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph || !result->swaySettings.adv.gunGoalViewSpeedToOffset_graph)
 			{
-				result->unknown8F8.graphs.unknown0[0] = 0;
+				result->swaySettings.adv.enabled = false;
 			}
 			result->weapType = convert_weapon_type(asset, complete->szInternalName);
 			result->weapClass = convert_weapon_class(asset, complete->szInternalName);
@@ -1004,6 +1107,30 @@ namespace zonetool::iw8::converter::iw9::weapon
 				}
 			}
 
+			const auto require_bank_aliases = [](const SndBankTransient* ref)
+			{
+				if (!ref || !ref->name)
+				{
+					return;
+				}
+
+				const auto loaded_bank = static_cast<const SndBankTransient*>(db_find_asset(ASSET_TYPE_SOUND_BANK_TRANSIENT, ref->name));
+				if (!loaded_bank || !loaded_bank->bank.alias)
+				{
+					return;
+				}
+
+				for (auto i = 0u; i < loaded_bank->bank.aliasCount; i++)
+				{
+					if (const auto alias = loaded_bank->bank.alias[i].aliasName; alias && *alias)
+					{
+						sound::require_alias(alias);
+					}
+				}
+			};
+			require_bank_aliases(loaded->detailSoundBankPlayer);
+			require_bank_aliases(loaded->detailSoundBankNPC);
+
 			for (auto i = 0u; weapon->notetrackSoundMapValues && i < weapon->numNotetrackSoundMappings; i++)
 			{
 				if (const auto alias = SL_ConvertToString(weapon->notetrackSoundMapValues[i]); alias && *alias)
@@ -1025,7 +1152,7 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->weapDef = convert_def(asset, asset->weapDef, allocator);
 		result->szDisplayName = non_null_string(asset->szDisplayName);
 		result->unknown48 = "";
-		result->unknown50 = allocator.allocate_array<unsigned int>(0x20);
+		result->hideTags = allocator.allocate_array<unsigned int>(0x20);
 		convert_attachment_slots(asset, result, allocator);
 
 		if (asset->notetrackSoundMapKeys && asset->notetrackSoundMapValues)
@@ -1061,10 +1188,10 @@ namespace zonetool::iw8::converter::iw9::weapon
 		result->adsDofPhysicalFocalTag = asset->adsDofPhysicalFocalTag;
 		result->adsDofPhysicalReloadFstop = asset->adsDofPhysicalReloadFstop;
 		result->adsDofPhysicalReloadFocusDistance = asset->adsDofPhysicalReloadFocusDistance;
-		result->unknown488 = non_null_string(asset->szAltModeInactiveName);
-		result->unknown490 = non_null_string(asset->dynamicIconAnimationName);
-		result->unknown4A0 = non_null_string(asset->szLUIWeaponInfoWidgetName);
-		result->unknown4A8 = non_null_string(asset->szLUIWeaponInfoWidgetTag);
+		result->szAltModeInactiveName = non_null_string(asset->szAltModeInactiveName);
+		result->dynamicIconAnimationName = non_null_string(asset->dynamicIconAnimationName);
+		result->szLUIWeaponInfoWidgetName = non_null_string(asset->szLUIWeaponInfoWidgetName);
+		result->szLUIWeaponInfoWidgetTag = non_null_string(asset->szLUIWeaponInfoWidgetTag);
 		result->szLUICrosshairWidget = non_null_string(asset->szLUICrosshairWidget);
 		return result;
 	}

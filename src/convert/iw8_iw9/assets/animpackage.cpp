@@ -101,7 +101,7 @@ namespace zonetool::iw8::converter::iw9::animpackage
 		target::WeaponAnimPackageTimers* convert_timers(const WeaponAnimPackageStateTimers* timers, utils::memory::allocator& allocator)
 		{
 			const auto result = allocator.allocate<target::WeaponAnimPackageTimers>();
-			const auto values = reinterpret_cast<unsigned short*>(result->unknown0);
+			auto* const values = result->values;
 			for (const auto& entry : timer_defaults)
 			{
 				values[entry.index] = entry.value;
@@ -120,6 +120,11 @@ namespace zonetool::iw8::converter::iw9::animpackage
 				{
 					values[index] = source[i];
 				}
+			}
+
+			if (timers->iRechamberTime)
+			{
+				values[5] = timers->iRechamberTime;
 			}
 
 			return result;

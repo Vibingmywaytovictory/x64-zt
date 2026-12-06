@@ -152,7 +152,7 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_XANIMPARTS, def->unknownE8);
 			walk.asset(ASSET_TYPE_XANIMPARTS, def->unknownF0);
 			walk.asset(ASSET_TYPE_XANIMPARTS, def->unknownF8);
-			walk.string(def->unknown2A0);
+			walk.string(def->szModeName);
 			walk.string(def->unknown2A8);
 			walk.script_strings(def->notetrackRumbleMapKeys, 16);
 			walk.script_strings(def->notetrackRumbleMapValues, 16);
@@ -178,8 +178,8 @@ namespace zonetool::iw9
 
 			walk_overlay(walk, def->overlay);
 
-			walk.asset(ASSET_TYPE_RUMBLE_GRAPH, def->unknown8F8.graphs.unknown18);
-			walk.asset(ASSET_TYPE_RUMBLE_GRAPH, def->unknown8F8.graphs.unknown50);
+			walk.asset(ASSET_TYPE_RUMBLE_GRAPH, def->swaySettings.adv.torsoGoalViewSpeedToMaxDeadzone_graph);
+			walk.asset(ASSET_TYPE_RUMBLE_GRAPH, def->swaySettings.adv.gunGoalViewSpeedToOffset_graph);
 			walk.asset(ASSET_TYPE_XANIMPARTS, def->unknownAA0.anim);
 			for (auto& pair : def->unknownAC8)
 			{
@@ -235,9 +235,9 @@ namespace zonetool::iw9
 			{
 				walk.asset(ASSET_TYPE_WEAPONACCURACY, graph);
 			}
-			walk.string(def->unknown2338);
-			walk.string(def->unknown2340);
-			walk.string(def->unknown2378);
+			walk.string(def->szUseHintString);
+			walk.string(def->dropHintString);
+			walk.string(def->szScript);
 			walk.asset(ASSET_TYPE_RUMBLE, def->unknown24A0);
 			walk.asset(ASSET_TYPE_RUMBLE, def->unknown24A8);
 			walk.asset(ASSET_TYPE_TRIGGEREFFECT, def->unknown24B0);
@@ -333,7 +333,7 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_WEAPON, asset.unknown28);
 			walk.string(asset.szDisplayName);
 			walk.string(asset.unknown48);
-			walk.array(asset.unknown50, 0x20, 3);
+			walk.array(asset.hideTags, 0x20, 3);
 			walk_attachment_slots(walk, asset.attachments);
 			for (auto& list : asset.curveSets)
 			{
@@ -368,10 +368,10 @@ namespace zonetool::iw9
 			walk.asset(ASSET_TYPE_IMAGE, asset.killIconImg);
 			walk.asset(ASSET_TYPE_IMAGE, asset.dpadIconImg);
 			walk.asset(ASSET_TYPE_IMAGE, asset.dpadIconInactiveImg);
-			walk.string(asset.unknown488);
-			walk.string(asset.unknown490);
-			walk.string(asset.unknown4A0);
-			walk.string(asset.unknown4A8);
+			walk.string(asset.szAltModeInactiveName);
+			walk.string(asset.dynamicIconAnimationName);
+			walk.string(asset.szLUIWeaponInfoWidgetName);
+			walk.string(asset.szLUIWeaponInfoWidgetTag);
 			walk.string(asset.szLUICrosshairWidget);
 			if (const auto list = walk.array(asset.unknown4B8, 1, 7))
 			{
