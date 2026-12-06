@@ -325,17 +325,78 @@ namespace iwi
 			const bool has_mipmaps = (header.flags & iwx::IMG_FLAG_NOMIPMAPS) == 0;
 			const unsigned int mip_count = has_mipmaps ? count_mipmaps(width, height, depth) : 1;
 
-			const auto pixels = wavelet::decode_image(bytes.data() + header.size, bytes.size() - header.size,
+			const auto levels = wavelet::decode_levels(bytes.data() + header.size, bytes.size() - header.size,
 				width, height, channels, mip_count);
-			if (pixels.empty())
+			if (levels.empty())
 			{
 				ZONETOOL_ERROR("Failed to decode wavelet IWI file \"%s.iwi\"", name.data());
 				return nullptr;
 			}
 
-			const unsigned int total_len = dst_channels * width * height;
-			make_image(image, mem, name, header, MAPTYPE_2D, total_len, 1);
-			convert_bitmap_pixels(bitmap_format, pixels.data(), image->pixelData, width * height);
+			// 2026-09-27: MW3 keeps some map textures only as wavelet iwis in its iwds (the
+			// wood_split_log_* planks, icbm_rollupdoor_bump#0, pb_light_dry_grass_col#0, ...).
+			// One uncompressed RGBA8 level was not enough: no mips to stream, 4x the memory,
+			// and the normal-map conversion only takes BC3. So every decoded level goes into
+			// the image, largest first, block-compressed the way a DDS of it would be:
+			// BC1 for RGB / luminance, BC3 for RGBA / luminance-alpha (L lands in rgb, A in
+			// alpha, the DXT5 normal-map layout), A8 stays uncompressed.
+			const auto uncompressed_format = dst_channels == 1 ? DXGI_FORMAT_A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+			DXGI_FORMAT final_format = uncompressed_format;
+			if (bitmap_format == IMG_FORMAT_BITMAP_RGB || bitmap_format == IMG_FORMAT_BITMAP_LUMINANCE)
+			{
+				final_format = DXGI_FORMAT_BC1_UNORM;
+			}
+			else if (bitmap_format == IMG_FORMAT_BITMAP_RGBA || bitmap_format == IMG_FORMAT_BITMAP_LUMINANCE_ALPHA)
+			{
+				final_format = DXGI_FORMAT_BC3_UNORM;
+			}
+
+			DirectX::ScratchImage uncompressed{};
+			if (FAILED(uncompressed.Initialize2D(uncompressed_format, width, height, 1, levels.size())))
+			{
+				ZONETOOL_ERROR("Failed to allocate wavelet IWI image \"%s.iwi\"", name.data());
+				return nullptr;
+			}
+
+			for (std::size_t level = 0; level < levels.size(); level++)
+			{
+				const auto* dst = uncompressed.GetImage(level, 0, 0);
+				// ComputePitch without flags: rows are packed, so each level is one run
+				if (dst == nullptr || dst->rowPitch != static_cast<std::size_t>(dst_channels) * dst->width)
+				{
+					ZONETOOL_ERROR("Unexpected level layout decoding wavelet IWI file \"%s.iwi\"", name.data());
+					return nullptr;
+				}
+				convert_bitmap_pixels(bitmap_format, levels[level].data(), dst->pixels,
+					static_cast<unsigned int>(dst->width * dst->height));
+			}
+
+			const DirectX::ScratchImage* result = &uncompressed;
+			DirectX::ScratchImage compressed{};
+			if (final_format != uncompressed_format)
+			{
+				// TEX_COMPRESS_PARALLEL only works when DirectXTex is built with OpenMP; this
+				// build is not (E_NOTIMPL), so fall back to the serial encoder then. These
+				// images are few and small (512x512 at most), a few ms each.
+				auto hr = DirectX::Compress(uncompressed.GetImages(), uncompressed.GetImageCount(), uncompressed.GetMetadata(),
+					final_format, DirectX::TEX_COMPRESS_PARALLEL, DirectX::TEX_THRESHOLD_DEFAULT, compressed);
+				if (hr == E_NOTIMPL)
+				{
+					hr = DirectX::Compress(uncompressed.GetImages(), uncompressed.GetImageCount(), uncompressed.GetMetadata(),
+						final_format, DirectX::TEX_COMPRESS_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, compressed);
+				}
+				if (FAILED(hr))
+				{
+					ZONETOOL_ERROR("Failed to block-compress wavelet IWI file \"%s.iwi\" (0x%08X)", name.data(), static_cast<unsigned int>(hr));
+					return nullptr;
+				}
+				result = &compressed;
+			}
+
+			const auto total_len = static_cast<unsigned int>(result->GetPixelsSize());
+			make_image(image, mem, name, header, MAPTYPE_2D, total_len, static_cast<unsigned int>(levels.size()));
+			image->imageFormat = final_format;
+			std::memcpy(image->pixelData, result->GetPixels(), total_len);
 			return image;
 		}
 

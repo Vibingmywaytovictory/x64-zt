@@ -93,6 +93,14 @@ namespace zonetool::cli
 			}
 		}
 
+		if (settings.game->run_command)
+		{
+			if (const auto result = settings.game->run_command(args.front(), std::span(args).subspan(1)))
+			{
+				return *result;
+			}
+		}
+
 		std::cout << std::format("unknown command \"{}\"\n", args.front());
 		return false;
 	}

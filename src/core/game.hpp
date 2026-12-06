@@ -20,6 +20,7 @@ namespace zonetool
 	using listing_command = std::string(*)(const std::filesystem::path& zone_folder, const std::filesystem::path& zone_path);
 	using build_command = void(*)(const std::filesystem::path& zone_folder, const std::string& name);
 	using token_name_resolver = std::string(*)(std::uint32_t id);
+	using game_command = std::optional<bool>(*)(const std::string& name, std::span<const std::string> args);
 
 	struct game
 	{
@@ -37,6 +38,7 @@ namespace zonetool
 		build_command build_zone;
 		token_name_resolver token_name;
 		listing_command inspect_zone;
+		game_command run_command;
 	};
 
 	struct converter

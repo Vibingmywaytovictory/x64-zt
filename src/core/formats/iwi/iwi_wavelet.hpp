@@ -223,15 +223,23 @@ namespace iwi::wavelet
 		}
 	}
 
-	// decodes the top mip level of a wavelet-compressed image into `channels` bytes
-	// per pixel (file channel order). returns an empty vector when the image cannot
-	// be decoded (the codec requires a full mip chain).
-	inline std::vector<std::uint8_t> decode_image(const std::uint8_t* data, const std::size_t size,
+	// decodes every mip level of a wavelet-compressed image into `channels` bytes per
+	// pixel (file channel order), returned largest first: levels[0] is the full-size
+	// image, levels[mip_count - 1] the smallest. returns an empty vector when the image
+	// cannot be decoded (the codec requires a full mip chain).
+	//
+	// 2026-09-27: every level is kept (not just the top one) so an iwi-sourced image
+	// gets a real mip chain - it can then be block-compressed, streamed through the pak
+	// and, for normal maps, converted like any DDS. each level is copied as soon as it
+	// is decoded: the next level's delta pass corrects that buffer in place to turn it
+	// into its predictor, but the mip the engine itself uploads is the level as decoded.
+	inline std::vector<std::vector<std::uint8_t>> decode_levels(const std::uint8_t* data, const std::size_t size,
 		const unsigned int width, const unsigned int height, const unsigned int channels, const unsigned int mip_count)
 	{
 		bit_reader reader{data, size};
 		bool reader_initialized = false;
 
+		std::vector<std::vector<std::uint8_t>> levels(mip_count);
 		std::vector<std::uint8_t> previous;
 		for (int level = static_cast<int>(mip_count) - 1; level >= 0; level--)
 		{
@@ -256,9 +264,18 @@ namespace iwi::wavelet
 
 			std::vector<std::uint8_t> current(channels * w * h);
 			decompress_level(previous.data(), current.data(), w, h, channels, reader);
+			levels[level] = current;
 			previous = std::move(current);
 		}
 
-		return previous;
+		return levels;
+	}
+
+	// decodes the top mip level only (see decode_levels)
+	inline std::vector<std::uint8_t> decode_image(const std::uint8_t* data, const std::size_t size,
+		const unsigned int width, const unsigned int height, const unsigned int channels, const unsigned int mip_count)
+	{
+		auto levels = decode_levels(data, size, width, height, channels, mip_count);
+		return levels.empty() ? std::vector<std::uint8_t>{} : std::move(levels.front());
 	}
 }
