@@ -18,7 +18,7 @@ namespace zonetool::iw6
 		static void dump_info(ClipInfo* info, assetmanager::dumper& write);
 
 	public:
-		clipMap_t* parse(const std::string& name, zone_memory* mem);
+		clipMap_t* parse(const std::string& name, zone_memory* mem, bool use_path = true);
 
 		void init(const std::string& name, zone_memory* mem) override;
 		void prepare(zone_buffer* buf, zone_memory* mem) override;

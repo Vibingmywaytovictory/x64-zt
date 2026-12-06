@@ -177,6 +177,8 @@ zonetool.exe -game h1 dumpzone mp_shipment
 | `dumpasset <type> <name> <zone> [--target <game>]` | Reads `<zone>` and writes one asset to `dump/assets/`. The name `*` writes every asset of the type. `--target` converts the asset |
 | `buildzone <zone> [-use_usermaps]` | Reads `zone_source/<zone>.csv` and the files in `zonetool/<zone>/`, then writes `<game folder>/zone/<zone>.ff`. `-use_usermaps` writes the zone to `<game folder>/usermaps/<zone>/` instead |
 | `generatecsv <map> [sp] [--path <dir>]` | Writes `zone_source/<map>.csv` from the files in `zonetool/<map>/` |
+| `compilepaths <map> [<input> <output> [<spawnList.json> [<ents>]]]` | IW6 only. Adds zones, exposure, sky and no-peek data to the `PathData` of a map and writes `.iw6aipaths`. Without `.aipaths`, it builds the node graph from Bot Warfare waypoints (`.wps.gsc`). Exit code 1 on failure |
+| `pathselftest [<map>...] [out=<file.json>]` | IW6 only. Compares the collision tracer with the path data of stock maps in `dump/`. Exit code 1 when a map misses a target |
 
 Without a command, `zonetool.exe` opens an interactive console that waits for input. An agent always passes a command. `zonetool.exe -h` prints every command and flag.
 
@@ -199,6 +201,7 @@ Without a command, `zonetool.exe` opens an interactive console that waits for in
 - Flags for `dumpzone --target iw8` of IW7: `-max_image_size <n>` limits the longest side of a converted image to `n` pixels. `-no_gpu` compresses BC6H and BC7 images on the CPU. Without it, the converter uses a D3D11 GPU and falls back to the CPU. The GPU path is about 12 times faster.
 - Flags for `buildzone`: `-more_memory` doubles the zone memory limit. `-keep_mp_traverse_nodes` keeps invalid mp traverse nodes in aipaths (H2). `-uncompressed` writes a stored IW8 zone (`\x01IWC` body), which `mw120rproxy` needs. `-copy_to <folder>` copies the built `.ff` and `.pak` to that folder, for example a mod package folder.
 - The `require` row in a build CSV loads another zone into the asset database. There is no `loadzone` command.
+- IW6 build CSV: a `streamimages` row moves the pixels of each eligible image into `<zone>.pak` (file index 69). `zone_source/<zone>_renames.csv` (`type,old,new` rows) renames assets and the names that other assets write as strings.
 - `buildzone` writes `<zone>.ff` and `<zone>.pak` to the `zone/` folder of the game folder. It replaces a zone of the same name. Build to a scratch folder, and ask before you write over a stock zone name in a game folder.
 - `-no_cache` writes every output again and ignores the build cache.
 - `-threads <n>` limits the worker threads of the zone readers, the image converters and the zlib compressor to `n`. The default is all cores. If the user needs the PC during a long dump, use a low `-threads` value.

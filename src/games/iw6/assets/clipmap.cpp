@@ -74,12 +74,12 @@ namespace zonetool::iw6
 		info->brushContents = read.read_array<int>();
 	}
 
-	clipMap_t* clip_map::parse(const std::string& name, zone_memory* mem)
+	clipMap_t* clip_map::parse(const std::string& name, zone_memory* mem, const bool use_path)
 	{
 		const auto path = name + ".colmap";
 
 		assetmanager::reader read(mem);
-		if (!read.open(path))
+		if (!read.open(path, use_path))
 		{
 			return nullptr;
 		}

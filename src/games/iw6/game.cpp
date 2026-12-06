@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 
 #include <game.hpp>
+#include "iw6.hpp"
 
 #include <xsk/gsc/engine/iw6_pc.hpp>
 
@@ -13,6 +14,40 @@ namespace zonetool::iw6
 	void verify_zone(const std::filesystem::path& zone_folder, const std::filesystem::path& zone_path);
 	std::string list_zone(const std::filesystem::path& zone_folder, const std::filesystem::path& zone_path);
 	void build_zone(const std::filesystem::path& zone_folder, const std::string& name);
+
+	bool compile_paths(const std::span<const std::string> args)
+	{
+		if (args.empty() || args.size() == 2 || args.size() > 5)
+		{
+			ZONETOOL_ERROR("usage: compilepaths <map> [<input without extension> <output.iw6aipaths> [<spawnList.json> [<map.ents>]]]");
+			return false;
+		}
+
+		const auto& map = args[0];
+		if (args.size() == 1)
+		{
+			const auto input = "zonetool\\" + map + "_path\\maps\\mp\\" + map + ".d3dbsp";
+			const auto ents = "zonetool\\" + map + "\\maps\\mp\\" + map + ".d3dbsp.ents";
+			return path_data::compile(map, input, input + ".iw6aipaths", ents + ".spawnList.json", ents);
+		}
+
+		return path_data::compile(map, args[1], args[2], args.size() > 3 ? args[3] : "", args.size() > 4 ? args[4] : "");
+	}
+
+	std::optional<bool> run_command(const std::string& name, const std::span<const std::string> args)
+	{
+		if (name == "compilepaths")
+		{
+			return compile_paths(args);
+		}
+
+		if (name == "pathselftest")
+		{
+			return path_data::selftest({args.begin(), args.end()});
+		}
+
+		return {};
+	}
 
 	std::string token_name(const std::uint32_t id)
 	{
@@ -46,6 +81,7 @@ namespace zonetool::iw6
 			.list_zone = list_zone,
 			.build_zone = build_zone,
 			.token_name = token_name,
+			.run_command = run_command,
 		};
 
 		return iw6;
