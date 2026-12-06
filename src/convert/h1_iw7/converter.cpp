@@ -46,6 +46,7 @@ namespace zonetool::convert::h1_iw7
 
 		std::unordered_map<std::string, vision_cache_entry> g_vision_cache;
 		float g_sky_intensity = 4.0f;
+		std::string g_sky_image_name;
 
 		std::string map_from_path(const std::string& name, const std::string& prefix, const std::string& suffix)
 		{
@@ -132,20 +133,10 @@ namespace zonetool::convert::h1_iw7
 			set_key("lmhMidSaturation", "0");
 			set_key("lmhHighBalance", "0 0 0");
 			set_key("lmhHighSaturation", "0");
-			set_key("r_hdrSkyIntensity", std::format("{}", g_sky_intensity));
+			constexpr float max_iw7_sky_intensity = 10.0f;
+			set_key("r_hdrSkyIntensity", std::format("{}", std::min(g_sky_intensity, max_iw7_sky_intensity)));
 			set_key("fogSkyIntensity", "0");
 			set_key("tonemapExposure", "10");
-			set_key("tonemapMaxExposure", "9.8");
-			set_key("tonemapExposureAdjust", "0");
-			set_key("tonemapDarkEv", "9");
-			set_key("tonemapMidEv", "11");
-			set_key("tonemapLightEv", "14");
-			set_key("tonemapDarkExposureAdjust", "0");
-			set_key("tonemapMidExposureAdjust", "0");
-			set_key("tonemapLightExposureAdjust", "0");
-			set_key("tonemapMinExposureAdjust", "-1");
-			set_key("tonemapMaxExposureAdjust", "1");
-			set_key("tonemapWhitePoint", "512");
 			set_key("veilStrength", "0.05");
 
 			if (!entry.fog_hdr_text.empty())
@@ -173,16 +164,50 @@ namespace zonetool::convert::h1_iw7
 
 			if (!entry.lightsets_hdr_text.empty())
 			{
+				const std::unordered_map<std::string, std::string> lightset_keys =
+				{
+					{"tonemap", "tonemapMode"},
+					{"tonemapauto", "tonemapAuto"},
+					{"tonemapautoexposureadjust", "tonemapAutoExposureAdjust"},
+					{"tonemapexposureadjust", "tonemapExposureAdjust"},
+					{"tonemapmaxexposure", "tonemapMaxExposure"},
+					{"tonemapadaptspeed", "tonemapAdaptSpeed"},
+					{"tonemapdarkev", "tonemapDarkEv"},
+					{"tonemapmidev", "tonemapMidEv"},
+					{"tonemaplightev", "tonemapLightEv"},
+					{"tonemapdarkexposureadjust", "tonemapDarkExposureAdjust"},
+					{"tonemapmidexposureadjust", "tonemapMidExposureAdjust"},
+					{"tonemaplightexposureadjust", "tonemapLightExposureAdjust"},
+					{"tonemapminexposureadjust", "tonemapMinExposureAdjust"},
+					{"tonemapmaxexposureadjust", "tonemapMaxExposureAdjust"},
+					{"tonemapwhite", "tonemapWhitePoint"},
+					{"tonemapblack", "tonemapBlackPoint"},
+					{"tonemapshoulder", "tonemapShoulder"},
+					{"tonemapcrossover", "tonemapCrossover"},
+					{"tonemaptoe", "tonemapToe"},
+					{"veilstrength", "veilStrength"},
+				};
+
 				std::istringstream ss(entry.lightsets_hdr_text);
 				std::string line;
 				while (std::getline(ss, line))
 				{
 					if (!line.empty() && line.back() == '\r') line.pop_back();
 					const auto comma = line.find(',');
-					if (comma != std::string::npos && utils::string::to_lower(line.substr(0, comma)) == "veilstrength")
+					if (comma == std::string::npos || comma + 1 == line.size())
 					{
-						const auto val = line.substr(comma + 1);
-						if (!val.empty()) set_key("veilStrength", val);
+						continue;
+					}
+
+					const auto key = utils::string::to_lower(line.substr(0, comma));
+					const auto val = line.substr(comma + 1);
+					if (key == "tonemaplockautoexposureadjust")
+					{
+						set_key("tonemapAutoExposureAdjustCurve", val == "0" ? "1" : "0");
+					}
+					else if (const auto target = lightset_keys.find(key); target != lightset_keys.end())
+					{
+						set_key(target->second, val);
 					}
 				}
 			}
@@ -193,14 +218,21 @@ namespace zonetool::convert::h1_iw7
 			wf.close();
 		}
 
+		std::unordered_map<std::string, std::string> g_level_scripts;
+		std::string g_level_world;
+
 		void dump_level(const char* world_name)
 		{
 			namespace level = zonetool::iw7::level_builder;
+			namespace target = zonetool::h1::converter::iw7;
 
+			g_level_world = world_name;
 			const auto map = utils::string::to_lower(std::filesystem::path(world_name).stem().string());
+			const auto effects = target::particle_system::port_createfx(g_level_scripts[std::format("maps/mp/{}_fx.gsc", map)],
+				g_level_scripts[std::format("maps/createfx/{}_fx.gsc", map)]);
 			level::dump_net_const_strings();
 			level::dump_script(std::format("scripts/mp/maps/{}/{}", map, map), std::format(R"(main()
-{{
+{{{}
     scripts\mp\load::main();
     scripts\mp\compass::setupminimap( "compass_map_{}" );
     game["attackers"] = "allies";
@@ -208,7 +240,7 @@ namespace zonetool::convert::h1_iw7
     game["allies_outfit"] = "urban";
     game["axis_outfit"] = "woodland";
 }}
-)", map)); // TODO: port the H1 createfx, ambient sound and level threads
+)", effects, map)); // TODO: port the H1 ambient sound and level threads
 		}
 
 		void dump_asset(const std::int32_t type, void* header)
@@ -219,15 +251,25 @@ namespace zonetool::convert::h1_iw7
 			switch (type)
 			{
 			case source::ASSET_TYPE_IMAGE:
-				target::gfximage::dump(header_as<source::GfxImage>(header));
+			{
+				const auto img = header_as<source::GfxImage>(header);
+				target::particle_system::mark_dumped_image(img->name);
+				target::gfximage::dump(img);
 				break;
+			}
 			case source::ASSET_TYPE_MATERIAL:
 			{
 				const auto material = header_as<source::Material>(header);
+				target::particle_system::mark_dumped_material(material->name);
 				if (material->techniqueSet && material->techniqueSet->name
 					&& std::string_view(material->techniqueSet->name).starts_with("wc_sky") && material->constantCount == 1)
 				{
 					g_sky_intensity = material->constantTable[0].literal[0];
+					if (material->textureCount >= 1 && material->textureTable && material->textureTable[0].u.image
+						&& material->textureTable[0].u.image->name)
+					{
+						g_sky_image_name = material->textureTable[0].u.image->name;
+					}
 					ZONETOOL_INFO("sky material \"%s\" constant \"%.12s\" = %g", material->name, material->constantTable[0].name, g_sky_intensity);
 					for (const auto& [map, entry] : g_vision_cache)
 					{
@@ -238,11 +280,19 @@ namespace zonetool::convert::h1_iw7
 				break;
 			}
 			case source::ASSET_TYPE_XMODEL:
-				target::xmodel::dump(header_as<source::XModel>(header));
+			{
+				const auto mdl = header_as<source::XModel>(header);
+				target::particle_system::mark_dumped_model(mdl->name);
+				target::xmodel::dump(mdl);
 				break;
+			}
 			case source::ASSET_TYPE_XMODEL_SURFS:
-				target::xsurface::dump(header_as<source::XModelSurfs>(header));
+			{
+				const auto surfs = header_as<source::XModelSurfs>(header);
+				target::particle_system::mark_dumped_surfs(surfs->name);
+				target::xsurface::dump(surfs);
 				break;
+			}
 			case source::ASSET_TYPE_PATHDATA:
 				target::path_data::dump(header_as<source::PathData>(header));
 				break;
@@ -251,6 +301,9 @@ namespace zonetool::convert::h1_iw7
 				break;
 			case source::ASSET_TYPE_COMWORLD:
 				target::com_world::dump(header_as<source::ComWorld>(header));
+				break;
+			case source::ASSET_TYPE_FX:
+				target::particle_system::dump(header_as<source::FxEffectDef>(header));
 				break;
 			case source::ASSET_TYPE_FXWORLD:
 				target::fx_world::dump(header_as<source::FxWorld>(header));
@@ -286,6 +339,15 @@ namespace zonetool::convert::h1_iw7
 					auto& entry = g_vision_cache[map];
 					entry.fog_hdr_text = rawfile_text(rawfile);
 					flush_h1_vision(entry);
+				}
+				if (name.ends_with("_fx.gsc") && (name.starts_with("maps/mp/") || name.starts_with("maps/createfx/")))
+				{
+					g_level_scripts[name] = rawfile_text(rawfile);
+					if (!g_level_world.empty())
+					{
+						const auto world = g_level_world;
+						dump_level(world.data());
+					}
 				}
 
 				source::rawfile::dump(rawfile);
@@ -328,6 +390,31 @@ namespace zonetool::convert::h1_iw7
 				break;
 			}
 		}
+		void finish(const std::string&)
+		{
+			namespace source = zonetool::h1;
+			namespace target = zonetool::h1::converter::iw7;
+
+			if (g_sky_intensity > 10.0f && !g_sky_image_name.empty())
+			{
+				if (auto* sky_img = source::db_find_x_asset_header_safe(source::ASSET_TYPE_IMAGE, g_sky_image_name.c_str()).image)
+				{
+					target::gfximage::dump_scaled_bc6h_cube(sky_img, g_sky_intensity / 10.0f);
+				}
+			}
+
+			target::particle_system::finish();
+			g_vision_cache.clear();
+			g_level_scripts.clear();
+			g_level_world.clear();
+			g_sky_intensity = 4.0f;
+			g_sky_image_name.clear();
+		}
+
+		std::vector<std::string> required_zones(const std::string&)
+		{
+			return {"common_core_mp", "patch_common_core_mp", "common_mp", "patch_common_mp"};
+		}
 	}
 
 	const converter& definition()
@@ -337,6 +424,8 @@ namespace zonetool::convert::h1_iw7
 			.source = "h1",
 			.target = "iw7",
 			.dump_asset = dump_asset,
+			.finish = finish,
+			.required_zones = required_zones,
 		};
 
 		return h1_iw7;

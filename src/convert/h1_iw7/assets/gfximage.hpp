@@ -6,8 +6,18 @@ namespace zonetool::h1
 	{
 		namespace gfximage
 		{
+			struct packed_images
+			{
+				std::string color_specular;
+				std::string normal_gloss;
+				std::string alpha;
+			};
+
 			zonetool::iw7::GfxImage* convert(GfxImage* asset, utils::memory::allocator& allocator);
 			void dump(GfxImage* asset);
+			void dump_scaled_bc6h_cube(GfxImage* asset, float scale);
+			std::string dump_reveal(GfxImage* asset, float sharpness);
+			std::optional<packed_images> dump_packed(GfxImage* color, GfxImage* normal, GfxImage* specular);
 		}
 	}
 }

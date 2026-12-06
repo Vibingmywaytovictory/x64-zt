@@ -3,6 +3,7 @@
 #include "../include.hpp"
 #include "gfxworld.hpp"
 #include "comworld.hpp"
+#include "material.hpp"
 
 #include <iw7/assets/gfxworld.hpp>
 #include <iw7/assets/gfximage.hpp>
@@ -1427,8 +1428,8 @@ namespace zonetool::h1
 					//new_asset->draw.transientZones[0]->vd.vertices[i].selfVisibility.packed = self_visibility::XSurfacePackSelfVisibility(default_visibility);
 				}
 
-				new_asset->draw.transientZones[0]->vertexLayerDataSize = asset->draw.vertexLayerDataSize;
-				new_asset->draw.transientZones[0]->vld.data = asset->draw.vld.data;
+				new_asset->draw.transientZones[0]->vertexLayerDataSize = 0;
+				new_asset->draw.transientZones[0]->vld.data = nullptr;
 
 				new_asset->draw.transientZones[0]->cellCount = asset->dpvsPlanes.cellCount;
 
@@ -1603,6 +1604,152 @@ namespace zonetool::h1
 						new_asset->dpvs.surfaces[i].unk4 = 0;
 
 						new_asset->dpvs.surfaces[i].transientZone = 0;
+					}
+
+					{
+						struct h1_vld_fmt
+						{
+							std::uint8_t stride;
+							std::uint8_t uv_count;
+							std::uint8_t rot_count;
+						};
+
+						static constexpr h1_vld_fmt h1_vld_formats[234] =
+						{
+							{  0,0,0}, {  8,1,0}, { 12,1,0}, { 16,1,0}, { 12,1,1}, { 16,1,1}, { 20,1,1}, { 16,2,0},
+							{ 20,2,0}, { 24,2,0}, { 28,2,0}, { 20,2,1}, { 24,2,1}, { 28,2,1}, { 32,2,1}, { 24,2,2},
+							{ 28,2,2}, { 32,2,2}, { 36,2,2}, { 24,3,0}, { 28,3,0}, { 32,3,0}, { 36,3,0}, { 40,3,0},
+							{ 28,3,1}, { 32,3,1}, { 36,3,1}, { 40,3,1}, { 44,3,1}, { 32,3,2}, { 36,3,2}, { 40,3,2},
+							{ 44,3,2}, { 48,3,2}, { 36,3,3}, { 40,3,3}, { 44,3,3}, { 48,3,3}, { 52,3,3}, { 36,4,0},
+							{ 40,4,0}, { 44,4,0}, { 48,4,0}, { 52,4,0}, { 60,4,0}, { 40,4,1}, { 44,4,1}, { 48,4,1},
+							{ 52,4,1}, { 56,4,1}, { 64,4,1}, { 44,4,2}, { 48,4,2}, { 52,4,2}, { 56,4,2}, { 60,4,2},
+							{ 68,4,2}, { 48,4,3}, { 52,4,3}, { 56,4,3}, { 60,4,3}, { 64,4,3}, { 72,4,3}, { 52,4,4},
+							{ 56,4,4}, { 60,4,4}, { 64,4,4}, { 68,4,4}, { 76,4,4}, { 44,5,0}, { 48,5,0}, { 52,5,0},
+							{ 56,5,0}, { 60,5,0}, { 68,5,0}, { 72,5,0}, { 48,5,1}, { 52,5,1}, { 56,5,1}, { 60,5,1},
+							{ 64,5,1}, { 72,5,1}, { 76,5,1}, { 52,5,2}, { 56,5,2}, { 60,5,2}, { 64,5,2}, { 68,5,2},
+							{ 76,5,2}, { 80,5,2}, { 56,5,3}, { 60,5,3}, { 64,5,3}, { 68,5,3}, { 72,5,3}, { 80,5,3},
+							{ 84,5,3}, { 60,5,4}, { 64,5,4}, { 68,5,4}, { 72,5,4}, { 76,5,4}, { 84,5,4}, { 88,5,4},
+							{ 52,6,0}, { 56,6,0}, { 60,6,0}, { 64,6,0}, { 68,6,0}, { 76,6,0}, { 80,6,0}, { 84,6,0},
+							{ 56,6,1}, { 60,6,1}, { 64,6,1}, { 68,6,1}, { 72,6,1}, { 80,6,1}, { 84,6,1}, { 88,6,1},
+							{ 60,6,2}, { 64,6,2}, { 68,6,2}, { 72,6,2}, { 76,6,2}, { 84,6,2}, { 88,6,2}, { 92,6,2},
+							{ 64,6,3}, { 68,6,3}, { 72,6,3}, { 76,6,3}, { 80,6,3}, { 88,6,3}, { 92,6,3}, { 96,6,3},
+							{ 68,6,4}, { 72,6,4}, { 76,6,4}, { 80,6,4}, { 84,6,4}, { 92,6,4}, { 96,6,4}, {100,6,4},
+							{ 60,7,0}, { 64,7,0}, { 68,7,0}, { 72,7,0}, { 76,7,0}, { 84,7,0}, { 88,7,0}, { 92,7,0},
+							{ 96,7,0}, { 64,7,1}, { 68,7,1}, { 72,7,1}, { 76,7,1}, { 80,7,1}, { 88,7,1}, { 92,7,1},
+							{ 96,7,1}, {100,7,1}, { 68,7,2}, { 72,7,2}, { 76,7,2}, { 80,7,2}, { 84,7,2}, { 92,7,2},
+							{ 96,7,2}, {100,7,2}, {104,7,2}, { 72,7,3}, { 76,7,3}, { 80,7,3}, { 84,7,3}, { 88,7,3},
+							{ 96,7,3}, {100,7,3}, {104,7,3}, {108,7,3}, { 76,7,4}, { 80,7,4}, { 84,7,4}, { 88,7,4},
+							{ 92,7,4}, {100,7,4}, {104,7,4}, {108,7,4}, {112,7,4}, { 68,8,0}, { 72,8,0}, { 76,8,0},
+							{ 80,8,0}, { 84,8,0}, { 92,8,0}, { 96,8,0}, {100,8,0}, {104,8,0}, { 72,8,1}, { 76,8,1},
+							{ 80,8,1}, { 84,8,1}, { 88,8,1}, { 96,8,1}, {100,8,1}, {104,8,1}, {108,8,1}, { 76,8,2},
+							{ 80,8,2}, { 84,8,2}, { 88,8,2}, { 92,8,2}, {100,8,2}, {104,8,2}, {108,8,2}, {112,8,2},
+							{ 80,8,3}, { 84,8,3}, { 88,8,3}, { 92,8,3}, { 96,8,3}, {104,8,3}, {108,8,3}, {112,8,3},
+							{116,8,3}, { 84,8,4}, { 88,8,4}, { 92,8,4}, { 96,8,4}, {100,8,4}, {108,8,4}, {112,8,4},
+							{116,8,4}, {120,8,4},
+						};
+
+						std::vector<std::uint8_t> new_vld;
+						std::unordered_map<std::uint64_t, unsigned int> vld_cache;
+						unsigned int layered_surfs = 0;
+						unsigned int warn_surfs = 0;
+
+						for (unsigned int i = 0; i < asset->surfaceCount; i++)
+						{
+							const auto* src_mat = asset->dpvs.surfaces[i].material;
+							const auto info = material::get_layered_world_vld_info(src_mat);
+							if (!info)
+							{
+								new_asset->dpvs.surfaces[i].tris.vertexLayerData = 0;
+								continue;
+							}
+
+							const auto* ts = src_mat->techniqueSet;
+							auto fmt_idx = ts ? ts->worldVertFormat : 0;
+							if (fmt_idx == 0 && ts && ts->name)
+							{
+								if (const auto* full_ts = db_find_x_asset_header_safe(ASSET_TYPE_TECHNIQUE_SET, ts->name).techniqueSet)
+								{
+									fmt_idx = full_ts->worldVertFormat;
+								}
+							}
+
+							if (fmt_idx <= 0 || fmt_idx >= 234 || !asset->draw.vld.data)
+							{
+								new_asset->dpvs.surfaces[i].tris.vertexLayerData = 0;
+								warn_surfs++;
+								continue;
+							}
+
+							const auto& h1_fmt = h1_vld_formats[fmt_idx];
+							const auto vert_count = asset->dpvs.surfaces[i].tris.vertexCount;
+							const auto src_off = asset->dpvs.surfaces[i].tris.vertexLayerData;
+							if (src_off + static_cast<std::size_t>(vert_count) * h1_fmt.stride > asset->draw.vertexLayerDataSize)
+							{
+								new_asset->dpvs.surfaces[i].tris.vertexLayerData = 0;
+								warn_surfs++;
+								continue;
+							}
+
+							const std::uint8_t iw7_uv_count = info->layer_count - 1;
+							const std::uint8_t iw7_rot_count = info->normal_count > 1 ? (info->normal_count - 1) : 0;
+							const std::uint64_t cache_key = (static_cast<std::uint64_t>(src_off) << 32)
+								| (static_cast<std::uint64_t>(vert_count & 0xFFFF) << 16)
+								| (static_cast<std::uint64_t>(h1_fmt.stride) << 8)
+								| (static_cast<std::uint64_t>(iw7_uv_count) << 4)
+								| static_cast<std::uint64_t>(iw7_rot_count);
+							if (const auto cached = vld_cache.find(cache_key); cached != vld_cache.end())
+							{
+								new_asset->dpvs.surfaces[i].tris.vertexLayerData = cached->second;
+								layered_surfs++;
+								continue;
+							}
+
+							const std::size_t iw7_stride = iw7_uv_count * 8u + iw7_rot_count * 4u;
+							const auto new_off = static_cast<unsigned int>(new_vld.size());
+							new_vld.resize(new_off + static_cast<std::size_t>(vert_count) * iw7_stride);
+
+							for (unsigned int v = 0; v < vert_count; v++)
+							{
+								const auto* src = asset->draw.vld.data + src_off + static_cast<std::size_t>(v) * h1_fmt.stride;
+								auto* dst = new_vld.data() + new_off + static_cast<std::size_t>(v) * iw7_stride;
+
+								for (std::uint8_t u = 0; u < iw7_uv_count; u++)
+								{
+									if (u < h1_fmt.uv_count)
+									{
+										std::memcpy(dst + u * 8u, src + u * 8u, 8u);
+									}
+									else
+									{
+										std::memset(dst + u * 8u, 0, 8u);
+									}
+								}
+
+								for (std::uint8_t r = 0; r < iw7_rot_count; r++)
+								{
+									std::uint32_t rot = 0xFE7F7FFEu;
+									if (r < h1_fmt.rot_count)
+									{
+										std::memcpy(&rot, src + h1_fmt.uv_count * 8u + r * 4u, 4u);
+									}
+									std::memcpy(dst + iw7_uv_count * 8u + r * 4u, &rot, 4u);
+								}
+							}
+
+							vld_cache.emplace(cache_key, new_off);
+							new_asset->dpvs.surfaces[i].tris.vertexLayerData = new_off;
+							layered_surfs++;
+						}
+
+						if (!new_vld.empty())
+						{
+							new_asset->draw.transientZones[0]->vertexLayerDataSize = static_cast<unsigned int>(new_vld.size());
+							new_asset->draw.transientZones[0]->vld.data = allocator.allocate_array<std::uint8_t>(new_vld.size());
+							std::memcpy(new_asset->draw.transientZones[0]->vld.data, new_vld.data(), new_vld.size());
+						}
+
+						ZONETOOL_INFO("Repacked vertex layer data: %u -> %u bytes (%u layered surfaces, %u skipped)",
+							asset->draw.vertexLayerDataSize, new_asset->draw.transientZones[0]->vertexLayerDataSize, layered_surfs, warn_surfs);
 					}
 
 					new_asset->dpvs.surfacesBounds = allocator.allocate_array<zonetool::iw7::GfxSurfaceBounds>(asset->surfaceCount);

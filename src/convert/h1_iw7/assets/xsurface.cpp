@@ -118,8 +118,25 @@ namespace zonetool::h1
 
 					if ((surf->flags & zonetool::h1::SURF_FLAG_REACTIVE_MOTION) != 0)
 					{
-						// h1::GfxPackedMotionVertex == iw7::GfxPackedMotionVertex (no selfVisibility on this path)
-						REINTERPRET_CAST_SAFE(surfs[i].verts0.packedMotionVerts0);
+						new_surf->verts0.packedMotionVerts0 = allocator.allocate_array<zonetool::iw7::GfxPackedMotionVertex>(surf->vertCount);
+						for (unsigned short j = 0; j < surf->vertCount; ++j)
+						{
+							const auto& src = surf->verts0.packedMotionVerts0[j];
+							auto& dst = new_surf->verts0.packedMotionVerts0[j];
+
+							dst.xyz[0] = src.xyz[0];
+							dst.xyz[1] = src.xyz[1];
+							dst.xyz[2] = src.xyz[2];
+
+							dst.pieceIndex.packed = src.pieceIndex.packed;
+							dst.pieceIndex.array[2] = static_cast<unsigned char>(std::lround(std::clamp(std::fabs(src.binormalSignAndHeight), 0.0f, 1.0f) * 255.0f));
+							dst.texCoord.packed = src.texCoord.packed;
+							dst.normal.packed = src.normal.packed;
+							dst.tangent.packed = src.tangent.packed;
+
+							float default_visibility[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+							dst.selfVisibility.packed = self_visibility::XSurfacePackSelfVisibility(default_visibility);
+						}
 					}
 					else
 					{

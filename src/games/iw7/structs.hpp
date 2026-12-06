@@ -891,7 +891,7 @@ namespace zonetool::iw7
 	struct GfxPackedMotionVertex
 	{
 		float xyz[3];
-		float binormalSignAndHeight;
+		PackedSelfVisibility selfVisibility;
 		GfxColor pieceIndex;
 		PackedTexCoords texCoord;
 		PackedUnitVec normal;
