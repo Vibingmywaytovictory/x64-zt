@@ -198,7 +198,7 @@ namespace zonetool::imagefile
 					for (auto o = 0; o < 4; o++)
 					{
 						std::string block;
-						if (image->image_stream_blocks[o].has_value())
+						if (zlib_blocks && image->image_stream_blocks[o].has_value())
 						{
 							block = std::move(image->image_stream_blocks[o].value());
 						}
@@ -257,7 +257,7 @@ namespace zonetool::imagefile
 		const auto start = std::chrono::steady_clock::now();
 
 		const auto pak_path = filesystem::get_output_path() + fastfile + ".pak";
-		const auto use_cache = !has_memory_stream(images);
+		const auto use_cache = !(iw6_pak && has_memory_stream(images));
 		const auto inputs = get_stream_inputs(images, index, ff_version, iw6_pak);
 		if (use_cache)
 		{
